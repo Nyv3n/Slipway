@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"publishermcp/internal/domain"
+	"publishermcp/internal/service"
 )
 
 const maxJSONBody = 256 << 10
@@ -53,10 +54,23 @@ func NewAPI(d Deps) *API {
 		}
 		WriteJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 	})
+	a.HandleFunc("GET /api/v1/whoami", whoami)
 	a.mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, r, d.Log, domain.NotFound("No API endpoint "+r.Method+" "+r.URL.Path+". See /api/v1/openapi.json."))
 	})
 	return a
+}
+
+// whoami reports who the bearer token authenticates as; the website uses it to verify a token
+// before keeping it.
+func whoami(w http.ResponseWriter, r *http.Request) error {
+	p := service.PrincipalFrom(r.Context())
+	body := map[string]string{"actor": p.Actor()}
+	if p.ProjectName != "" {
+		body["project"] = p.ProjectName
+	}
+	WriteJSON(w, http.StatusOK, body)
+	return nil
 }
 
 // HandleFunc registers an API route (Go 1.22+ pattern, e.g. "GET /api/v1/projects/{project}").
