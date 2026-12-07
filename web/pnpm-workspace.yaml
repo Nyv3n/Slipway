@@ -2,7 +2,8 @@
 minimumReleaseAge: 10080
 strictDepBuilds: true
 # No dependency needs an install script (vite 8 uses rolldown; esbuild is not installed).
-allowBuilds: []
+allowBuilds:
+  fsevents: false # macOS-only optional dependency; never needs to build here
 blockExoticSubdeps: true
 trustPolicy: no-downgrade
 saveExact: true
