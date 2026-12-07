@@ -1,0 +1,84 @@
+package rest
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"publishermcp/internal/auth"
+	"publishermcp/internal/domain"
+	"publishermcp/internal/service"
+)
+
+// AdminVerifier checks the admin token.
+type AdminVerifier interface {
+	Verify(ctx context.Context, plain string) (bool, error)
+}
+
+// ProjectTokenResolver maps a project token hash to its project.
+type ProjectTokenResolver interface {
+	ProjectByTokenHash(ctx context.Context, hash [32]byte) (id int64, name string, ok bool, err error)
+}
+
+// ResolvePrincipal authenticates a bearer token. An empty token yields Anonymous.
+func ResolvePrincipal(ctx context.Context, admin AdminVerifier, projects ProjectTokenResolver, token string) (service.Principal, error) {
+	if token == "" {
+		return service.Principal{}, nil
+	}
+	invalid := domain.Unauthorized("The token is invalid, revoked or expired.")
+	kind, err := auth.ParseToken(token)
+	if err != nil {
+		// Supplied admin tokens (env/file) need not have the pma_ shape.
+		if ok, verr := admin.Verify(ctx, token); verr == nil && ok {
+			return service.Principal{Kind: service.AdminPrincipal}, nil
+		}
+		return service.Principal{}, invalid
+	}
+	switch kind {
+	case auth.KindAdmin:
+		ok, err := admin.Verify(ctx, token)
+		if err != nil {
+			return service.Principal{}, err
+		}
+		if !ok {
+			return service.Principal{}, invalid
+		}
+		return service.Principal{Kind: service.AdminPrincipal}, nil
+	case auth.KindProject:
+		if projects == nil {
+			return service.Principal{}, invalid
+		}
+		id, name, ok, err := projects.ProjectByTokenHash(ctx, auth.HashToken(token))
+		if err != nil {
+			return service.Principal{}, err
+		}
+		if !ok {
+			return service.Principal{}, invalid
+		}
+		return service.Principal{Kind: service.ProjectPrincipal, ProjectID: id, ProjectName: name}, nil
+	default:
+		return service.Principal{}, domain.Unauthorized("Upload tokens are only valid inside upload links, not as bearer tokens.")
+	}
+}
+
+// withAuth resolves the bearer token into a Principal stored in the request context.
+func withAuth(admin AdminVerifier, projects ProjectTokenResolver, log *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var token string
+		if h := r.Header.Get("Authorization"); h != "" {
+			scheme, value, ok := strings.Cut(h, " ")
+			if !ok || !strings.EqualFold(scheme, "Bearer") || strings.TrimSpace(value) == "" {
+				WriteProblem(w, r, log, domain.Unauthorized("Authorization header must be 'Bearer <token>'."))
+				return
+			}
+			token = strings.TrimSpace(value)
+		}
+		p, err := ResolvePrincipal(r.Context(), admin, projects, token)
+		if err != nil {
+			WriteProblem(w, r, log, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(service.WithPrincipal(r.Context(), p)))
+	})
+}
