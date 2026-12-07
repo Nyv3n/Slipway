@@ -1,8 +1,8 @@
 # Supply-chain settings (constitution Principle II, research.md)
 minimumReleaseAge: 10080
 strictDepBuilds: true
-allowBuilds:
-  - esbuild
+# No dependency needs an install script (vite 8 uses rolldown; esbuild is not installed).
+allowBuilds: []
 blockExoticSubdeps: true
 trustPolicy: no-downgrade
 saveExact: true
