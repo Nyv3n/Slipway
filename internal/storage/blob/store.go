@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"time"
 )
 
 // Errors returned by Put. The service layer maps them to domain problems.
@@ -152,6 +153,25 @@ func (s *Store) Put(ctx context.Context, r io.Reader, size int64, want [32]byte)
 	}
 	syncDir(dir)
 	return true, nil
+}
+
+// CleanTemp removes temp files last modified before cutoff: leftovers of uploads whose process
+// state was lost. Active uploads keep writing, so their files stay newer than any sane cutoff.
+func (s *Store) CleanTemp(cutoff time.Time) (removed int, err error) {
+	entries, err := os.ReadDir(s.tmp)
+	if err != nil {
+		return 0, fmt.Errorf("blob: read tmp: %w", err)
+	}
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || !info.ModTime().Before(cutoff) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(s.tmp, e.Name())); err == nil {
+			removed++
+		}
+	}
+	return removed, nil
 }
 
 func (s *Store) tempFile() (*os.File, error) {
