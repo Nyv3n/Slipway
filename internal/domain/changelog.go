@@ -104,8 +104,13 @@ func (c Changelog) Count() int {
 func NewChangelog(summary string, sections map[string][]string) (Changelog, error) {
 	var c Changelog
 	if unknown := unknownSections(sections); unknown != "" {
-		return c, invalidChangelog(RuleChangelogSection, "changelog.sections", unknown,
+		err := invalidChangelog(RuleChangelogSection, "changelog.sections", unknown,
 			fmt.Sprintf("Unknown changelog section %q. Allowed sections (lowercase): %s.", unknown, strings.Join(sectionKeys[:], ", ")))
+		if sug, ok := SuggestSection(unknown); ok {
+			err.Suggestion = sug
+			err.Detail += " Did you mean " + sug + "?"
+		}
+		return c, err
 	}
 
 	c.Summary = normalizeText(summary)
