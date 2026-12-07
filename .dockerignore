@@ -1,0 +1,20 @@
+# Allow-list: only what the Dockerfile copies is sent to the builder. Vendored modules, the pnpm
+# binary and the pnpm store arrive through named build contexts, not the main context.
+**
+!go.mod
+!go.sum
+!cmd/**
+!internal/**
+!web/embed.go
+!web/embed_none.go
+!web/package.json
+!web/pnpm-lock.yaml
+!web/pnpm-workspace.yaml
+!web/.npmrc
+!web/index.html
+!web/svelte.config.js
+!web/vite.config.ts
+!web/tsconfig.json
+!web/src/**
+**/*_test.go
+**/testdata/**
