@@ -81,13 +81,14 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 
 	projects := service.NewProjects(db, opt.Now)
 	publish := service.NewPublish(service.PublishDeps{
-		Projects: db, Uploads: db, Blobs: blobs,
+		Projects: db, Versions: db, Uploads: db, Blobs: blobs,
 		BlobErrs:  service.BlobErrors{ChecksumMismatch: blob.ErrChecksumMismatch, TooLarge: blob.ErrTooLarge, TooShort: blob.ErrTooShort},
 		Limits:    service.StaticLimit(cfg.MaxFileSize),
 		Now:       opt.Now,
 		UploadTTL: time.Duration(cfg.UploadTTL),
 	})
 	browse := service.NewBrowse(db, db, blobs)
+	preview := service.NewPreview(db, db)
 
 	deps := rest.Deps{
 		Log:            log,
@@ -98,14 +99,18 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		Handshake:      projects,
 		Publish:        publish,
 		Browse:         browse,
+		Preview:        preview,
 		LocalBaseURL:   cfg.LocalBaseURL,
 	}
 	api := rest.NewAPI(deps)
 	mcpServer := mcp.NewServer(opt.Version, log)
-	mcp.RegisterPublishTools(mcpServer, mcp.Deps{
-		Admin: admin, Projects: db, Handshake: projects, Publish: publish, Browse: browse,
+	mcpDeps := mcp.Deps{
+		Admin: admin, Projects: db, Handshake: projects, Publish: publish, Browse: browse, Preview: preview,
 		FallbackBaseURL: cfg.LocalBaseURL,
-	})
+	}
+	mcp.RegisterPublishTools(mcpServer, mcpDeps)
+	mcp.RegisterRulesTools(mcpServer, mcpDeps)
+	mcp.RegisterPrompts(mcpServer)
 	handler := rest.Root(deps, api, mcp.WithBaseURL(cfg.LocalBaseURL, mcpServer.Handler()), web.Handler(opt.WebFS))
 	sw := sweeper.New(log)
 	sw.Register(sweeper.UploadsJob(db, blobs, opt.Now, log))

@@ -27,6 +27,7 @@ type BlobErrors struct {
 // PublishDeps are the collaborators of the publish service.
 type PublishDeps struct {
 	Projects ProjectStore
+	Versions VersionStore // optional; used to suggest a free version on version-exists
 	Uploads  UploadStore
 	Blobs    BlobStore
 	BlobErrs BlobErrors
@@ -201,7 +202,7 @@ func (s *Publish) Commit(ctx context.Context, p Principal, sessionID, version st
 	if err != nil {
 		return domain.VersionRecord{}, err
 	}
-	v, err := domain.ParseVersion(version)
+	v, err := domain.CheckVersion(version)
 	if err != nil {
 		return domain.VersionRecord{}, err
 	}
@@ -214,6 +215,12 @@ func (s *Publish) Commit(ctx context.Context, p Principal, sessionID, version st
 		PublishedBy: p.Actor(), Now: s.d.Now().UTC(), Event: publishedEventData,
 	})
 	if err != nil {
+		var de *domain.Error
+		if errors.As(err, &de) && de.Code == domain.ProblemVersionExists && s.d.Versions != nil {
+			if de.Suggestion = suggestFree(ctx, s.d.Versions, sess.ProjectID, v); de.Suggestion != "" {
+				de.Detail += " The next free version is " + de.Suggestion + "."
+			}
+		}
 		return domain.VersionRecord{}, err
 	}
 	s.d.Notifier.Notify()
@@ -253,6 +260,20 @@ func (s *Publish) activeProject(ctx context.Context, name string) (domain.Projec
 		return proj, domain.NotFound("Project " + name + " does not exist.")
 	}
 	return proj, nil
+}
+
+// suggestFree returns the first unused version after v in its line (a few steps at most).
+func suggestFree(ctx context.Context, versions VersionStore, projectID int64, v domain.Version) string {
+	n := v
+	for range 20 {
+		n = domain.NextVersion(n)
+		if _, exists, err := versions.GetVersion(ctx, projectID, n.Key()); err != nil {
+			return ""
+		} else if !exists {
+			return n.String()
+		}
+	}
+	return ""
 }
 
 func checkOpen(sess domain.UploadSession, now time.Time) error {

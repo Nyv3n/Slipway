@@ -112,7 +112,7 @@ func (s *Browse) GetVersion(ctx context.Context, p Principal, project, version s
 	if err != nil {
 		return domain.VersionRecord{}, err
 	}
-	v, err := domain.ParseVersion(version)
+	v, err := domain.CheckVersion(version)
 	if err != nil {
 		return domain.VersionRecord{}, err
 	}
