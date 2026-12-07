@@ -1,0 +1,191 @@
+package blob
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sync"
+)
+
+// Errors returned by Put. The service layer maps them to domain problems.
+var (
+	ErrChecksumMismatch = errors.New("blob: content does not match the declared SHA-256")
+	ErrTooLarge         = errors.New("blob: content is larger than the declared size")
+	ErrTooShort         = errors.New("blob: content is shorter than the declared size")
+)
+
+const copyBufSize = 64 << 10
+
+var bufPool = sync.Pool{New: func() any { b := make([]byte, copyBufSize); return &b }}
+
+// Store is a SHA-256 content-addressed file store:
+//
+//	<root>/blobs/<hex[0:2]>/<hex[2:4]>/<hex>   stored content
+//	<root>/tmp/                                 in-progress writes
+//
+// Content is streamed through a hasher into a temp file, fsynced, verified, then atomically renamed
+// into place. A blob path therefore only ever contains complete, verified content.
+type Store struct {
+	blobs string
+	tmp   string
+}
+
+// Open prepares the store directories and removes leftover temp files from a previous run.
+func Open(root string) (*Store, error) {
+	s := &Store{blobs: filepath.Join(root, "blobs"), tmp: filepath.Join(root, "tmp")}
+	for _, d := range []string{s.blobs, s.tmp} {
+		if err := os.MkdirAll(d, 0o750); err != nil {
+			return nil, fmt.Errorf("blob: create %s: %w", d, err)
+		}
+	}
+	entries, err := os.ReadDir(s.tmp)
+	if err != nil {
+		return nil, fmt.Errorf("blob: read tmp: %w", err)
+	}
+	for _, e := range entries {
+		if err := os.RemoveAll(filepath.Join(s.tmp, e.Name())); err != nil {
+			return nil, fmt.Errorf("blob: clean tmp: %w", err)
+		}
+	}
+	return s, nil
+}
+
+// Path returns the content address of sum on disk.
+func (s *Store) Path(sum [32]byte) string {
+	h := hex.EncodeToString(sum[:])
+	return filepath.Join(s.blobs, h[0:2], h[2:4], h)
+}
+
+// Exists reports whether content with this digest is stored.
+func (s *Store) Exists(sum [32]byte) bool {
+	_, err := os.Stat(s.Path(sum))
+	return err == nil
+}
+
+// Open opens stored content for reading. The caller must close it.
+func (s *Store) Open(sum [32]byte) (*os.File, error) {
+	return os.Open(s.Path(sum))
+}
+
+// Delete removes stored content; deleting missing content is not an error.
+func (s *Store) Delete(sum [32]byte) error {
+	err := os.Remove(s.Path(sum))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// Put streams exactly size bytes from r into the store and verifies them against want. It reports
+// created=false when identical content was already stored (deduplication). On any error nothing is
+// left behind.
+func (s *Store) Put(ctx context.Context, r io.Reader, size int64, want [32]byte) (created bool, err error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	f, err := s.tempFile()
+	if err != nil {
+		return false, err
+	}
+	tmpName := f.Name()
+	defer func() {
+		if f != nil {
+			_ = f.Close()
+		}
+		if err != nil || !created {
+			_ = os.Remove(tmpName)
+		}
+	}()
+
+	h := sha256.New()
+	bp := bufPool.Get().(*[]byte)
+	defer bufPool.Put(bp)
+	// Read one byte more than declared to detect oversized bodies without buffering.
+	src := io.LimitReader(&ctxReader{ctx: ctx, r: r}, size+1)
+	n, err := io.CopyBuffer(io.MultiWriter(f, h), src, *bp)
+	if err != nil {
+		return false, err
+	}
+	switch {
+	case n > size:
+		return false, ErrTooLarge
+	case n < size:
+		return false, ErrTooShort
+	}
+	var got [32]byte
+	h.Sum(got[:0])
+	if got != want {
+		return false, ErrChecksumMismatch
+	}
+	if err := f.Sync(); err != nil {
+		return false, fmt.Errorf("blob: sync: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		f = nil
+		return false, fmt.Errorf("blob: close: %w", err)
+	}
+	f = nil
+
+	dst := s.Path(want)
+	if _, statErr := os.Stat(dst); statErr == nil {
+		return false, nil // already stored; temp file removed by defer
+	}
+	dir := filepath.Dir(dst)
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return false, fmt.Errorf("blob: mkdir: %w", err)
+	}
+	if err := os.Rename(tmpName, dst); err != nil {
+		// A concurrent writer may have stored the same content first (on Windows the rename fails
+		// if the target is open). Identical content means success.
+		if _, statErr := os.Stat(dst); statErr == nil {
+			return false, nil
+		}
+		return false, fmt.Errorf("blob: rename: %w", err)
+	}
+	syncDir(dir)
+	return true, nil
+}
+
+func (s *Store) tempFile() (*os.File, error) {
+	var rnd [16]byte
+	if _, err := rand.Read(rnd[:]); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(s.tmp, hex.EncodeToString(rnd[:])), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("blob: create temp: %w", err)
+	}
+	return f, nil
+}
+
+// syncDir makes the rename durable on POSIX systems; Windows does not support directory fsync.
+func syncDir(dir string) {
+	if runtime.GOOS == "windows" {
+		return
+	}
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
+}
+
+// ctxReader aborts a long copy promptly when the request is cancelled.
+type ctxReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c *ctxReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
+}
