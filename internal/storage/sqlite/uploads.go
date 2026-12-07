@@ -149,22 +149,10 @@ func (d *DB) ExpireUploadSessions(ctx context.Context, now time.Time, retain tim
 	return expired, deleted, err
 }
 
-// CommitPublish is the input of CommitPublish.
-type CommitPublish struct {
-	SessionID   string
-	Version     domain.Version
-	Changelog   domain.Changelog
-	Rendered    domain.Rendered
-	PublishedBy string
-	Now         time.Time
-	// Event builds the version.published payload from the committed record (contracts/events.md).
-	Event func(domain.VersionRecord) ([]byte, error)
-}
-
 // CommitPublish atomically turns an open upload session into a published version: version and file
 // rows, the version.published outbox event and the session state change commit together or not at
 // all (FR-004).
-func (d *DB) CommitPublish(ctx context.Context, c CommitPublish) (domain.VersionRecord, domain.Event, error) {
+func (d *DB) CommitPublish(ctx context.Context, c domain.PublishCommit) (domain.VersionRecord, domain.Event, error) {
 	var (
 		rec domain.VersionRecord
 		ev  domain.Event

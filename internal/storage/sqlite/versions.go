@@ -10,15 +10,6 @@ import (
 	"publishermcp/internal/domain"
 )
 
-// VersionFilter selects versions for ListVersions.
-type VersionFilter struct {
-	Channels       []domain.Channel // empty = all
-	IncludeYanked  bool
-	IncludeTrashed bool
-	After          *domain.VersionKey // keyset cursor: versions strictly older than this key
-	Limit          int
-}
-
 const versionKeyWhere = "v.rel = ? AND v.maj = ? AND v.min = ? AND v.channel_rank = ? AND v.channel_num = ?"
 
 func keyArgs(k domain.VersionKey) []any {
@@ -27,7 +18,7 @@ func keyArgs(k domain.VersionKey) []any {
 
 // ListVersions lists a project's versions newest first (data-model ordering). Changelogs carry the
 // summary only; files are not loaded.
-func (d *DB) ListVersions(ctx context.Context, projectID int64, f VersionFilter) ([]domain.VersionRecord, error) {
+func (d *DB) ListVersions(ctx context.Context, projectID int64, f domain.VersionFilter) ([]domain.VersionRecord, error) {
 	var (
 		q    strings.Builder
 		args = []any{projectID}

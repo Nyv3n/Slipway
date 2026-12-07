@@ -164,6 +164,27 @@ const (
 	EventVersionPublished = "version.published"
 )
 
+// VersionFilter selects versions for listing.
+type VersionFilter struct {
+	Channels       []Channel // empty = all
+	IncludeYanked  bool
+	IncludeTrashed bool
+	After          *VersionKey // keyset cursor: versions strictly older than this key
+	Limit          int
+}
+
+// PublishCommit is the input of the atomic publish commit.
+type PublishCommit struct {
+	SessionID   string
+	Version     Version
+	Changelog   Changelog
+	Rendered    Rendered
+	PublishedBy string
+	Now         time.Time
+	// Event builds the version.published payload from the committed record (contracts/events.md).
+	Event func(VersionRecord) ([]byte, error)
+}
+
 // DeclaredFile is one file an agent intends to upload.
 type DeclaredFile struct {
 	Name        string
