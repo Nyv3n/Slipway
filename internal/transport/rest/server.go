@@ -23,6 +23,13 @@ type Deps struct {
 	RatePerSec     int // default 20
 	RateBurst      int // default 40
 	ReadinessCheck func(r *http.Request) error
+
+	// Services. A nil service leaves its routes unregistered (used by focused tests).
+	Handshake *service.Projects
+	Publish   *service.Publish
+	Browse    *service.Browse
+	// LocalBaseURL overrides the request-derived base of upload links (PUBLISHER_LOCAL_BASE_URL).
+	LocalBaseURL string
 }
 
 // API is the /api/v1 handler set.
@@ -55,6 +62,15 @@ func NewAPI(d Deps) *API {
 		WriteJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 	})
 	a.HandleFunc("GET /api/v1/whoami", whoami)
+	if d.Handshake != nil {
+		a.registerProjects()
+	}
+	if d.Browse != nil {
+		a.registerBrowse()
+	}
+	if d.Publish != nil {
+		a.registerPublish()
+	}
 	a.mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, r, d.Log, domain.NotFound("No API endpoint "+r.Method+" "+r.URL.Path+". See /api/v1/openapi.json."))
 	})
