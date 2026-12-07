@@ -62,6 +62,11 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer, read
 	}
 	defer func() { _ = a.Close() }()
 
+	sweepCtx, stopSweep := context.WithCancel(ctx)
+	sweepDone := make(chan struct{})
+	go func() { a.Sweeper.Run(sweepCtx); close(sweepDone) }()
+	defer func() { stopSweep(); <-sweepDone }() // runs before a.Close
+
 	srv := &http.Server{
 		Handler:           a.Handler,
 		ReadHeaderTimeout: 10 * time.Second,

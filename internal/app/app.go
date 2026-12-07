@@ -18,6 +18,7 @@ import (
 	"publishermcp/internal/service"
 	"publishermcp/internal/storage/blob"
 	"publishermcp/internal/storage/sqlite"
+	"publishermcp/internal/sweeper"
 	"publishermcp/internal/transport/mcp"
 	"publishermcp/internal/transport/rest"
 	"publishermcp/internal/transport/web"
@@ -30,6 +31,9 @@ type App struct {
 	Blobs   *blob.Store
 	MCP     *mcp.Server
 	Publish *service.Publish
+	// Sweeper runs maintenance jobs; the caller starts it with Run and stops it via its context
+	// before Close.
+	Sweeper *sweeper.Sweeper
 }
 
 // Options customize New (tests).
@@ -103,7 +107,9 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		FallbackBaseURL: cfg.LocalBaseURL,
 	})
 	handler := rest.Root(deps, api, mcp.WithBaseURL(cfg.LocalBaseURL, mcpServer.Handler()), web.Handler(opt.WebFS))
-	return &App{Handler: handler, DB: db, Blobs: blobs, MCP: mcpServer, Publish: publish}, nil
+	sw := sweeper.New(log)
+	sw.Register(sweeper.UploadsJob(db, blobs, opt.Now, log))
+	return &App{Handler: handler, DB: db, Blobs: blobs, MCP: mcpServer, Publish: publish, Sweeper: sw}, nil
 }
 
 // Close releases the database.
