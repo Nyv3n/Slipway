@@ -28,6 +28,7 @@ type Deps struct {
 	Handshake *service.Projects
 	Publish   *service.Publish
 	Browse    *service.Browse
+	Preview   *service.Preview
 	// LocalBaseURL overrides the request-derived base of upload links (PUBLISHER_LOCAL_BASE_URL).
 	LocalBaseURL string
 }
@@ -62,6 +63,10 @@ func NewAPI(d Deps) *API {
 		WriteJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 	})
 	a.HandleFunc("GET /api/v1/whoami", whoami)
+	a.registerRules()
+	if d.Preview != nil {
+		a.registerPreview()
+	}
 	if d.Handshake != nil {
 		a.registerProjects()
 	}
