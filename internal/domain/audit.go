@@ -1,0 +1,56 @@
+package domain
+
+import (
+	"strings"
+	"time"
+)
+
+// AuditEntry records a management, deletion or configuration action (FR-087).
+type AuditEntry struct {
+	ID      int64
+	At      time.Time
+	Actor   string         // "project:<name>", "admin", "system:prune", "system:sweeper"
+	Action  string         // e.g. "version.trash", "token.rotate"
+	Target  string         // e.g. "my-plugin@1.2.0"
+	Details map[string]any // free-form; secrets are redacted before storage
+}
+
+// Actor names.
+const (
+	ActorAdmin   = "admin"
+	ActorPrune   = "system:prune"
+	ActorSweeper = "system:sweeper"
+)
+
+// ProjectActor returns the actor name for a project credential.
+func ProjectActor(project string) string { return "project:" + project }
+
+var secretKeyHints = []string{"token", "secret", "password", "webhook", "url", "key", "authorization"}
+
+// RedactDetails returns a copy of details with values of secret-looking keys replaced by "[redacted]".
+func RedactDetails(details map[string]any) map[string]any {
+	if len(details) == 0 {
+		return nil
+	}
+	out := make(map[string]any, len(details))
+	for k, v := range details {
+		lk := strings.ToLower(k)
+		redact := false
+		for _, h := range secretKeyHints {
+			if strings.Contains(lk, h) {
+				redact = true
+				break
+			}
+		}
+		if redact {
+			out[k] = "[redacted]"
+			continue
+		}
+		if nested, ok := v.(map[string]any); ok {
+			out[k] = RedactDetails(nested)
+			continue
+		}
+		out[k] = v
+	}
+	return out
+}
