@@ -11,3 +11,17 @@
 Thumbs.db
 .idea/
 .vscode/
+
+# Build output
+/bin/
+*.exe
+*.test
+coverage.out
+*.prof
+
+# Website
+/web/dist/
+/web/node_modules/
+
+# Local runtime data
+/data/
