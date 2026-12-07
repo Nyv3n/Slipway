@@ -19,6 +19,9 @@ Thumbs.db
 coverage.out
 *.prof
 
+# Offline Docker build inputs (vendored modules, pnpm binary)
+/.cache/
+
 # Website
 /web/dist/
 /web/node_modules/
