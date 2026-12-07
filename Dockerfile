@@ -22,12 +22,18 @@ RUN --network=none --mount=type=bind,from=pnpmexe,target=/pnpmexe \
  && ln -s /opt/pnpm/pnpm /usr/local/bin/pnpm \
  && pnpm --version
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml web/.npmrc ./
-# The host store is mounted read-write so pnpm can take its locks; writes are discarded.
-RUN --network=none --mount=type=bind,from=pnpmstore,target=/pnpm-store,rw \
-    pnpm install --offline --frozen-lockfile --store-dir=/pnpm-store --package-import-method=copy
+# pnpm appends the store version to --store-dir, so the host's v11 store is mounted at
+# /pnpm-store/v11. The release-age and trust policies need full registry metadata, which only an
+# online install has; they are enforced on the host, where every lockfile change is installed and
+# verified. Here pnpm installs exactly those lockfile entries, integrity-checked, without network.
+RUN --network=none --mount=type=bind,from=pnpmstore,target=/pnpm-store/v11 \
+    pnpm install --offline --frozen-lockfile --store-dir=/pnpm-store --package-import-method=copy \
+      --config.trust-policy=off --config.minimum-release-age=0
 COPY web/index.html web/svelte.config.js web/vite.config.ts web/tsconfig.json ./
 COPY web/src ./src
-RUN --network=none pnpm run build
+# Call vite directly: `pnpm run` would re-verify node_modules against the store, which is only
+# mounted during install, and try to recreate it.
+RUN --network=none ./node_modules/.bin/vite build
 
 # --- Server binary -------------------------------------------------------------------------------
 FROM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS server
