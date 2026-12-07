@@ -34,6 +34,7 @@ type Deps struct {
 	Handshake *service.Projects
 	Publish   *service.Publish
 	Browse    *service.Browse
+	Preview   *service.Preview
 	// FallbackBaseURL is used when no HTTP request is available (in-memory transports).
 	FallbackBaseURL string
 }
