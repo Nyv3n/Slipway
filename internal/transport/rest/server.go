@@ -84,7 +84,7 @@ func Root(d Deps, api *API, mcp http.Handler, web http.Handler) http.Handler {
 	root.Handle("/", web)
 
 	cop := http.NewCrossOriginProtection()
-	var h http.Handler = cop.Handler(root)
+	h := cop.Handler(root)
 	h = withSecurityHeaders(h)
 	h = withHostCheck(d.AllowedHost, d.Log, h)
 	return withRequestLog(d.Log, h)
