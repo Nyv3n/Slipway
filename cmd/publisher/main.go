@@ -12,18 +12,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"runtime/debug"
 	"syscall"
 	"time"
 
-	"publishermcp/internal/auth"
+	"publishermcp/internal/app"
 	"publishermcp/internal/config"
-	"publishermcp/internal/storage/blob"
-	"publishermcp/internal/storage/sqlite"
-	"publishermcp/internal/transport/mcp"
-	"publishermcp/internal/transport/rest"
-	"publishermcp/internal/transport/web"
 	webui "publishermcp/web"
 )
 
@@ -62,45 +56,14 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer, read
 	if getenv("GOMEMLIMIT") == "" {
 		debug.SetMemoryLimit(defaultMemoryLimit)
 	}
-	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
-		return fmt.Errorf("create data dir: %w", err)
-	}
-
-	db, err := sqlite.Open(ctx, filepath.Join(cfg.DataDir, "publisher.db"))
+	a, err := app.New(ctx, cfg, log, app.Options{Version: version, WebFS: webui.FS()})
 	if err != nil {
 		return err
 	}
-	defer func() { _ = db.Close() }()
-	if err := db.Migrate(ctx); err != nil {
-		return err
-	}
-	if _, err := blob.Open(cfg.DataDir); err != nil {
-		return err
-	}
-	if _, err := auth.OpenSecretBox(filepath.Join(cfg.DataDir, "secret.key")); err != nil {
-		return err
-	}
-	admin, err := auth.BootstrapAdmin(ctx, db, auth.AdminOptions{
-		Token:      cfg.AdminToken,
-		TokenFile:  cfg.AdminTokenFile,
-		RevealPath: filepath.Join(cfg.DataDir, "admin-token.txt"),
-	}, log)
-	if err != nil {
-		return err
-	}
-
-	deps := rest.Deps{
-		Log:            log,
-		AllowedHost:    cfg.IsAllowedHost,
-		Admin:          admin,
-		ReadinessCheck: func(r *http.Request) error { return db.Ping(r.Context()) },
-	}
-	api := rest.NewAPI(deps)
-	mcpServer := mcp.NewServer(version, log)
-	handler := rest.Root(deps, api, mcpServer.Handler(), web.Handler(webui.FS()))
+	defer func() { _ = a.Close() }()
 
 	srv := &http.Server{
-		Handler:           handler,
+		Handler:           a.Handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    64 << 10,
