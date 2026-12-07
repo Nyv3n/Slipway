@@ -8,5 +8,5 @@ require (
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/yuin/goldmark v1.8.7
 	golang.org/x/sys v0.50.0
-	modernc.org/sqlite v1.64.1
+	modernc.org/sqlite v1.64.0
 )
