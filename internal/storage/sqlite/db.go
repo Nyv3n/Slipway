@@ -81,7 +81,7 @@ func (d *DB) WithTx(ctx context.Context, fn func(Tx) error) (err error) {
 	if err != nil {
 		return fmt.Errorf("acquire writer: %w", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	if _, err := conn.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {
 		return fmt.Errorf("begin: %w", err)

@@ -171,7 +171,7 @@ func syncDir(dir string) {
 	if runtime.GOOS == "windows" {
 		return
 	}
-	if d, err := os.Open(dir); err == nil {
+	if d, err := os.Open(dir); err == nil { //nolint:gosec // dir is derived from a hex digest under the store root
 		_ = d.Sync()
 		_ = d.Close()
 	}

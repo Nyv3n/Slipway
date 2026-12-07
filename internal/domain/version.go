@@ -179,12 +179,16 @@ func validateBuild(s string) error {
 		}
 		for i := range len(ident) {
 			c := ident[i]
-			if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '-') {
+			if !isBuildChar(c) {
 				return &Error{Detail: "Build metadata may only contain letters, digits, '-' and '.' separators."}
 			}
 		}
 	}
 	return nil
+}
+
+func isBuildChar(c byte) bool {
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '-'
 }
 
 func numErr(part string) *Error {
