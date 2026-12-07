@@ -230,3 +230,16 @@ func editDistance(a, b string) int {
 	}
 	return prev[len(b)]
 }
+
+// NextVersion proposes the next version after v in the same line: the next counter for a
+// pre-release (-beta → -beta.1, -beta.2 → -beta.3), otherwise the next minor (1.4.0 → 1.4.1).
+func NextVersion(v Version) Version {
+	n := Version{Release: v.Release, Major: v.Major, Minor: v.Minor, Channel: v.Channel, Counter: v.Counter}
+	if v.Channel == ChannelRelease || v.Counter >= maxVersionNum {
+		n.Channel, n.Counter = ChannelRelease, 0
+		n.Minor++
+		return n
+	}
+	n.Counter++
+	return n
+}
