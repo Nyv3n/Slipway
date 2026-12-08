@@ -29,6 +29,7 @@ type Deps struct {
 	Publish   *service.Publish
 	Browse    *service.Browse
 	Preview   *service.Preview
+	Guide     *service.Guide
 	// LocalBaseURL overrides the request-derived base of upload links (PUBLISHER_LOCAL_BASE_URL).
 	LocalBaseURL string
 }
@@ -69,6 +70,9 @@ func NewAPI(d Deps) *API {
 	}
 	if d.Handshake != nil {
 		a.registerProjects()
+	}
+	if d.Guide != nil {
+		a.registerGuide()
 	}
 	if d.Browse != nil {
 		a.registerBrowse()
