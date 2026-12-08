@@ -1,0 +1,208 @@
+package domain
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// Event types (contracts/events.md).
+const (
+	EventVersionYanked   = "version.yanked"
+	EventVersionUnyanked = "version.unyanked"
+	EventVersionTrashed  = "version.trashed"
+	EventVersionRestored = "version.restored"
+	EventVersionDeleted  = "version.deleted"
+	EventProjectTrashed  = "project.trashed"
+	EventProjectRestored = "project.restored"
+	EventProjectDeleted  = "project.deleted"
+	// EventTest is the synthetic event sent by "test listener"; it is never stored.
+	EventTest = "publisher.test"
+)
+
+// EventTypes lists the stored event types (valid in listener filters).
+var EventTypes = []string{EventVersionPublished, EventVersionYanked, EventVersionUnyanked, EventVersionTrashed,
+	EventVersionRestored, EventVersionDeleted, EventProjectTrashed, EventProjectRestored, EventProjectDeleted}
+
+// Listener kinds.
+const (
+	ListenerDiscord = "discord"
+	ListenerWebhook = "webhook"
+)
+
+// Delivery states.
+const (
+	DeliveryPending   = "pending"
+	DeliveryInFlight  = "in_flight"
+	DeliverySucceeded = "succeeded"
+	DeliveryFailed    = "failed"
+)
+
+// Delivery attempt outcomes.
+const (
+	OutcomeOK           = "ok"
+	OutcomeHTTPError    = "http_error"
+	OutcomeNetworkError = "network_error"
+	OutcomeTimeout      = "timeout"
+	OutcomeRejected     = "rejected"
+)
+
+// DefaultAttachmentLimit is the Discord listener's default maximum attachment size (FR-077).
+const DefaultAttachmentLimit = 10 << 20
+
+// Listener rule identifiers.
+const (
+	RuleListenerName    = "listener.name"
+	RuleListenerKind    = "listener.kind"
+	RuleListenerURL     = "listener.url"
+	RuleListenerFilter  = "listener.filter"
+	RuleListenerLimit   = "listener.attachment_limit"
+	RuleListenerBaseURL = "listener.public_base_url"
+)
+
+// ListenerFilter selects events; an empty list matches everything for that dimension.
+type ListenerFilter struct {
+	Types    []string `json:"types,omitempty"`
+	Projects []string `json:"projects,omitempty"`
+	Channels []string `json:"channels,omitempty"`
+}
+
+// ListenerSettings are stored encrypted (data-model listener.settings_enc).
+type ListenerSettings struct {
+	URL             string `json:"url"`                        // webhook target or Discord webhook URL
+	Secret          string `json:"secret,omitempty"`           // webhook signing secret (whsec_...)
+	AttachmentLimit int64  `json:"attachment_limit,omitempty"` // Discord; 0 = default
+	PublicBaseURL   string `json:"public_base_url,omitempty"`  // links in Discord messages; empty = none
+}
+
+// Listener is a configured event target.
+type Listener struct {
+	ID        int64
+	Name      string
+	Kind      string
+	Scope     string // "global" or "project:<name>"
+	Enabled   bool
+	Filter    ListenerFilter
+	Settings  ListenerSettings
+	Cursor    int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// Delivery is one event for one listener.
+type Delivery struct {
+	ID            int64
+	ListenerID    int64
+	EventPosition int64
+	Status        string
+	Attempts      int
+	NextAttemptAt time.Time
+	ConfirmedAt   time.Time
+	Progress      string
+	LastError     string
+	Event         Event // type, project, version, time (payload omitted in lists)
+	Recent        []DeliveryAttempt
+}
+
+// DeliveryAttempt records one try.
+type DeliveryAttempt struct {
+	ID         int64
+	DeliveryID int64
+	At         time.Time
+	Duration   time.Duration
+	Outcome    string
+	HTTPStatus int
+	Summary    string
+}
+
+// EventMeta is what filters look at.
+type EventMeta struct {
+	Type, Project, Channel string // Channel empty for project events
+}
+
+// Matches reports whether the listener receives the event: its scope, its filter, and, for
+// Discord listeners without a type filter, only version.published (contracts/events.md).
+func (l Listener) Matches(e EventMeta) bool {
+	if p, _ := ParseGuideScope(l.Scope); p != "" && p != e.Project {
+		return false
+	}
+	types := l.Filter.Types
+	if len(types) == 0 && l.Kind == ListenerDiscord {
+		types = []string{EventVersionPublished}
+	}
+	if len(types) > 0 && !slices.Contains(types, e.Type) {
+		return false
+	}
+	if len(l.Filter.Projects) > 0 && !slices.Contains(l.Filter.Projects, e.Project) {
+		return false
+	}
+	if len(l.Filter.Channels) > 0 && e.Channel != "" && !slices.Contains(l.Filter.Channels, e.Channel) {
+		return false
+	}
+	return true
+}
+
+// MetaOf derives the filter view of a stored event.
+func MetaOf(e Event) EventMeta {
+	m := EventMeta{Type: e.Type, Project: e.Project}
+	if e.Version != "" {
+		if v, err := ParseVersion(e.Version); err == nil {
+			m.Channel = v.Channel.String()
+		}
+	}
+	return m
+}
+
+// ValidateListener checks and normalizes name, kind, scope, filter and attachment limit. URLs are
+// validated by the service (the domain does no URL parsing).
+func ValidateListener(l *Listener) error {
+	l.Name = strings.TrimSpace(l.Name)
+	if n := utf8.RuneCountInString(l.Name); n < 1 || n > 100 || hasControl(l.Name, false) {
+		return Invalid(ProblemInvalidInput, RuleListenerName, "name", l.Name, "Listener name must be 1-100 characters.")
+	}
+	if l.Kind != ListenerDiscord && l.Kind != ListenerWebhook {
+		return Invalid(ProblemInvalidInput, RuleListenerKind, "kind", l.Kind, "kind must be discord or webhook.")
+	}
+	if l.Scope == "" {
+		l.Scope = GuideScopeGlobal
+	}
+	if _, err := ParseGuideScope(l.Scope); err != nil {
+		return Invalid(ProblemInvalidInput, RuleListenerFilter, "scope", l.Scope, "scope must be 'global' or 'project:<name>'.")
+	}
+	if err := validateFilter(&l.Filter); err != nil {
+		return err
+	}
+	if l.Settings.AttachmentLimit < 0 || l.Settings.AttachmentLimit > 500<<20 {
+		return Invalid(ProblemInvalidInput, RuleListenerLimit, "settings.attachment_limit",
+			strconv.FormatInt(l.Settings.AttachmentLimit, 10), "attachment_limit must be 0-500 MiB in bytes (0 = 10 MiB default).")
+	}
+	return nil
+}
+
+func validateFilter(f *ListenerFilter) error {
+	for _, t := range f.Types {
+		if !slices.Contains(EventTypes, t) {
+			return Invalid(ProblemInvalidInput, RuleListenerFilter, "filter.types", t,
+				"Unknown event type; valid: "+strings.Join(EventTypes, ", ")+".")
+		}
+	}
+	for _, p := range f.Projects {
+		if err := ValidateProjectName(p); err != nil {
+			return Invalid(ProblemInvalidInput, RuleListenerFilter, "filter.projects", p, "Invalid project name in filter.")
+		}
+	}
+	for _, c := range f.Channels {
+		if _, ok := ParseChannel(c); !ok {
+			return Invalid(ProblemInvalidInput, RuleListenerFilter, "filter.channels", c, "Channels are alpha, beta, rc, release.")
+		}
+	}
+	slices.Sort(f.Types)
+	f.Types = slices.Compact(f.Types)
+	slices.Sort(f.Projects)
+	f.Projects = slices.Compact(f.Projects)
+	slices.Sort(f.Channels)
+	f.Channels = slices.Compact(f.Channels)
+	return nil
+}
