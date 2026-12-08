@@ -41,12 +41,9 @@ func (s *Preview) Version(ctx context.Context, project, version string) (Version
 	if project == "" {
 		return res, nil
 	}
-	proj, ok, err := s.projects.ProjectByName(ctx, project)
+	proj, err := lookupActiveProject(ctx, s.projects, project)
 	if err != nil {
 		return res, err
-	}
-	if !ok || proj.State != domain.ProjectActive {
-		return res, domain.NotFound("Project " + project + " does not exist.")
 	}
 	existing, exists, err := s.versions.GetVersion(ctx, proj.ID, v.Key())
 	if err != nil {

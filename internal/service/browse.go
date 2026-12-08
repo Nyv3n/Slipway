@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"os"
-	"strconv"
 	"strings"
 
 	"publishermcp/internal/domain"
@@ -75,14 +74,8 @@ func (s *Browse) ListVersions(ctx context.Context, p Principal, project string, 
 		}
 		f.Channels = append(f.Channels, ch)
 	}
-	switch {
-	case q.Limit == 0:
-		f.Limit = DefaultPageSize
-	case q.Limit < 1 || q.Limit > MaxPageSize:
-		return VersionPage{}, domain.Invalid(domain.ProblemInvalidInput, "page.limit", "limit", strconv.Itoa(q.Limit),
-			"limit must be between 1 and 200.")
-	default:
-		f.Limit = q.Limit
+	if f.Limit, err = pageLimit(q.Limit); err != nil {
+		return VersionPage{}, err
 	}
 	if q.Cursor != "" {
 		key, err := decodeCursor(q.Cursor)

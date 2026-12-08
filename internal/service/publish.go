@@ -252,14 +252,7 @@ func (s *Publish) sessionFor(ctx context.Context, p Principal, sessionID string)
 }
 
 func (s *Publish) activeProject(ctx context.Context, name string) (domain.Project, error) {
-	proj, ok, err := s.d.Projects.ProjectByName(ctx, name)
-	if err != nil {
-		return proj, err
-	}
-	if !ok || proj.State != domain.ProjectActive {
-		return proj, domain.NotFound("Project " + name + " does not exist.")
-	}
-	return proj, nil
+	return lookupActiveProject(ctx, s.d.Projects, name)
 }
 
 // suggestFree returns the first unused version after v in its line (a few steps at most).
