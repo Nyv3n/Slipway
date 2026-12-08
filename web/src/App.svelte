@@ -1,6 +1,9 @@
 <script lang="ts">
   import SignIn from './components/SignIn.svelte';
   import Guide from './routes/Guide.svelte';
+  import Project from './routes/Project.svelte';
+  import Projects from './routes/Projects.svelte';
+  import Version from './routes/Version.svelte';
   import { current } from './lib/location.svelte';
   import { href } from './lib/router';
   import { auth, session } from './lib/session.svelte';
@@ -46,6 +49,12 @@
   {#if adminRoutes.has(route.name) && !session.signedIn}
     <h1>Admin only</h1>
     <p>Sign in with the admin token to open this page.</p>
+  {:else if route.name === 'projects'}
+    <Projects />
+  {:else if route.name === 'project'}
+    <Project name={route.params.project ?? ''} />
+  {:else if route.name === 'version'}
+    <Version project={route.params.project ?? ''} version={route.params.version ?? ''} />
   {:else if route.name === 'guide'}
     <Guide />
   {:else if route.name === 'not-found'}
@@ -71,6 +80,7 @@
     --accent: #0969da;
     --danger: #cf222e;
     --success: #1a7f37;
+    --warning: #9a6700;
     color-scheme: light dark;
     font-family: system-ui, sans-serif;
     line-height: 1.5;
@@ -84,6 +94,7 @@
       --accent: #4493f8;
       --danger: #f85149;
       --success: #3fb950;
+      --warning: #d29922;
     }
   }
   :global(body) {
@@ -93,6 +104,32 @@
   }
   :global(a) {
     color: var(--accent);
+  }
+  /* Channel badges, shared by all pages. */
+  :global(.chan) {
+    display: inline-block;
+    font-size: 0.8rem;
+    font-family: ui-monospace, monospace;
+    padding: 0.05rem 0.5rem;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  :global(.chan.release) {
+    color: var(--success);
+  }
+  :global(.chan.rc) {
+    color: var(--accent);
+  }
+  :global(.chan.beta) {
+    color: var(--warning);
+  }
+  :global(.chan.alpha) {
+    color: var(--danger);
+  }
+  :global(button) {
+    font: inherit;
   }
   header {
     display: flex;
