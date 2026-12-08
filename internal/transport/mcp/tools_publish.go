@@ -35,6 +35,7 @@ type Deps struct {
 	Publish   *service.Publish
 	Browse    *service.Browse
 	Preview   *service.Preview
+	Guide     *service.Guide
 	// FallbackBaseURL is used when no HTTP request is available (in-memory transports).
 	FallbackBaseURL string
 }
