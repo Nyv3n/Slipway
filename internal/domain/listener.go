@@ -206,3 +206,12 @@ func validateFilter(f *ListenerFilter) error {
 	f.Channels = slices.Compact(f.Channels)
 	return nil
 }
+
+// DeliveryUpdate is what one attempt changes on a delivery, stored together with the attempt.
+type DeliveryUpdate struct {
+	Attempt       DeliveryAttempt
+	Status        string    // pending (retry), succeeded or failed
+	NextAttemptAt time.Time // for pending
+	Progress      string    // checkpoint for multi-message targets; kept on retry
+	LastError     string
+}

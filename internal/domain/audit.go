@@ -17,9 +17,10 @@ type AuditEntry struct {
 
 // Actor names.
 const (
-	ActorAdmin   = "admin"
-	ActorPrune   = "system:prune"
-	ActorSweeper = "system:sweeper"
+	ActorAdmin      = "admin"
+	ActorPrune      = "system:prune"
+	ActorSweeper    = "system:sweeper"
+	ActorDispatcher = "system:dispatcher"
 )
 
 // ProjectActor returns the actor name for a project credential.

@@ -150,13 +150,14 @@ type StagedFile struct {
 
 // Event is an outbox event (contracts/events.md). Payload is the envelope's "data" JSON.
 type Event struct {
-	Position   int64
-	ID         string // UUIDv7
-	Type       string
-	Project    string
-	Version    string // empty for project events
-	OccurredAt time.Time
-	Payload    []byte
+	Position       int64
+	ID             string // UUIDv7
+	Type           string
+	Project        string
+	ProjectDisplay string // current display name; set when read, not stored with the event
+	Version        string // empty for project events
+	OccurredAt     time.Time
+	Payload        []byte
 }
 
 // Event types.
