@@ -1,5 +1,6 @@
 <script lang="ts">
   import SignIn from './components/SignIn.svelte';
+  import Guide from './routes/Guide.svelte';
   import { current } from './lib/location.svelte';
   import { href } from './lib/router';
   import { auth, session } from './lib/session.svelte';
@@ -45,6 +46,8 @@
   {#if adminRoutes.has(route.name) && !session.signedIn}
     <h1>Admin only</h1>
     <p>Sign in with the admin token to open this page.</p>
+  {:else if route.name === 'guide'}
+    <Guide />
   {:else if route.name === 'not-found'}
     <h1>Page not found</h1>
     <p><a href={href()}>Back to projects</a></p>
@@ -67,6 +70,7 @@
     --border: #d1d9e0;
     --accent: #0969da;
     --danger: #cf222e;
+    --success: #1a7f37;
     color-scheme: light dark;
     font-family: system-ui, sans-serif;
     line-height: 1.5;
@@ -79,6 +83,7 @@
       --border: #3d444d;
       --accent: #4493f8;
       --danger: #f85149;
+      --success: #3fb950;
     }
   }
   :global(body) {
