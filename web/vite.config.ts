@@ -1,9 +1,10 @@
 /// <reference types="vitest/config" />
 import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { svelteTesting } from '@testing-library/svelte/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  plugins: [svelte()],
+  plugins: [svelte(), svelteTesting()],
   build: {
     outDir: 'dist',
     emptyOutDir: true,
@@ -17,6 +18,7 @@ export default defineConfig({
     },
   },
   test: {
+    // Pure modules run in node; component tests opt into jsdom with a @vitest-environment comment.
     environment: 'node',
     include: ['tests/**/*.test.ts'],
   },
