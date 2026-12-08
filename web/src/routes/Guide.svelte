@@ -202,7 +202,7 @@
       {:else}
         <p class="muted">No rules set.</p>
       {/if}
-      {#if session.signedIn}
+      {#if session.signedIn && guide}
         <button onclick={startEdit}>Edit rules</button>
       {/if}
     {/if}
