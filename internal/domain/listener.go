@@ -215,3 +215,11 @@ type DeliveryUpdate struct {
 	Progress      string    // checkpoint for multi-message targets; kept on retry
 	LastError     string
 }
+
+// DeliverySchedule is one listener's share of a scheduling pass: deliveries to create for the given
+// event positions, and the cursor to move to (the newest event examined, matched or not).
+type DeliverySchedule struct {
+	ListenerID int64
+	Cursor     int64
+	Positions  []int64
+}

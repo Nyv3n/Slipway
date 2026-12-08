@@ -202,19 +202,26 @@ func (r *Listeners) DisableListener(ctx context.Context, id int64, now time.Time
 	})
 }
 
-// ScheduleDeliveries creates pending deliveries for the given event positions and moves the
-// listener's cursor to cursor, in one transaction: an event is scheduled exactly once even if the
-// process stops between the two steps. Positions already scheduled are ignored.
-func (r *Listeners) ScheduleDeliveries(ctx context.Context, listenerID, cursor int64, positions []int64, now time.Time) error {
+// ScheduleDeliveries creates pending deliveries and moves each listener's cursor, for all
+// listeners of one scheduling pass in one transaction: an event is scheduled exactly once even if
+// the process stops between the two steps. Positions already scheduled are ignored.
+func (r *Listeners) ScheduleDeliveries(ctx context.Context, batch []domain.DeliverySchedule, now time.Time) error {
+	if len(batch) == 0 {
+		return nil
+	}
 	return r.db.WithTx(ctx, func(tx Tx) error {
-		for _, p := range positions {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO delivery (listener_id, event_position, status, next_attempt_at)
-				VALUES (?, ?, 'pending', ?) ON CONFLICT (listener_id, event_position) DO NOTHING`, listenerID, p, ms(now)); err != nil {
-				return fmt.Errorf("schedule delivery: %w", err)
+		for _, s := range batch {
+			for _, p := range s.Positions {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO delivery (listener_id, event_position, status, next_attempt_at)
+					VALUES (?, ?, 'pending', ?) ON CONFLICT (listener_id, event_position) DO NOTHING`, s.ListenerID, p, ms(now)); err != nil {
+					return fmt.Errorf("schedule delivery: %w", err)
+				}
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE listener SET cursor = ? WHERE id = ? AND cursor < ?", s.Cursor, s.ListenerID, s.Cursor); err != nil {
+				return err
 			}
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE listener SET cursor = ? WHERE id = ? AND cursor < ?", cursor, listenerID, cursor)
-		return err
+		return nil
 	})
 }
 
