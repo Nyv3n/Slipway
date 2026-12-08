@@ -81,42 +81,73 @@ func (d *DB) ListProjects(ctx context.Context, includeTrashed bool) ([]domain.Pr
 		return out, nil
 	}
 
-	// Latest published version per (project, channel); served by the version_order index.
-	latest, err := d.reader.QueryContext(ctx, `SELECT project_id, rel, maj, min, channel_rank, channel_num, build, published_at
-		FROM (SELECT project_id, rel, maj, min, channel_rank, channel_num, build, published_at,
-		             ROW_NUMBER() OVER (PARTITION BY project_id, channel_rank
-		                                ORDER BY rel DESC, maj DESC, min DESC, channel_num DESC) AS rn
-		      FROM version WHERE state = 'published')
-		WHERE rn = 1`)
-	if err != nil {
-		return nil, err
+	err = d.latestVersions(ctx, 0, func(pid int64) *domain.ProjectSummary {
+		if i, ok := index[pid]; ok {
+			return &out[i]
+		}
+		return nil // trashed project not requested
+	})
+	return out, err
+}
+
+// ProjectSummary returns a project with its latest release and latest version per pre-release
+// channel (FR-061).
+func (d *DB) ProjectSummary(ctx context.Context, p domain.Project) (domain.ProjectSummary, error) {
+	s := domain.ProjectSummary{Project: p}
+	err := d.latestVersions(ctx, p.ID, func(int64) *domain.ProjectSummary { return &s })
+	return s, err
+}
+
+// Latest published version per (project, channel); served by the version_order index.
+const latestVersionsQuery = `SELECT project_id, rel, maj, min, channel_rank, channel_num, build, published_at
+	FROM (SELECT project_id, rel, maj, min, channel_rank, channel_num, build, published_at,
+	             ROW_NUMBER() OVER (PARTITION BY project_id, channel_rank
+	                                ORDER BY rel DESC, maj DESC, min DESC, channel_num DESC) AS rn
+	      FROM version WHERE state = 'published' %s)
+	WHERE rn = 1`
+
+var (
+	latestAllQuery     = fmt.Sprintf(latestVersionsQuery, "")
+	latestProjectQuery = fmt.Sprintf(latestVersionsQuery, "AND project_id = ?")
+)
+
+// latestVersions finds the latest published version per (project, channel) of one project (or of
+// all, when projectID is 0) and records each in the summary target returns (nil skips the row).
+func (d *DB) latestVersions(ctx context.Context, projectID int64, target func(projectID int64) *domain.ProjectSummary) error {
+	q, args := latestAllQuery, []any(nil)
+	if projectID != 0 {
+		q, args = latestProjectQuery, []any{projectID}
 	}
-	defer func() { _ = latest.Close() }()
-	for latest.Next() {
+	rows, err := d.reader.QueryContext(ctx, q, args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
 		var (
 			pid, at int64
 			v       domain.Version
 			rank    uint8
 		)
-		if err := latest.Scan(&pid, &v.Release, &v.Major, &v.Minor, &rank, &v.Counter, &v.Build, &at); err != nil {
-			return nil, err
+		if err := rows.Scan(&pid, &v.Release, &v.Major, &v.Minor, &rank, &v.Counter, &v.Build, &at); err != nil {
+			return err
 		}
-		i, ok := index[pid]
-		if !ok {
-			continue // trashed project not requested
+		s := target(pid)
+		if s == nil {
+			continue
 		}
 		v.Channel = domain.Channel(rank)
 		ref := domain.VersionRef{Version: v, PublishedAt: fromMS(at)}
 		if v.Channel == domain.ChannelRelease {
-			out[i].LatestRelease = &ref
+			s.LatestRelease = &ref
 			continue
 		}
-		if out[i].LatestPre == nil {
-			out[i].LatestPre = make(map[domain.Channel]domain.VersionRef, 3)
+		if s.LatestPre == nil {
+			s.LatestPre = make(map[domain.Channel]domain.VersionRef, 3)
 		}
-		out[i].LatestPre[v.Channel] = ref
+		s.LatestPre[v.Channel] = ref
 	}
-	return out, latest.Err()
+	return rows.Err()
 }
 
 func (d *DB) queryProjects(ctx context.Context, q string) ([]domain.ProjectSummary, map[int64]int, error) {

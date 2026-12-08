@@ -26,11 +26,11 @@ func (a *API) registerBrowse() {
 	})
 
 	a.HandleFunc("GET /api/v1/projects/{project}", func(w http.ResponseWriter, r *http.Request) error {
-		p, err := a.deps.Browse.GetProject(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project"))
+		s, err := a.deps.Browse.ProjectSummary(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project"))
 		if err != nil {
 			return err
 		}
-		WriteJSON(w, http.StatusOK, ProjectViewOfProject(p))
+		WriteJSON(w, http.StatusOK, ProjectViewOf(s))
 		return nil
 	})
 

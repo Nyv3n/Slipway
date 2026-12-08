@@ -14,6 +14,7 @@ type ProjectStore interface {
 	CreateProject(ctx context.Context, p domain.Project, tokenHash [32]byte, audit domain.AuditEntry) (domain.Project, error)
 	ProjectByName(ctx context.Context, name string) (domain.Project, bool, error)
 	ListProjects(ctx context.Context, includeTrashed bool) ([]domain.ProjectSummary, error)
+	ProjectSummary(ctx context.Context, p domain.Project) (domain.ProjectSummary, error)
 }
 
 // VersionStore reads published versions.

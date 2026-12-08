@@ -44,6 +44,15 @@ func (s *Browse) GetProject(ctx context.Context, p Principal, name string) (doma
 	return proj, nil
 }
 
+// ProjectSummary returns a visible project with its latest release and pre-releases (FR-061).
+func (s *Browse) ProjectSummary(ctx context.Context, p Principal, name string) (domain.ProjectSummary, error) {
+	proj, err := s.GetProject(ctx, p, name)
+	if err != nil {
+		return domain.ProjectSummary{}, err
+	}
+	return s.projects.ProjectSummary(ctx, proj)
+}
+
 // VersionQuery filters a version listing.
 type VersionQuery struct {
 	Channels       []string // alpha, beta, rc, release; empty = all
