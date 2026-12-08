@@ -5,8 +5,11 @@ import (
 	"errors"
 	"log/slog"
 	"math/rand/v2"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 
 	"publishermcp/internal/domain"
 )
@@ -285,12 +288,22 @@ func (d *Dispatcher) outcome(job domain.Delivery, res Result, now time.Time) dom
 var ErrUnknownKind = errors.New("unknown listener kind")
 
 // Test sends a synthetic publisher.test event to l right now, without storing anything, and
-// returns the attempt (FR-078 test button).
-func (d *Dispatcher) Test(ctx context.Context, l domain.Listener, e domain.Event) (domain.DeliveryAttempt, error) {
+// returns the attempt (FR-078 test button). The event names the listener's project, or
+// "publisher" for a global listener.
+func (d *Dispatcher) Test(ctx context.Context, l domain.Listener) (domain.DeliveryAttempt, error) {
 	sender := d.senders[l.Kind]
 	if sender == nil {
 		return domain.DeliveryAttempt{}, ErrUnknownKind
 	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return domain.DeliveryAttempt{}, err
+	}
+	project, ok := strings.CutPrefix(l.Scope, "project:")
+	if !ok {
+		project = "publisher"
+	}
+	e := TestEvent(id.String(), project, project, d.opt.Now())
 	start := d.opt.Now()
 	res := sender.Send(ctx, l, domain.Delivery{ListenerID: l.ID, Event: e, EventPosition: e.Position},
 		func(string) error { return nil })

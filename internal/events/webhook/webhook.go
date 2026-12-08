@@ -42,7 +42,7 @@ func New(version string, transport http.RoundTripper, now func() time.Time) *Sen
 
 // Send implements events.Sender.
 func (s *Sender) Send(ctx context.Context, l domain.Listener, d domain.Delivery, _ func(string) error) events.Result {
-	body, err := events.Envelope(d.Event)
+	body, err := domain.EventEnvelope(d.Event)
 	if err != nil {
 		return events.Result{Outcome: domain.OutcomeRejected, Summary: "cannot encode event: " + err.Error()}
 	}

@@ -1,11 +1,6 @@
-package events
+package domain
 
-import (
-	"encoding/json"
-	"time"
-
-	"publishermcp/internal/domain"
-)
+import "encoding/json"
 
 type envelopeProject struct {
 	Name        string `json:"name"`
@@ -21,9 +16,9 @@ type envelope struct {
 	Data       json.RawMessage `json:"data"`
 }
 
-// Envelope renders an event as the JSON envelope shared by GET /events, the SSE stream and webhook
-// bodies (contracts/events.md).
-func Envelope(e domain.Event) ([]byte, error) {
+// EventEnvelope renders an event as the JSON envelope shared by GET /events, the SSE stream and
+// webhook bodies (contracts/events.md).
+func EventEnvelope(e Event) ([]byte, error) {
 	data := json.RawMessage(e.Payload)
 	if len(data) == 0 {
 		data = json.RawMessage("{}")
@@ -40,10 +35,4 @@ func Envelope(e domain.Event) ([]byte, error) {
 		Project:    envelopeProject{Name: e.Project, DisplayName: display},
 		Data:       data,
 	})
-}
-
-// TestEvent is the synthetic event sent by "test listener"; it is never stored (position 0).
-func TestEvent(id string, project, display string, now time.Time) domain.Event {
-	payload, _ := json.Marshal(map[string]string{"message": "Test event from PublisherMCP. Receivers can ignore it."})
-	return domain.Event{ID: id, Type: domain.EventTest, Project: project, ProjectDisplay: display, OccurredAt: now, Payload: payload}
 }

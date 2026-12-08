@@ -57,6 +57,7 @@ const (
 	RuleListenerName    = "listener.name"
 	RuleListenerKind    = "listener.kind"
 	RuleListenerURL     = "listener.url"
+	RuleListenerSecret  = "listener.secret"
 	RuleListenerFilter  = "listener.filter"
 	RuleListenerLimit   = "listener.attachment_limit"
 	RuleListenerBaseURL = "listener.public_base_url"
