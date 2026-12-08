@@ -15,6 +15,7 @@ import (
 
 	"publishermcp/internal/auth"
 	"publishermcp/internal/config"
+	"publishermcp/internal/rules"
 	"publishermcp/internal/service"
 	"publishermcp/internal/storage/blob"
 	"publishermcp/internal/storage/sqlite"
@@ -89,6 +90,7 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	})
 	browse := service.NewBrowse(db, db, blobs)
 	preview := service.NewPreview(db, db)
+	guide := service.NewGuide(db, db, rules.DefaultGuide(), opt.Now)
 
 	deps := rest.Deps{
 		Log:            log,
@@ -100,16 +102,18 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		Publish:        publish,
 		Browse:         browse,
 		Preview:        preview,
+		Guide:          guide,
 		LocalBaseURL:   cfg.LocalBaseURL,
 	}
 	api := rest.NewAPI(deps)
 	mcpServer := mcp.NewServer(opt.Version, log)
 	mcpDeps := mcp.Deps{
-		Admin: admin, Projects: db, Handshake: projects, Publish: publish, Browse: browse, Preview: preview,
+		Admin: admin, Projects: db, Handshake: projects, Publish: publish, Browse: browse, Preview: preview, Guide: guide,
 		FallbackBaseURL: cfg.LocalBaseURL,
 	}
 	mcp.RegisterPublishTools(mcpServer, mcpDeps)
 	mcp.RegisterRulesTools(mcpServer, mcpDeps)
+	mcp.RegisterGuideTools(mcpServer, mcpDeps)
 	mcp.RegisterPrompts(mcpServer)
 	handler := rest.Root(deps, api, mcp.WithBaseURL(cfg.LocalBaseURL, mcpServer.Handler()), web.Handler(opt.WebFS))
 	sw := sweeper.New(log)
