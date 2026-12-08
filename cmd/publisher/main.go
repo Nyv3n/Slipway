@@ -66,6 +66,8 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer, read
 	sweepDone := make(chan struct{})
 	go func() { a.Sweeper.Run(sweepCtx); close(sweepDone) }()
 	defer func() { stopSweep(); <-sweepDone }() // runs before a.Close
+	stopEvents := a.StartEvents(ctx)
+	defer stopEvents() // drains in-flight deliveries before a.Close
 
 	srv := &http.Server{
 		Handler:           a.Handler,
@@ -76,6 +78,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer, read
 		// per-request deadlines via http.ResponseController.
 		ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
+	srv.RegisterOnShutdown(stopEvents) // ends SSE streams so Shutdown does not wait for them
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", cfg.ListenAddr)
 	if err != nil {

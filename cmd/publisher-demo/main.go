@@ -114,7 +114,10 @@ func run(ctx context.Context, addr, dataDir, webDir string, reset bool, large in
 		fmt.Fprintf(os.Stderr, "seeded in %s\n", time.Since(start).Round(time.Millisecond))
 	}
 
+	stopEvents := a.StartEvents(ctx)
+	defer stopEvents()
 	srv := &http.Server{Handler: a.Handler, ReadHeaderTimeout: 10 * time.Second}
+	srv.RegisterOnShutdown(stopEvents)
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", addr)
 	if err != nil {

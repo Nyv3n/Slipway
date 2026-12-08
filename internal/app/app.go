@@ -6,15 +6,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"publishermcp/internal/auth"
 	"publishermcp/internal/config"
+	"publishermcp/internal/domain"
+	"publishermcp/internal/events"
+	"publishermcp/internal/events/discord"
+	"publishermcp/internal/events/webhook"
 	"publishermcp/internal/rules"
 	"publishermcp/internal/service"
 	"publishermcp/internal/storage/blob"
@@ -35,6 +41,11 @@ type App struct {
 	// Sweeper runs maintenance jobs; the caller starts it with Run and stops it via its context
 	// before Close.
 	Sweeper *sweeper.Sweeper
+	// Dispatcher delivers events to listeners; Hub streams them to SSE clients. Start both with
+	// StartEvents.
+	Dispatcher *events.Dispatcher
+	Hub        *events.Hub
+	Signal     *events.Signal
 }
 
 // Options customize New (tests).
@@ -68,7 +79,8 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	if err != nil {
 		return nil, err
 	}
-	if _, err := auth.OpenSecretBox(filepath.Join(cfg.DataDir, "secret.key")); err != nil {
+	box, err := auth.OpenSecretBox(filepath.Join(cfg.DataDir, "secret.key"))
+	if err != nil {
 		return nil, err
 	}
 	admin, err := auth.BootstrapAdmin(ctx, db, auth.AdminOptions{
@@ -80,11 +92,28 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		return nil, err
 	}
 
+	now := opt.Now
+	if now == nil {
+		now = time.Now
+	}
+	signal := &events.Signal{}
+	listeners := db.Listeners(box)
+	dispatcher := events.NewDispatcher(listeners, map[string]events.Sender{
+		domain.ListenerWebhook: webhook.New(opt.Version, nil, now),
+		domain.ListenerDiscord: discord.New(opt.Version, nil, func(sum [32]byte) (io.ReadCloser, error) { return blobs.Open(sum) }),
+	}, signal, events.Options{Now: now, Log: log})
+	hub := events.NewHub(db, signal, log)
+	listenerSvc := service.NewListeners(service.ListenerDeps{
+		Store: listeners, Tester: dispatcher, Notifier: signal, Now: opt.Now,
+		NewSecret: webhook.NewSecret, CheckSecret: func(s string) error { _, err := webhook.DecodeSecret(s); return err },
+	})
+
 	projects := service.NewProjects(db, opt.Now)
 	publish := service.NewPublish(service.PublishDeps{
 		Projects: db, Versions: db, Uploads: db, Blobs: blobs,
 		BlobErrs:  service.BlobErrors{ChecksumMismatch: blob.ErrChecksumMismatch, TooLarge: blob.ErrTooLarge, TooShort: blob.ErrTooShort},
 		Limits:    service.StaticLimit(cfg.MaxFileSize),
+		Notifier:  signal,
 		Now:       opt.Now,
 		UploadTTL: time.Duration(cfg.UploadTTL),
 	})
@@ -103,6 +132,8 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		Browse:         browse,
 		Preview:        preview,
 		Guide:          guide,
+		Listeners:      listenerSvc,
+		Events:         hub,
 		LocalBaseURL:   cfg.LocalBaseURL,
 	}
 	api := rest.NewAPI(deps)
@@ -118,8 +149,22 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	handler := rest.Root(deps, api, mcp.WithBaseURL(cfg.LocalBaseURL, mcpServer.Handler()), web.Handler(opt.WebFS))
 	sw := sweeper.New(log)
 	sw.Register(sweeper.UploadsJob(db, blobs, opt.Now, log))
-	return &App{Handler: handler, DB: db, Blobs: blobs, MCP: mcpServer, Publish: publish, Sweeper: sw}, nil
+	return &App{Handler: handler, DB: db, Blobs: blobs, MCP: mcpServer, Publish: publish, Sweeper: sw,
+		Dispatcher: dispatcher, Hub: hub, Signal: signal}, nil
 }
 
 // Close releases the database.
 func (a *App) Close() error { return a.DB.Close() }
+
+// StartEvents runs the event hub and the dispatcher until stop is called (or ctx ends). stop is
+// idempotent: it ends all SSE streams, lets in-flight deliveries finish (bounded by the
+// dispatcher's drain timeout) and returns when both have stopped. Register it with
+// http.Server.RegisterOnShutdown so open streams do not hold up a graceful shutdown.
+func (a *App) StartEvents(ctx context.Context) (stop func()) {
+	ctx, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	wg.Go(func() { a.Hub.Run(ctx) })
+	wg.Go(func() { a.Dispatcher.Run(ctx) })
+	var once sync.Once
+	return func() { once.Do(func() { cancel(); wg.Wait() }) }
+}
