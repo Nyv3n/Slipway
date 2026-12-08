@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"time"
 
 	"publishermcp/internal/domain"
 	"publishermcp/internal/service"
@@ -30,6 +31,10 @@ type Deps struct {
 	Browse    *service.Browse
 	Preview   *service.Preview
 	Guide     *service.Guide
+	// Events serves GET /events and the SSE stream (events.Hub).
+	Events EventFeed
+	// SSEHeartbeat is the interval of ": ping" comments on the event stream (default 15 s).
+	SSEHeartbeat time.Duration
 	// LocalBaseURL overrides the request-derived base of upload links (PUBLISHER_LOCAL_BASE_URL).
 	LocalBaseURL string
 }
@@ -79,6 +84,9 @@ func NewAPI(d Deps) *API {
 	}
 	if d.Publish != nil {
 		a.registerPublish()
+	}
+	if d.Events != nil {
+		a.registerEvents()
 	}
 	a.mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, r, d.Log, domain.NotFound("No API endpoint "+r.Method+" "+r.URL.Path+". See /api/v1/openapi.json."))

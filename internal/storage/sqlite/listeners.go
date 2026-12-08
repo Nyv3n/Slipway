@@ -462,3 +462,10 @@ func (d *DB) EventsAfter(ctx context.Context, after int64, limit int) ([]domain.
 func (r *Listeners) EventsAfter(ctx context.Context, after int64, limit int) ([]domain.Event, error) {
 	return r.db.EventsAfter(ctx, after, limit)
 }
+
+// LatestEventPosition returns the newest event position (0 without events).
+func (d *DB) LatestEventPosition(ctx context.Context) (int64, error) {
+	var p int64
+	err := d.reader.QueryRowContext(ctx, "SELECT COALESCE(MAX(position), 0) FROM event").Scan(&p)
+	return p, err
+}
