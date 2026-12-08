@@ -28,7 +28,7 @@ type Topic struct {
 // Loaded once at startup; documents are immutable and served from memory.
 var (
 	instructions = mustRead("instructions.md")
-	defaultGuide = mustRead("guide-default.md")
+	defaultGuide = mustRead("default-guide.md")
 	topics       = []Topic{
 		{Name: "versioning", Path: "versioning", Title: "Versioning rules", Text: mustRead("versioning.md")},
 		{Name: "changelog_format", Path: "changelog-format", Title: "Changelog format", Text: mustRead("changelog-format.md")},
