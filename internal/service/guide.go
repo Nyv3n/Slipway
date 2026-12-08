@@ -38,6 +38,8 @@ type MergedGuide struct {
 	Text       string
 	GlobalRev  int // 0 if no global revision exists yet
 	ProjectRev int // 0 if no project revision exists yet (or Project is empty)
+	// GlobalText and ProjectText are the raw head texts, the starting point for edits.
+	GlobalText, ProjectText string
 }
 
 // Merged returns default + global (+ project, if given) rules.
@@ -57,6 +59,7 @@ func (s *Guide) Merged(ctx context.Context, project string) (MergedGuide, error)
 		}
 	}
 	out.GlobalRev, out.ProjectRev = global.Rev, proj.Rev
+	out.GlobalText, out.ProjectText = global.Text, proj.Text
 	out.Text = domain.MergeGuide(s.defaultGuide,
 		domain.GuideLayer{Text: global.Text, Rev: global.Rev}, project, domain.GuideLayer{Text: proj.Text, Rev: proj.Rev})
 	return out, nil
