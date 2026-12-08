@@ -118,16 +118,24 @@ func (d *Dispatcher) Run(ctx context.Context) {
 
 	ticker := time.NewTicker(d.opt.Tick)
 	defer ticker.Stop()
-	busy := 0
+	// Scheduling (reading listeners and new events) runs only after a wake-up or tick, not after
+	// every finished delivery. Claims prefetch up to one batch beyond the busy workers and stop once
+	// a claim comes back short (nothing else is due) until the next wake-up or tick.
+	limit := 2 * d.opt.Workers
+	busy, needSchedule, mayClaim := 0, true, true
 	var queue []domain.Delivery
 	for {
-		if busy+len(queue) < d.opt.Workers {
+		if needSchedule {
 			d.schedule(ctx)
-			claimed, err := d.store.ClaimDue(ctx, d.opt.Now(), d.opt.Workers-busy-len(queue))
+			needSchedule, mayClaim = false, true
+		}
+		if want := limit - busy - len(queue); mayClaim && want > 0 {
+			claimed, err := d.store.ClaimDue(ctx, d.opt.Now(), want)
 			if err != nil && ctx.Err() == nil {
 				d.opt.Log.Error("dispatcher: claim deliveries", "err", err)
 			}
 			queue = append(queue, claimed...)
+			mayClaim = len(claimed) == want
 		}
 		var out chan domain.Delivery
 		var next domain.Delivery
@@ -142,11 +150,12 @@ func (d *Dispatcher) Run(ctx context.Context) {
 		case out <- next:
 			queue = queue[1:]
 			busy++
-			continue // hand out the rest before polling again
 		case <-done:
 			busy--
 		case <-d.wake:
+			needSchedule = true
 		case <-ticker.C:
+			needSchedule = true
 		}
 	}
 }
