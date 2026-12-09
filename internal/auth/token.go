@@ -17,6 +17,9 @@ const (
 	KindProject TokenKind = "pmp_"
 	KindAdmin   TokenKind = "pma_"
 	KindUpload  TokenKind = "pmu_"
+	// KindAccess and KindRefresh are OAuth tokens of approved agents (FR-096).
+	KindAccess  TokenKind = "pmo_"
+	KindRefresh TokenKind = "pmr_"
 )
 
 const (
@@ -54,7 +57,7 @@ func ParseToken(plain string) (TokenKind, error) {
 	}
 	kind := TokenKind(plain[:4])
 	switch kind {
-	case KindProject, KindAdmin, KindUpload:
+	case KindProject, KindAdmin, KindUpload, KindAccess, KindRefresh:
 	default:
 		return "", ErrMalformedToken
 	}
