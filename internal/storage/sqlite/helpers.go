@@ -34,3 +34,11 @@ func toHash(b []byte) (h [32]byte) {
 	copy(h[:], b)
 	return h
 }
+
+// nullString stores an empty string as NULL.
+func nullString(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}

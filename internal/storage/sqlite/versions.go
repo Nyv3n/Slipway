@@ -90,22 +90,24 @@ func getVersion(ctx context.Context, q querier, projectID int64, key domain.Vers
 		at             int64
 		trashed, purge sql.NullInt64
 		clJSON         string
+		commit         sql.NullString
 	)
 	err := q.QueryRowContext(ctx, `SELECT v.id, p.name, v.rel, v.maj, v.min, v.channel_rank, v.channel_num, v.build,
 		v.state, v.published_at, v.published_by, v.trashed_at, v.purge_at,
-		v.changelog_json, v.changelog_md, v.changelog_text, v.changelog_html
+		v.changelog_json, v.changelog_md, v.changelog_text, v.changelog_html, v.source_commit, v.source_dirty
 		FROM version v JOIN project p ON p.id = v.project_id
 		WHERE v.project_id = ? AND `+versionKeyWhere,
 		append([]any{projectID}, keyArgs(key)...)...).Scan(
 		&r.ID, &r.Project, &r.Version.Release, &r.Version.Major, &r.Version.Minor, &rank, &r.Version.Counter,
 		&r.Version.Build, &r.State, &at, &r.PublishedBy, &trashed, &purge,
-		&clJSON, &r.Rendered.Markdown, &r.Rendered.Text, &r.Rendered.HTML)
+		&clJSON, &r.Rendered.Markdown, &r.Rendered.Text, &r.Rendered.HTML, &commit, &r.Source.Dirty)
 	if err != nil {
 		return r, err
 	}
 	r.ProjectID = projectID
 	r.Version.Channel = domain.Channel(rank)
 	r.PublishedAt, r.TrashedAt, r.PurgeAt = fromMS(at), fromNullMS(trashed), fromNullMS(purge)
+	r.Source.Commit = commit.String
 	if r.Changelog, err = domain.ParseChangelog([]byte(clJSON)); err != nil {
 		return r, fmt.Errorf("stored changelog of version %d: %w", r.ID, err)
 	}
@@ -134,4 +136,23 @@ func versionFiles(ctx context.Context, q querier, versionID int64) ([]domain.Fil
 		files = append(files, f)
 	}
 	return files, rows.Err()
+}
+
+// SourceCheckpoints returns the recorded sources of a project's most recent non-trashed versions,
+// newest first (FR-058). Yanked versions count: their changes were released and described.
+func (d *DB) SourceCheckpoints(ctx context.Context, projectID int64, limit int) ([]domain.Checkpoint, error) {
+	var out []domain.Checkpoint
+	err := scanRows(ctx, d.reader, func(r rowScanner) error {
+		var (
+			c  domain.Checkpoint
+			at int64
+		)
+		err := r.Scan(&c.Version, &c.Source.Commit, &c.Source.Dirty, &at)
+		c.PublishedAt = fromMS(at)
+		out = append(out, c)
+		return err
+	}, `SELECT version, source_commit, source_dirty, published_at FROM version
+		WHERE project_id = ? AND source_commit IS NOT NULL AND state <> 'trashed'
+		ORDER BY published_at DESC, id DESC LIMIT ?`, projectID, limit)
+	return out, err
 }

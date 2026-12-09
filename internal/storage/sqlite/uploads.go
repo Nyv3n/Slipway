@@ -180,10 +180,11 @@ func (d *DB) CommitPublish(ctx context.Context, c domain.PublishCommit) (domain.
 		v := c.Version
 		err = tx.QueryRowContext(ctx, `INSERT INTO version
 			(project_id, version, rel, maj, min, channel_rank, channel_num, build, state, published_at, published_by,
-			 changelog_json, changelog_md, changelog_text, changelog_html)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?, ?, ?) RETURNING id`,
+			 changelog_json, changelog_md, changelog_text, changelog_html, source_commit, source_dirty)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
 			s.ProjectID, v.String(), v.Release, v.Major, v.Minor, uint8(v.Channel), v.Counter, v.Build,
-			ms(c.Now), c.PublishedBy, string(clJSON), c.Rendered.Markdown, c.Rendered.Text, c.Rendered.HTML).Scan(&rec.ID)
+			ms(c.Now), c.PublishedBy, string(clJSON), c.Rendered.Markdown, c.Rendered.Text, c.Rendered.HTML,
+			nullString(c.Source.Commit), c.Source.Dirty).Scan(&rec.ID)
 		if isUniqueViolation(err) {
 			return versionExists(ctx, tx, s.ProjectID, v)
 		}
@@ -204,7 +205,7 @@ func (d *DB) CommitPublish(ctx context.Context, c domain.PublishCommit) (domain.
 
 		rec.ProjectID, rec.Project, rec.Version, rec.State = s.ProjectID, s.Project, v, domain.VersionPublished
 		rec.PublishedAt, rec.PublishedBy = fromMS(ms(c.Now)), c.PublishedBy
-		rec.Changelog, rec.Rendered = c.Changelog, c.Rendered
+		rec.Changelog, rec.Rendered, rec.Source = c.Changelog, c.Rendered, c.Source
 		payload, err := c.Event(rec)
 		if err != nil {
 			return err
