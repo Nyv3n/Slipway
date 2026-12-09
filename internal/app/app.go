@@ -109,10 +109,14 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	})
 
 	projects := service.NewProjects(db, opt.Now)
+	defaults := domain.DefaultSettings
+	defaults.MaxFileSize = cfg.MaxFileSize
+	settings := service.NewSettings(db, db, defaults, opt.Now)
+	lifecycle := service.NewLifecycle(db, db, signal, opt.Now)
 	publish := service.NewPublish(service.PublishDeps{
 		Projects: db, Versions: db, Uploads: db, Blobs: blobs,
 		BlobErrs:  service.BlobErrors{ChecksumMismatch: blob.ErrChecksumMismatch, TooLarge: blob.ErrTooLarge, TooShort: blob.ErrTooShort},
-		Limits:    service.StaticLimit(cfg.MaxFileSize),
+		Limits:    settings,
 		Notifier:  signal,
 		Now:       opt.Now,
 		UploadTTL: time.Duration(cfg.UploadTTL),
@@ -133,22 +137,27 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		Preview:        preview,
 		Guide:          guide,
 		Listeners:      listenerSvc,
+		Lifecycle:      lifecycle,
+		Settings:       settings,
 		Events:         hub,
 		LocalBaseURL:   cfg.LocalBaseURL,
 	}
 	api := rest.NewAPI(deps)
 	mcpServer := mcp.NewServer(opt.Version, log)
 	mcpDeps := mcp.Deps{
-		Admin: admin, Projects: db, Handshake: projects, Publish: publish, Browse: browse, Preview: preview, Guide: guide,
+		Admin: admin, Projects: db, Handshake: projects, Publish: publish, Browse: browse, Preview: preview, Guide: guide, Lifecycle: lifecycle,
 		FallbackBaseURL: cfg.LocalBaseURL,
 	}
 	mcp.RegisterPublishTools(mcpServer, mcpDeps)
 	mcp.RegisterRulesTools(mcpServer, mcpDeps)
 	mcp.RegisterGuideTools(mcpServer, mcpDeps)
+	mcp.RegisterLifecycleTools(mcpServer, mcpDeps)
 	mcp.RegisterPrompts(mcpServer)
 	handler := rest.Root(deps, api, mcp.WithBaseURL(cfg.LocalBaseURL, mcpServer.Handler()), web.Handler(opt.WebFS))
 	sw := sweeper.New(log)
 	sw.Register(sweeper.UploadsJob(db, blobs, opt.Now, log))
+	sw.Register(sweeper.TrashJob(db, signal.Notify, opt.Now, log))
+	sw.Register(sweeper.BlobsJob(db, blobs, opt.Now, log))
 	return &App{Handler: handler, DB: db, Blobs: blobs, MCP: mcpServer, Publish: publish, Sweeper: sw,
 		Dispatcher: dispatcher, Hub: hub, Signal: signal}, nil
 }
