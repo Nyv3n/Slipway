@@ -69,7 +69,10 @@ workflow:
    take the project name. Right after it, the agent asks you once how releases should work (the
    release policy: when, which channel, changelog approval, versioning), stores your answers and
    adds a short release block to the project's `CLAUDE.md`. From then on it checks the policy after
-   each commit and releases on its own when the policy says so.
+   each commit and releases on its own when the policy says so. "When" is a trigger from a shared
+   catalog (`every_commit`, `feature_complete`, `version_change`, `git_tag`, `manual`); if none fits
+   your rule, the agent proposes a new one, adds it after you confirm, and every project can use it.
+   **Settings → Release triggers** shows who added each trigger and where it is used.
 2. `changelog_guide` returns the layered changelog guide (default + global + project rules);
    `preview_changelog` validates and renders the changelog for you to accept.
 3. `publish_prepare` returns one upload link per file with ready `curl.exe` and PowerShell commands;
