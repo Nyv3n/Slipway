@@ -45,8 +45,9 @@ type Deps struct {
 
 // Shared parameter descriptions (contracts/mcp.md; normative, this is what the model reads).
 const (
-	descProjectToken = "The project token from `.publisher/credentials` (starts with `pmp_`). Obtain it once via `handshake`."
-	descVersion      = "Version to publish: " + descVersionGrammar
+	descProjectToken = "Optional project token (`pmp_...`). Not needed on an authorized connection (OAuth): pass `project` " +
+		"instead. Never read it from a credentials file just to call a tool."
+	descVersion = "Version to publish: " + descVersionGrammar
 	// descVersionGrammar is the normative version grammar shared by every `version` parameter.
 	descVersionGrammar = "`<release>.<major>.<minor>[-alpha|-beta|-rc[.<n>]][+<build>]`. " +
 		"Numbers have no leading zeros; the channel is lowercase; a final release has no channel; `.n` counts from 1; " +
@@ -95,13 +96,13 @@ type handshakeInput struct {
 }
 
 type prepareInput struct {
-	ProjectToken string                   `json:"project_token" jsonschema:"The project token from .publisher/credentials (starts with pmp_). Obtain it once via handshake."`
-	Project      string                   `json:"project,omitempty" jsonschema:"Project name. Only needed when using the admin token; a project token implies its project."`
+	ProjectToken string                   `json:"project_token,omitempty" jsonschema:"Optional project token (pmp_...). Not needed on an authorized connection: pass project instead."`
+	Project      string                   `json:"project,omitempty" jsonschema:"Project name. Required unless you pass a project token (which implies its project)."`
 	Files        []rest.DeclaredFileInput `json:"files" jsonschema:"The files of the version (1-20), exactly one with role primary."`
 }
 
 type commitInput struct {
-	ProjectToken string           `json:"project_token" jsonschema:"The project token from .publisher/credentials (starts with pmp_). Obtain it once via handshake."`
+	ProjectToken string           `json:"project_token,omitempty" jsonschema:"Optional project token (pmp_...). Not needed on an authorized connection: pass project instead."`
 	SessionID    string           `json:"session_id" jsonschema:"session_id returned by publish_prepare."`
 	Version      string           `json:"version"`
 	Changelog    changelogInput   `json:"changelog"`
@@ -115,7 +116,7 @@ const descSource = "The commit the files were built from. Determine it yourself,
 	"the commits since this one (see changelog_guide checkpoints)."
 
 type abortInput struct {
-	ProjectToken string `json:"project_token" jsonschema:"The project token from .publisher/credentials (starts with pmp_). Obtain it once via handshake."`
+	ProjectToken string `json:"project_token,omitempty" jsonschema:"Optional project token (pmp_...). Not needed on an authorized connection: pass project instead."`
 	SessionID    string `json:"session_id" jsonschema:"session_id returned by publish_prepare."`
 }
 
@@ -210,8 +211,18 @@ func schemaFor[T any](descs map[string]string) *jsonschema.Schema {
 
 type tools struct{ d Deps }
 
-func (t *tools) principal(ctx context.Context, token string) (service.Principal, error) {
-	return rest.ResolvePrincipal(ctx, t.d.Admin, t.d.Projects, token)
+// principal resolves the caller: an explicit project or admin token wins; otherwise the
+// connection's authorization (OAuth agent, or a token sent as Authorization header).
+func (t *tools) principal(ctx context.Context, req *sdk.CallToolRequest, token string) (service.Principal, error) {
+	if token != "" {
+		return rest.ResolvePrincipal(ctx, t.d.Admin, t.d.Projects, token)
+	}
+	if req != nil && req.Extra != nil {
+		if p, ok := rest.PrincipalOf(req.Extra.TokenInfo); ok {
+			return p, nil
+		}
+	}
+	return service.Principal{}, nil
 }
 
 func (t *tools) baseURL(req *sdk.CallToolRequest) string {
@@ -235,16 +246,24 @@ func result(v any) (*sdk.CallToolResult, any, error) {
 	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: string(b)}}, StructuredContent: v}, nil, nil
 }
 
-func (t *tools) handshake(ctx context.Context, _ *sdk.CallToolRequest, in handshakeInput) (*sdk.CallToolResult, any, error) {
+func (t *tools) handshake(ctx context.Context, req *sdk.CallToolRequest, in handshakeInput) (*sdk.CallToolResult, any, error) {
 	res, err := t.d.Handshake.Handshake(ctx, service.HandshakeInput(in))
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
-	return result(rest.HandshakeViewOf(res))
+	v := rest.HandshakeViewOf(res)
+	if p, _ := t.principal(ctx, req, ""); p.Kind == service.AgentPrincipal {
+		// An approved agent needs no project token, so none is handed out (FR-097); the admin can
+		// issue one on the website for REST use.
+		v.Token, v.CredentialFile, v.CredentialFileContent, v.GitignoreLine = "", "", "", ""
+		v.NextSteps = "Registered. This connection is authorized, so no token is needed: pass project=\"" + res.Project.Name +
+			"\" to the tools. Next, run the release setup: call release_policy with this project and follow it."
+	}
+	return result(v)
 }
 
 func (t *tools) prepare(ctx context.Context, req *sdk.CallToolRequest, in prepareInput) (*sdk.CallToolResult, any, error) {
-	p, err := t.principal(ctx, in.ProjectToken)
+	p, err := t.principal(ctx, req, in.ProjectToken)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
@@ -260,7 +279,7 @@ func (t *tools) prepare(ctx context.Context, req *sdk.CallToolRequest, in prepar
 }
 
 func (t *tools) commit(ctx context.Context, req *sdk.CallToolRequest, in commitInput) (*sdk.CallToolResult, any, error) {
-	p, err := t.principal(ctx, in.ProjectToken)
+	p, err := t.principal(ctx, req, in.ProjectToken)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
@@ -281,8 +300,8 @@ func (t *tools) commit(ctx context.Context, req *sdk.CallToolRequest, in commitI
 	return result(map[string]any{"version": v, "url": t.baseURL(req) + v.WebPath})
 }
 
-func (t *tools) abort(ctx context.Context, _ *sdk.CallToolRequest, in abortInput) (*sdk.CallToolResult, any, error) {
-	p, err := t.principal(ctx, in.ProjectToken)
+func (t *tools) abort(ctx context.Context, req *sdk.CallToolRequest, in abortInput) (*sdk.CallToolResult, any, error) {
+	p, err := t.principal(ctx, req, in.ProjectToken)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}

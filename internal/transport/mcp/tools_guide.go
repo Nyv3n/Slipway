@@ -15,16 +15,16 @@ import (
 
 type changelogGuideInput struct {
 	ProjectToken string `json:"project_token,omitempty"`
-	Project      string `json:"project,omitempty" jsonschema:"Project name. Only needed without a project token (the token implies its project)."`
+	Project      string `json:"project,omitempty" jsonschema:"Project name. Required unless you pass a project token (the token implies its project)."`
 }
 
 type updateGuideInput struct {
-	ProjectToken string `json:"project_token"`
+	ProjectToken string `json:"project_token,omitempty"`
 	Scope        string `json:"scope"`
 	BaseRev      int    `json:"base_rev" jsonschema:"Head revision of the scope you based the edit on: project_rev or global_rev from changelog_guide (0 if the scope has no revision yet). Stale values are rejected; then fetch the guide again and reapply your change."`
 	Text         string `json:"text" jsonschema:"The complete new rules of the scope in Markdown (replaces the previous text; empty clears the rules). Start from project_rules or global_rules returned by changelog_guide and change only what the user asked for. At most 32 KiB."`
 	Note         string `json:"note,omitempty" jsonschema:"Optional one-line summary of the change, at most 200 characters, e.g. Always mention config keys."`
-	Project      string `json:"project,omitempty" jsonschema:"Project name for scope project. Only needed with the admin token."`
+	Project      string `json:"project,omitempty" jsonschema:"Project name for scope project. Required unless you pass a project token."`
 }
 
 const descGuideScope = "Which rules to change. `project`: rules for this project only (the default choice for any " +
@@ -60,10 +60,10 @@ func RegisterGuideTools(s *Server, d Deps) {
 	}, t.updateGuide)
 }
 
-func (t *tools) changelogGuide(ctx context.Context, _ *sdk.CallToolRequest, in changelogGuideInput) (*sdk.CallToolResult, any, error) {
+func (t *tools) changelogGuide(ctx context.Context, req *sdk.CallToolRequest, in changelogGuideInput) (*sdk.CallToolResult, any, error) {
 	project := strings.TrimSpace(in.Project)
 	if in.ProjectToken != "" {
-		p, err := t.principal(ctx, in.ProjectToken)
+		p, err := t.principal(ctx, req, in.ProjectToken)
 		if err != nil {
 			return ToolError(err), nil, nil
 		}
@@ -119,8 +119,8 @@ func checkpointText(cps []domain.Checkpoint) string {
 	return b.String()
 }
 
-func (t *tools) updateGuide(ctx context.Context, _ *sdk.CallToolRequest, in updateGuideInput) (*sdk.CallToolResult, any, error) {
-	p, err := t.principal(ctx, in.ProjectToken)
+func (t *tools) updateGuide(ctx context.Context, req *sdk.CallToolRequest, in updateGuideInput) (*sdk.CallToolResult, any, error) {
+	p, err := t.principal(ctx, req, in.ProjectToken)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}

@@ -11,9 +11,9 @@ import (
 )
 
 type lifecycleInput struct {
-	ProjectToken string `json:"project_token"`
+	ProjectToken string `json:"project_token,omitempty"`
 	Version      string `json:"version"`
-	Project      string `json:"project,omitempty" jsonschema:"Project name; only needed with the admin token (a project token implies its project)."`
+	Project      string `json:"project,omitempty" jsonschema:"Project name; required unless you pass a project token (which implies its project)."`
 }
 
 const descLifecycleVersion = "Exact version to change (build metadata after `+` is ignored for lookup): " + descVersionGrammar
@@ -59,8 +59,8 @@ func RegisterLifecycleTools(s *Server, d Deps) {
 }
 
 func (t *tools) lifecycle(action string) func(context.Context, *sdk.CallToolRequest, lifecycleInput) (*sdk.CallToolResult, any, error) {
-	return func(ctx context.Context, _ *sdk.CallToolRequest, in lifecycleInput) (*sdk.CallToolResult, any, error) {
-		p, err := t.principal(ctx, in.ProjectToken)
+	return func(ctx context.Context, req *sdk.CallToolRequest, in lifecycleInput) (*sdk.CallToolResult, any, error) {
+		p, err := t.principal(ctx, req, in.ProjectToken)
 		if err != nil {
 			return ToolError(err), nil, nil
 		}

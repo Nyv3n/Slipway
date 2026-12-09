@@ -2,9 +2,9 @@ PublisherMCP stores versioned build artifacts (for example jars) and human-reada
 your project, shows them on a local website and notifies listeners such as Discord.
 
 Workflow:
-1. Once per project call `handshake` with a project name. Write the returned credential file content
-   to `.publisher/credentials` and add `.publisher/` to `.gitignore`. Pass the token as
-   `project_token` on every write call.
+1. Once per project call `handshake` with a project name. Your connection is authorized (the user
+   approved you once), so tools take `project`; you need no token. Only if the handshake returns a
+   credential file (connections authorized with a token), store it as it says.
 2. Build the artifact.
 3. Call `changelog_guide`, then write the changelog for humans (Keep a Changelog sections: added,
    changed, deprecated, removed, fixed, security). Cover the changes since the newest checkpoint it
@@ -15,8 +15,9 @@ Workflow:
    `source`: `git rev-parse HEAD` and whether `git status --porcelain` printed anything (omit
    `source` only when the project does not use git).
 
-Release policy: in a project with `.publisher/credentials`, call `release_policy` after every
-commit and follow it: it says whether to release now, on your own and without asking, which channel
+Release policy: in a project released with PublisherMCP (its CLAUDE.md has a "Releases
+(PublisherMCP)" block naming the project, or the repository has a `.publisher/` folder; otherwise
+find it with `list_projects`), call `release_policy` after every commit and follow it: it says whether to release now, on your own and without asking, which channel
 and version. If it is not configured, run its one-time setup with the user (also right after a
 handshake).
 

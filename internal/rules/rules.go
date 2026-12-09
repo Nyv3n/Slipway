@@ -42,7 +42,9 @@ func Instructions() string { return strings.TrimSpace(instructions) }
 
 // AgentInstructions returns the block agents keep in a project's CLAUDE.md/AGENTS.md so they check
 // the release policy after every commit (FR-095).
-func AgentInstructions() string { return agentInstructions }
+func AgentInstructions(project string) string {
+	return strings.ReplaceAll(agentInstructions, "{project}", project)
+}
 
 // DefaultGuide returns the built-in changelog guide (the first layer of every merged guide).
 func DefaultGuide() string { return defaultGuide }

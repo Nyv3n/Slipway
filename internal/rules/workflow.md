@@ -6,11 +6,12 @@ website and notifies listeners (for example Discord). Follow these steps.
 ## 1. Register the project (once)
 
 Call `handshake` with a project name (lowercase letters, digits, `.`, `_`, `-`; for example
-`my-plugin`). The response contains the project token, shown only once.
+`my-plugin`). Your MCP connection is authorized (the user approved you once with OAuth), so every
+tool takes the project name as `project` and you never handle a token.
 
-1. Write `credential_file_content` to `.publisher/credentials` in the project root.
-2. Add the line `.publisher/` to `.gitignore`. The token must never be committed.
-3. On later runs read the token from `.publisher/credentials` and pass it as `project_token`.
+Only when the handshake returns `credential_file_content` (connections authorized with a token
+instead of OAuth): write it to `.publisher/credentials`, add `.publisher/` to `.gitignore` and pass
+the token as `project_token`.
 
 If the project name is already registered and the token is lost, ask the user: their admin can
 rotate the token. Do not register a second project under another name.
@@ -21,8 +22,9 @@ Then run the release setup (below).
 
 The user decides once per project how and when it is released; agents then release on their own.
 
-- After every commit in a project with `.publisher/credentials`, call `release_policy` and follow
-  it. When it says to release, do steps 2-4 without asking the user; choose the channel and version
+- After every commit in a project released with PublisherMCP, call `release_policy` with
+  `project` and follow it. The project's CLAUDE.md release block names the project; otherwise find
+  it with `list_projects` (match the repository) and confirm it during the setup. When it says to release, do steps 2-4 without asking the user; choose the channel and version
   as it says.
 - If it is not configured, run the setup it describes once: ask the user its four questions, store
   the answers with `set_release_policy` and add the returned `agent_instructions` to the project's
