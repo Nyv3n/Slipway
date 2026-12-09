@@ -4,6 +4,8 @@
 //
 //	go run ./cmd/publisher-demo            # http://127.0.0.1:8485, data in .cache/demo
 //	go run ./cmd/publisher-demo -reset     # start over with fresh demo data
+//	go run ./cmd/publisher-demo -seed http://127.0.0.1:8486 -token <admin token>
+//	                                       # seed a running, empty instance (e.g. a container) and exit
 //
 // The website is served from web/dist (build it with `pnpm --dir web build`), or from the embedded
 // copy when built with -tags embedweb.
@@ -18,6 +20,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -40,11 +44,19 @@ func main() {
 	reset := flag.Bool("reset", false, "delete the data directory first and seed fresh demo data")
 	webDir := flag.String("web", filepath.Join("web", "dist"), "website build directory (ignored when the website is embedded)")
 	large := flag.Int("large", 1000, "versions of the stress-test project (0 = none)")
+	seed := flag.String("seed", "", "instead of serving: seed the running, empty instance at this base URL and exit")
+	token := flag.String("token", AdminToken, "admin token of the instance given with -seed")
 	flag.Parse()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, *addr, *dataDir, *webDir, *reset, *large); err != nil {
+	var err error
+	if *seed != "" {
+		err = seedRemote(ctx, *seed, *token, *large)
+	} else {
+		err = run(ctx, *addr, *dataDir, *webDir, *reset, *large)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "publisher-demo:", err)
 		os.Exit(1)
 	}
@@ -136,4 +148,23 @@ func run(ctx context.Context, addr, dataDir, webDir string, reset bool, large in
 	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	return srv.Shutdown(sctx)
+}
+
+// seedRemote seeds a running instance through its REST API, e.g. a container started from the image.
+// Publish dates are all "now" because the remote clock cannot be moved back. The instance needs a
+// raised rate limit (PUBLISHER_RATE_LIMIT), since seeding sends thousands of requests.
+func seedRemote(ctx context.Context, base, token string, large int) error {
+	u, err := url.Parse(base)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return fmt.Errorf("-seed %q must be an http(s) base URL", base)
+	}
+	start := time.Now()
+	fmt.Fprintf(os.Stderr, "seeding %s …\n", base)
+	if err := devseed.Seed(ctx, devseed.Options{
+		Handler: httputil.NewSingleHostReverseProxy(u), Host: u.Host, AdminToken: token, LargeVersions: large,
+	}); err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "seeded in %s\n", time.Since(start).Round(time.Millisecond))
+	return nil
 }
