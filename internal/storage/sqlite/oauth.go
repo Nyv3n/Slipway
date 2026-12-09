@@ -1,0 +1,193 @@
+package sqlite
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strconv"
+	"time"
+
+	"publishermcp/internal/domain"
+)
+
+// CreateOAuthClient stores a registered client.
+func (d *DB) CreateOAuthClient(ctx context.Context, c domain.OAuthClient) error {
+	uris, err := json.Marshal(c.RedirectURIs)
+	if err != nil {
+		return err
+	}
+	return d.WithTx(ctx, func(tx Tx) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO oauth_client (id, name, redirect_uris, created_at) VALUES (?, ?, ?, ?)",
+			c.ID, c.Name, string(uris), ms(c.CreatedAt))
+		return err
+	})
+}
+
+// OAuthClient returns a registered client.
+func (d *DB) OAuthClient(ctx context.Context, id string) (domain.OAuthClient, bool, error) {
+	var (
+		c    domain.OAuthClient
+		uris string
+		at   int64
+	)
+	err := d.reader.QueryRowContext(ctx, "SELECT id, name, redirect_uris, created_at FROM oauth_client WHERE id = ?", id).
+		Scan(&c.ID, &c.Name, &uris, &at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return c, false, nil
+	}
+	if err != nil {
+		return c, false, err
+	}
+	c.CreatedAt = fromMS(at)
+	return c, true, json.Unmarshal([]byte(uris), &c.RedirectURIs)
+}
+
+// CreateOAuthCode stores an authorization code and drops expired ones.
+func (d *DB) CreateOAuthCode(ctx context.Context, c domain.OAuthCode, now time.Time) error {
+	return d.WithTx(ctx, func(tx Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM oauth_code WHERE expires_at <= ?", ms(now)); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO oauth_code (code_hash, client_id, redirect_uri, challenge, resource, scope, approved_by, expires_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, c.Hash[:], c.ClientID, c.RedirectURI, c.Challenge, c.Resource, c.Scope, c.ApprovedBy, ms(c.ExpiresAt))
+		return err
+	})
+}
+
+// ConsumeOAuthCode deletes and returns an unexpired code; a code works once.
+func (d *DB) ConsumeOAuthCode(ctx context.Context, hash [32]byte, now time.Time) (domain.OAuthCode, bool, error) {
+	c := domain.OAuthCode{Hash: hash}
+	var exp int64
+	err := d.WithTx(ctx, func(tx Tx) error {
+		return tx.QueryRowContext(ctx, `DELETE FROM oauth_code WHERE code_hash = ? RETURNING client_id, redirect_uri, challenge,
+			resource, scope, approved_by, expires_at`, hash[:]).Scan(&c.ClientID, &c.RedirectURI, &c.Challenge, &c.Resource, &c.Scope, &c.ApprovedBy, &exp)
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return c, false, nil
+	}
+	if err != nil {
+		return c, false, err
+	}
+	c.ExpiresAt = fromMS(exp)
+	return c, c.ExpiresAt.After(now), nil
+}
+
+// CreateOAuthGrant stores an approved agent with its first tokens and the audit entry.
+func (d *DB) CreateOAuthGrant(ctx context.Context, g domain.OAuthGrant, t domain.OAuthTokens, audit domain.AuditEntry) (int64, error) {
+	var id int64
+	err := d.WithTx(ctx, func(tx Tx) error {
+		err := tx.QueryRowContext(ctx, `INSERT INTO oauth_grant (client_id, client_name, resource, scope, approved_by, created_at, last_used_at,
+			access_hash, access_expires_at, refresh_hash, refresh_expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+			g.ClientID, g.ClientName, g.Resource, g.Scope, g.ApprovedBy, ms(g.CreatedAt), ms(g.CreatedAt),
+			t.Access[:], ms(t.AccessExpires), t.Refresh[:], ms(t.RefreshExpires)).Scan(&id)
+		if err != nil {
+			return err
+		}
+		audit.Target = "agent:" + strconv.FormatInt(id, 10)
+		return AppendAudit(ctx, tx, audit)
+	})
+	return id, err
+}
+
+// RotateOAuthGrant replaces the tokens of the active grant holding refresh. Presenting the refresh
+// token that was rotated away last revokes that grant and returns ErrRefreshReused.
+func (d *DB) RotateOAuthGrant(ctx context.Context, refresh [32]byte, now time.Time, t domain.OAuthTokens) (domain.OAuthGrant, bool, error) {
+	var (
+		g     domain.OAuthGrant
+		found bool
+	)
+	reused := false
+	err := d.WithTx(ctx, func(tx Tx) error {
+		var exp int64
+		err := tx.QueryRowContext(ctx, `SELECT id, client_id, client_name, resource, scope, refresh_expires_at FROM oauth_grant
+			WHERE refresh_hash = ? AND revoked_at IS NULL`, refresh[:]).Scan(&g.ID, &g.ClientID, &g.ClientName, &g.Resource, &g.Scope, &exp)
+		if errors.Is(err, sql.ErrNoRows) {
+			res, err := tx.ExecContext(ctx, "UPDATE oauth_grant SET revoked_at = ? WHERE prev_refresh_hash = ? AND revoked_at IS NULL",
+				ms(now), refresh[:])
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n > 0 {
+				reused = true
+			}
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if !fromMS(exp).After(now) {
+			return nil
+		}
+		found = true
+		g.AccessExpiresAt = t.AccessExpires
+		_, err = tx.ExecContext(ctx, `UPDATE oauth_grant SET access_hash = ?, access_expires_at = ?, refresh_hash = ?, refresh_expires_at = ?,
+			prev_refresh_hash = ?, last_used_at = ? WHERE id = ?`,
+			t.Access[:], ms(t.AccessExpires), t.Refresh[:], ms(t.RefreshExpires), refresh[:], ms(now), g.ID)
+		return err
+	})
+	if err == nil && reused {
+		err = domain.ErrRefreshReused
+	}
+	return g, found, err
+}
+
+// OAuthGrantByAccess returns the active grant of an unexpired access token.
+func (d *DB) OAuthGrantByAccess(ctx context.Context, access [32]byte, now time.Time) (domain.OAuthGrant, bool, error) {
+	var (
+		g        domain.OAuthGrant
+		exp, use int64
+	)
+	err := d.reader.QueryRowContext(ctx, `SELECT id, client_id, client_name, resource, scope, access_expires_at, last_used_at FROM oauth_grant
+		WHERE access_hash = ? AND revoked_at IS NULL`, access[:]).Scan(&g.ID, &g.ClientID, &g.ClientName, &g.Resource, &g.Scope, &exp, &use)
+	if errors.Is(err, sql.ErrNoRows) {
+		return g, false, nil
+	}
+	if err != nil {
+		return g, false, err
+	}
+	g.AccessExpiresAt, g.LastUsedAt = fromMS(exp), fromMS(use)
+	return g, g.AccessExpiresAt.After(now), nil
+}
+
+// TouchOAuthGrant records the last use of a grant.
+func (d *DB) TouchOAuthGrant(ctx context.Context, id int64, now time.Time) error {
+	return d.WithTx(ctx, func(tx Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE oauth_grant SET last_used_at = ? WHERE id = ?", ms(now), id)
+		return err
+	})
+}
+
+// ListOAuthGrants returns the active grants, newest first.
+func (d *DB) ListOAuthGrants(ctx context.Context) ([]domain.OAuthGrant, error) {
+	var out []domain.OAuthGrant
+	err := scanRows(ctx, d.reader, func(r rowScanner) error {
+		var (
+			g             domain.OAuthGrant
+			created, used int64
+		)
+		err := r.Scan(&g.ID, &g.ClientID, &g.ClientName, &g.Scope, &g.ApprovedBy, &created, &used)
+		g.CreatedAt, g.LastUsedAt = fromMS(created), fromMS(used)
+		out = append(out, g)
+		return err
+	}, `SELECT id, client_id, client_name, scope, approved_by, created_at, last_used_at FROM oauth_grant
+		WHERE revoked_at IS NULL ORDER BY id DESC`)
+	return out, err
+}
+
+// RevokeOAuthGrant revokes an active grant with its audit entry; false when there is none.
+func (d *DB) RevokeOAuthGrant(ctx context.Context, id int64, now time.Time, audit domain.AuditEntry) (bool, error) {
+	found := false
+	err := d.WithTx(ctx, func(tx Tx) error {
+		res, err := tx.ExecContext(ctx, "UPDATE oauth_grant SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL", ms(now), id)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		found = true
+		return AppendAudit(ctx, tx, audit)
+	})
+	return found, err
+}
