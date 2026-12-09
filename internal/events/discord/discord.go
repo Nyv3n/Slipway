@@ -79,26 +79,61 @@ func (s *Sender) Send(ctx context.Context, l domain.Listener, d domain.Delivery,
 }
 
 func (s *Sender) plan(l domain.Listener, e domain.Event) ([]Message, error) {
-	display := e.ProjectDisplay
-	if display == "" {
-		display = e.Project
+	o := Options{Display: e.ProjectDisplay, Project: e.Project, Limit: l.Settings.AttachmentLimit,
+		PublicBase: strings.TrimRight(l.Settings.PublicBaseURL, "/"), At: e.OccurredAt, Format: l.Settings.Discord}
+	if o.Display == "" {
+		o.Display = e.Project
+	}
+	if o.Limit <= 0 {
+		o.Limit = domain.DefaultAttachmentLimit
 	}
 	if e.Type != domain.EventVersionPublished {
-		return []Message{Notice(e.Type, display, e.Version)}, nil
+		return []Message{Notice(o, e.Type, e.Version)}, nil
 	}
 	var p Published
 	if err := json.Unmarshal(e.Payload, &p); err != nil {
 		return nil, errors.New("cannot read event snapshot")
 	}
-	limit := l.Settings.AttachmentLimit
-	if limit <= 0 {
-		limit = domain.DefaultAttachmentLimit
+	return PlanPublished(o, p), nil
+}
+
+// Preview renders the messages a listener would post for an event, without sending (FR-093).
+func (s *Sender) Preview(l domain.Listener, e domain.Event) ([]domain.DiscordPreview, error) {
+	msgs, err := s.plan(l, e)
+	if err != nil {
+		return nil, err
 	}
-	return PlanPublished(display, p, limit, strings.TrimRight(l.Settings.PublicBaseURL, "/")), nil
+	out := make([]domain.DiscordPreview, len(msgs))
+	for i, m := range msgs {
+		out[i] = domain.DiscordPreview{Content: m.Content, Username: m.Username, AvatarURL: m.AvatarURL}
+		if m.Embed != nil {
+			out[i].Embed = &domain.DiscordPreviewEmbed{Title: m.Embed.Title, Description: m.Embed.Description,
+				URL: m.Embed.URL, Color: m.Embed.Color}
+			if m.Embed.Footer != nil {
+				out[i].Embed.Footer = m.Embed.Footer.Text
+			}
+		}
+		if m.Attach != nil {
+			out[i].Attachment = &domain.DiscordPreviewFile{Name: m.Attach.Name, Size: m.Attach.Size}
+		}
+	}
+	return out, nil
 }
 
 type allowedMentions struct {
 	Parse []string `json:"parse"`
+	Roles []string `json:"roles,omitempty"`
+}
+
+// allowed permits exactly the configured mention to ping; nothing else ever does.
+func allowed(mention string) allowedMentions {
+	switch mention {
+	case "":
+		return allowedMentions{Parse: []string{}}
+	case "here", "everyone":
+		return allowedMentions{Parse: []string{"everyone"}}
+	}
+	return allowedMentions{Parse: []string{}, Roles: []string{mention}}
 }
 
 type attachmentRef struct {
@@ -108,6 +143,8 @@ type attachmentRef struct {
 
 type payload struct {
 	Content         string          `json:"content,omitempty"`
+	Username        string          `json:"username,omitempty"`
+	AvatarURL       string          `json:"avatar_url,omitempty"`
 	Embeds          []Embed         `json:"embeds,omitempty"`
 	AllowedMentions allowedMentions `json:"allowed_mentions"`
 	Attachments     []attachmentRef `json:"attachments,omitempty"`
@@ -123,7 +160,7 @@ func (s *Sender) post(ctx context.Context, target string, m Message) events.Resu
 	q.Set("wait", "true")
 	u.RawQuery = q.Encode()
 
-	pl := payload{Content: m.Content, AllowedMentions: allowedMentions{Parse: []string{}}} // never ping anyone
+	pl := payload{Content: m.Content, Username: m.Username, AvatarURL: m.AvatarURL, AllowedMentions: allowed(m.Mention)}
 	if m.Embed != nil {
 		pl.Embeds = []Embed{*m.Embed}
 	}

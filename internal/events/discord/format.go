@@ -3,7 +3,10 @@ package discord
 import (
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
+
+	"publishermcp/internal/domain"
 )
 
 // Discord limits (https://discord.com/developers/docs/resources/message).
@@ -30,58 +33,141 @@ type Published struct {
 	Files             []File `json:"files"`
 	ChangelogMarkdown string `json:"changelog_markdown"`
 	WebPath           string `json:"web_path"`
+	PublishedBy       string `json:"published_by"`
 	Changelog         struct {
 		Summary string `json:"summary"`
 	} `json:"changelog"`
+	Source *struct {
+		Commit string `json:"commit"`
+		Dirty  bool   `json:"dirty"`
+	} `json:"source"`
 }
 
 // Embed is a Discord embed.
 type Embed struct {
-	Title       string `json:"title"`
-	Description string `json:"description,omitempty"`
-	URL         string `json:"url,omitempty"`
-	Color       int    `json:"color"`
+	Title       string       `json:"title,omitempty"`
+	Description string       `json:"description,omitempty"`
+	URL         string       `json:"url,omitempty"`
+	Color       int          `json:"color"`
+	Footer      *EmbedFooter `json:"footer,omitempty"`
+}
+
+// EmbedFooter is an embed's footer line.
+type EmbedFooter struct {
+	Text string `json:"text"`
 }
 
 // Message is one webhook post.
 type Message struct {
-	Content string
-	Embed   *Embed
-	Attach  *File // primary file to upload with this message
+	Content   string
+	Embed     *Embed
+	Attach    *File  // primary file to upload with this message
+	Username  string // webhook name override; "" = the webhook's own
+	AvatarURL string
+	Mention   string // "", "here", "everyone" or a role id the content mentions; allowed to ping
+}
+
+// Options are what a listener and event contribute to the messages besides the event data.
+type Options struct {
+	Display    string // project display name
+	Project    string // project name
+	Limit      int64  // attachment limit in bytes
+	PublicBase string // without trailing slash; "" = no links
+	At         time.Time
+	Format     *domain.DiscordFormat // nil = built-in messages (FR-092)
+}
+
+func (o Options) format() *domain.DiscordFormat {
+	if o.Format == nil {
+		return &domain.DiscordFormat{}
+	}
+	return o.Format
+}
+
+// mentionText is how a mention is written in message content.
+func mentionText(m string) string {
+	switch m {
+	case "":
+		return ""
+	case "here", "everyone":
+		return "@" + m
+	}
+	return "<@&" + m + ">"
 }
 
 var channelColors = map[string]int{"release": 0x2EA043, "rc": 0x1F6FEB, "beta": 0xD29922, "alpha": 0xCF222E}
 
 // PlanPublished turns a published version into the messages to post, in order: the first carries
-// the embed, the changelog is split over as many messages as needed (each content <= 2000
-// characters, split between sections and entries), and the last attaches the primary file if it is
-// within limit, or names it with size and checksum otherwise (FR-077). A download link is added
-// only when publicBase is set.
-func PlanPublished(displayName string, p Published, limit int64, publicBase string) []Message {
-	embed := &Embed{
-		Title:       truncate(displayName+" "+p.Version, MaxEmbedTitle),
-		Description: truncate(p.Changelog.Summary, MaxEmbedDescription),
-		Color:       channelColors[p.Channel],
-	}
-	if publicBase != "" && p.WebPath != "" {
-		embed.URL = publicBase + p.WebPath
-	}
-	chunks := SplitChangelog(p.ChangelogMarkdown, MaxContent)
-
+// the embed and the configured content line, the changelog is split over as many messages as needed
+// (each content <= 2000 characters, split between sections and entries), and the last attaches the
+// primary file if it is within the limit, or names it with size and checksum otherwise (FR-077).
+// A download link is added only with a public base URL. The listener's format (FR-092) replaces
+// texts and drops parts; empty fields keep the built-in message.
+func PlanPublished(o Options, p Published) []Message {
+	f := o.format()
+	pf := f.Published
 	var primary *File
 	for i := range p.Files {
 		if p.Files[i].Role == "primary" {
 			primary = &p.Files[i]
 		}
 	}
+	vars := publishedVars(o, p, primary)
+	render := func(tmpl, fallback string, limit int) string {
+		if tmpl == "" {
+			return truncate(fallback, limit)
+		}
+		return truncate(strings.TrimSpace(domain.RenderTemplate(tmpl, vars)), limit)
+	}
+
+	var embed *Embed
+	if !pf.HideEmbed {
+		embed = &Embed{
+			Title:       render(pf.Title, o.Display+" "+p.Version, MaxEmbedTitle),
+			Description: render(pf.Description, p.Changelog.Summary, MaxEmbedDescription),
+			Color:       channelColors[p.Channel],
+		}
+		if c, ok := pf.ColorValue(); ok {
+			embed.Color = c
+		}
+		if footer := render(pf.Footer, "", domain.DiscordMaxFooter); footer != "" {
+			embed.Footer = &EmbedFooter{Text: footer}
+		}
+		if room := MaxEmbedTotal - utf8.RuneCountInString(embed.Title) - footerLen(embed); utf8.RuneCountInString(embed.Description) > room {
+			embed.Description = truncate(embed.Description, room)
+		}
+		if o.PublicBase != "" && p.WebPath != "" {
+			embed.URL = o.PublicBase + p.WebPath
+		}
+		if embed.Title == "" && embed.Description == "" && embed.Footer == nil {
+			embed = nil // Discord rejects empty embeds
+		}
+	}
+
+	var chunks []string
+	if !pf.HideChangelog {
+		chunks = SplitChangelog(p.ChangelogMarkdown, MaxContent)
+	}
+	header := render(pf.Content, "", MaxContent)
+	if m := mentionText(f.Mention); m != "" {
+		header = truncate(strings.TrimSpace(m+" "+header), MaxContent)
+	}
+	if header != "" {
+		if len(chunks) > 0 && utf8.RuneCountInString(header)+2+utf8.RuneCountInString(chunks[0]) <= MaxContent {
+			chunks[0] = header + "\n\n" + chunks[0]
+		} else {
+			chunks = append([]string{header}, chunks...)
+		}
+	}
+
 	var attach *File
-	if primary != nil {
-		if primary.Size <= limit {
+	if primary != nil && !pf.HideFile {
+		if primary.Size <= o.Limit {
 			attach = primary
 		} else {
 			line := fmt.Sprintf("📦 %s · %s · sha256 %s", primary.Name, humanSize(primary.Size), primary.SHA256)
-			if publicBase != "" {
-				line += "\n<" + publicBase + primary.DownloadPath + ">"
+			if o.PublicBase != "" {
+				line += "\n<" + o.PublicBase + primary.DownloadPath + ">"
 			}
 			if n := len(chunks); n > 0 && utf8.RuneCountInString(chunks[n-1])+2+utf8.RuneCountInString(line) <= MaxContent {
 				chunks[n-1] += "\n\n" + line
@@ -93,36 +179,80 @@ func PlanPublished(displayName string, p Published, limit int64, publicBase stri
 	if len(chunks) == 0 {
 		chunks = []string{""}
 	}
+	if chunks[0] == "" && embed == nil && attach == nil {
+		chunks[0] = truncate(o.Display+" "+p.Version, MaxContent) // Discord rejects empty messages
+	}
 	msgs := make([]Message, len(chunks))
 	for i, c := range chunks {
-		msgs[i].Content = c
+		msgs[i] = Message{Content: c, Username: f.Username, AvatarURL: f.AvatarURL}
 	}
 	msgs[0].Embed = embed
+	msgs[0].Mention = f.Mention
 	msgs[len(msgs)-1].Attach = attach
 	return msgs
 }
 
-// Notice is the one-line message for events other than version.published.
-func Notice(eventType, displayName, version string) Message {
-	subject := "**" + displayName + "**"
+func footerLen(e *Embed) int {
+	if e.Footer == nil {
+		return 0
+	}
+	return utf8.RuneCountInString(e.Footer.Text)
+}
+
+func publishedVars(o Options, p Published, primary *File) map[string]string {
+	v := map[string]string{
+		"project": o.Display, "project_name": o.Project, "version": p.Version, "channel": p.Channel,
+		"summary": p.Changelog.Summary, "published_by": p.PublishedBy, "date": o.At.UTC().Format(time.DateOnly),
+		"url": "", "file": "", "file_size": "", "sha256": "", "commit": "", "commit_short": "",
+	}
+	if o.PublicBase != "" && p.WebPath != "" {
+		v["url"] = o.PublicBase + p.WebPath
+	}
+	if primary != nil {
+		v["file"], v["file_size"], v["sha256"] = primary.Name, humanSize(primary.Size), primary.SHA256
+	}
+	if p.Source != nil && p.Source.Commit != "" {
+		v["commit"], v["commit_short"] = p.Source.Commit, p.Source.Commit[:min(7, len(p.Source.Commit))]
+	}
+	return v
+}
+
+var noticeTexts = map[string]string{
+	"version.yanked":   "🙈 %s was yanked (hidden from listings).",
+	"version.unyanked": "👀 %s is visible again.",
+	"version.trashed":  "🗑️ %s was moved to the trash.",
+	"version.restored": "♻️ %s was restored from the trash.",
+	"version.deleted":  "❌ %s was deleted permanently.",
+	"project.trashed":  "🗑️ Project %s was moved to the trash.",
+	"project.restored": "♻️ Project %s was restored.",
+	"project.deleted":  "❌ Project %s was deleted permanently.",
+	"publisher.test":   "✅ Test message from PublisherMCP for %s.",
+}
+
+// Notice is the one-line message for events other than version.published; the listener's notice
+// template for the event type replaces the built-in text.
+func Notice(o Options, eventType, version string) Message {
+	f := o.format()
+	m := Message{Username: f.Username, AvatarURL: f.AvatarURL}
+	if tmpl := f.Notices[eventType]; tmpl != "" {
+		m.Content = truncate(strings.TrimSpace(domain.RenderTemplate(tmpl, map[string]string{
+			"project": o.Display, "project_name": o.Project, "version": version, "event": eventType,
+			"date": o.At.UTC().Format(time.DateOnly),
+		})), MaxContent)
+		if m.Content != "" {
+			return m
+		}
+	}
+	subject := "**" + o.Display + "**"
 	if version != "" {
 		subject += " " + version
 	}
-	text := map[string]string{
-		"version.yanked":   "🙈 %s was yanked (hidden from listings).",
-		"version.unyanked": "👀 %s is visible again.",
-		"version.trashed":  "🗑️ %s was moved to the trash.",
-		"version.restored": "♻️ %s was restored from the trash.",
-		"version.deleted":  "❌ %s was deleted permanently.",
-		"project.trashed":  "🗑️ Project %s was moved to the trash.",
-		"project.restored": "♻️ Project %s was restored.",
-		"project.deleted":  "❌ Project %s was deleted permanently.",
-		"publisher.test":   "✅ Test message from PublisherMCP for %s.",
-	}[eventType]
+	text := noticeTexts[eventType]
 	if text == "" {
 		text = "ℹ️ %s: " + eventType
 	}
-	return Message{Content: fmt.Sprintf(text, subject)}
+	m.Content = fmt.Sprintf(text, subject)
+	return m
 }
 
 // SplitChangelog splits rendered changelog Markdown (summary paragraph, "### Section" headings and
