@@ -96,6 +96,7 @@ type VersionRecord struct {
 	PurgeAt     time.Time
 	Changelog   Changelog
 	Rendered    Rendered
+	Source      Source // zero when none was recorded
 	Files       []File // in display order; nil in list results
 }
 
@@ -180,6 +181,7 @@ type PublishCommit struct {
 	Version     Version
 	Changelog   Changelog
 	Rendered    Rendered
+	Source      Source
 	PublishedBy string
 	Now         time.Time
 	// Event builds the version.published payload from the committed record (contracts/events.md).
