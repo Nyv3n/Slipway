@@ -39,6 +39,8 @@ type Deps struct {
 	Lifecycle *service.Lifecycle
 	// ReleasePolicies serves the release policy tools (FR-094); nil leaves them unregistered.
 	ReleasePolicies *service.ReleasePolicies
+	// ReleaseTriggers serves the trigger catalog tools (FR-098); nil leaves them unregistered.
+	ReleaseTriggers *service.ReleaseTriggers
 	// FallbackBaseURL is used when no HTTP request is available (in-memory transports).
 	FallbackBaseURL string
 }

@@ -156,7 +156,7 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	mcpServer := mcp.NewServer(opt.Version, log)
 	mcpDeps := mcp.Deps{
 		Admin: admin, Projects: db, Handshake: projects, Publish: publish, Browse: browse, Preview: preview, Guide: guide, Lifecycle: lifecycle,
-		ReleasePolicies: releasePolicies,
+		ReleasePolicies: releasePolicies, ReleaseTriggers: releaseTriggers,
 		FallbackBaseURL: cfg.LocalBaseURL,
 	}
 	mcp.RegisterPublishTools(mcpServer, mcpDeps)

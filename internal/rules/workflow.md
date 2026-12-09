@@ -29,6 +29,10 @@ The user decides once per project how and when it is released; agents then relea
 - If it is not configured, run the setup it describes once: ask the user its four questions, store
   the answers with `set_release_policy` and add the returned `agent_instructions` to the project's
   CLAUDE.md (or AGENTS.md), then commit. If no one can answer, do not release on your own.
+- The "when" answer is a trigger from the shared catalog (`list_release_triggers`). If none fits the
+  user's rule, never store the closest one and keep the real rule elsewhere: propose a new trigger
+  (short snake_case name, one sentence saying when to release), confirm it with the user, add it
+  with `add_release_trigger` and use it. Other agents and projects can use it afterwards.
 - Change the policy only when the user asks.
 
 ## 2. Build
