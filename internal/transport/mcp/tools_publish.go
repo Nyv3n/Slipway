@@ -36,6 +36,7 @@ type Deps struct {
 	Browse    *service.Browse
 	Preview   *service.Preview
 	Guide     *service.Guide
+	Lifecycle *service.Lifecycle
 	// FallbackBaseURL is used when no HTTP request is available (in-memory transports).
 	FallbackBaseURL string
 }
@@ -43,7 +44,9 @@ type Deps struct {
 // Shared parameter descriptions (contracts/mcp.md; normative, this is what the model reads).
 const (
 	descProjectToken = "The project token from `.publisher/credentials` (starts with `pmp_`). Obtain it once via `handshake`."
-	descVersion      = "Version to publish: `<release>.<major>.<minor>[-alpha|-beta|-rc[.<n>]][+<build>]`. " +
+	descVersion      = "Version to publish: " + descVersionGrammar
+	// descVersionGrammar is the normative version grammar shared by every `version` parameter.
+	descVersionGrammar = "`<release>.<major>.<minor>[-alpha|-beta|-rc[.<n>]][+<build>]`. " +
 		"Numbers have no leading zeros; the channel is lowercase; a final release has no channel; `.n` counts from 1; " +
 		"build metadata after `+` is shown but ignored for ordering and uniqueness. " +
 		"Order: alpha < beta < rc < release, then by counter. " +
