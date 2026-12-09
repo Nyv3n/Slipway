@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -37,7 +38,22 @@ var bufPool = sync.Pool{New: func() any { b := make([]byte, copyBufSize); return
 type Store struct {
 	blobs string
 	tmp   string
+	knobs atomic.Pointer[TestingKnobs]
 }
+
+// TestingKnobs inject faults for crash and fault-injection tests (tests/integration/faults_test.go).
+// Production code never sets them; nil fields do nothing.
+type TestingKnobs struct {
+	// WrapWrite wraps the temp file writer, e.g. to fail with "no space left on device".
+	WrapWrite func(io.Writer) io.Writer
+	// BeforeRename runs after the temp file is complete and synced, before it is renamed into place.
+	BeforeRename func()
+	// AfterRename runs once the content is in place.
+	AfterRename func()
+}
+
+// SetTestingKnobs installs (or with nil removes) fault-injection hooks.
+func (s *Store) SetTestingKnobs(k *TestingKnobs) { s.knobs.Store(k) }
 
 // Open prepares the store directories and removes leftover temp files from a previous run.
 func Open(root string) (*Store, error) {
@@ -109,9 +125,14 @@ func (s *Store) Put(ctx context.Context, r io.Reader, size int64, want [32]byte)
 	h := sha256.New()
 	bp := bufPool.Get().(*[]byte)
 	defer bufPool.Put(bp)
+	knobs := s.knobs.Load()
+	var dst io.Writer = f
+	if knobs != nil && knobs.WrapWrite != nil {
+		dst = knobs.WrapWrite(f)
+	}
 	// Read one byte more than declared to detect oversized bodies without buffering.
 	src := io.LimitReader(&ctxReader{ctx: ctx, r: r}, size+1)
-	n, err := io.CopyBuffer(io.MultiWriter(f, h), src, *bp)
+	n, err := io.CopyBuffer(io.MultiWriter(dst, h), src, *bp)
 	if err != nil {
 		return false, err
 	}
@@ -126,8 +147,8 @@ func (s *Store) Put(ctx context.Context, r io.Reader, size int64, want [32]byte)
 	if got != want {
 		return false, ErrChecksumMismatch
 	}
-	dst := s.Path(want)
-	if _, statErr := os.Stat(dst); statErr == nil {
+	final := s.Path(want)
+	if _, statErr := os.Stat(final); statErr == nil {
 		return false, nil // already stored (deduplicated): no fsync needed; temp file removed by defer
 	}
 	if err := f.Sync(); err != nil {
@@ -139,19 +160,25 @@ func (s *Store) Put(ctx context.Context, r io.Reader, size int64, want [32]byte)
 	}
 	f = nil
 
-	dir := filepath.Dir(dst)
+	dir := filepath.Dir(final)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return false, fmt.Errorf("blob: mkdir: %w", err)
 	}
-	if err := os.Rename(tmpName, dst); err != nil {
+	if knobs != nil && knobs.BeforeRename != nil {
+		knobs.BeforeRename()
+	}
+	if err := os.Rename(tmpName, final); err != nil {
 		// A concurrent writer may have stored the same content first (on Windows the rename fails
 		// if the target is open). Identical content means success.
-		if _, statErr := os.Stat(dst); statErr == nil {
+		if _, statErr := os.Stat(final); statErr == nil {
 			return false, nil
 		}
 		return false, fmt.Errorf("blob: rename: %w", err)
 	}
 	syncDir(dir)
+	if knobs != nil && knobs.AfterRename != nil {
+		knobs.AfterRename()
+	}
 	return true, nil
 }
 
@@ -208,4 +235,38 @@ func (c *ctxReader) Read(p []byte) (int, error) {
 		return 0, err
 	}
 	return c.r.Read(p)
+}
+
+// Walk calls fn for every stored blob with its digest and modification time, in no particular
+// order. Files whose names are not digests are skipped.
+func (s *Store) Walk(fn func(sum [32]byte, modTime time.Time) error) error {
+	return filepath.WalkDir(s.blobs, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		name := d.Name()
+		var sum [32]byte
+		if len(name) != 2*len(sum) || !isHex(name) {
+			return nil // not content
+		}
+		_, _ = hex.Decode(sum[:], []byte(name)) // validated above
+		info, err := d.Info()
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil // removed meanwhile
+			}
+			return err
+		}
+		return fn(sum, info.ModTime())
+	})
+}
+
+func isHex(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
