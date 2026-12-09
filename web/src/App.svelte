@@ -2,6 +2,9 @@
   import SignIn from './components/SignIn.svelte';
   import Guide from './routes/Guide.svelte';
   import Listeners from './routes/Listeners.svelte';
+  import Audit from './routes/Audit.svelte';
+  import Settings from './routes/Settings.svelte';
+  import Trash from './routes/Trash.svelte';
   import Project from './routes/Project.svelte';
   import Projects from './routes/Projects.svelte';
   import Version from './routes/Version.svelte';
@@ -60,6 +63,12 @@
     <Guide />
   {:else if route.name === 'listeners'}
     <Listeners />
+  {:else if route.name === 'settings'}
+    <Settings />
+  {:else if route.name === 'trash'}
+    <Trash />
+  {:else if route.name === 'audit'}
+    <Audit />
   {:else if route.name === 'not-found'}
     <h1>Page not found</h1>
     <p><a href={href()}>Back to projects</a></p>
