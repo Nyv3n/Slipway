@@ -3,7 +3,8 @@
   import { CHANNELS, projectPath, relativeTime, versionsPath, type Channel, type Project, type Version } from '../lib/browse';
   import type { Page } from '../lib/guide';
   import { href } from '../lib/router';
-  import { api } from '../lib/session.svelte';
+  import ProjectAdmin from '../components/ProjectAdmin.svelte';
+  import { api, session } from '../lib/session.svelte';
 
   interface Props {
     name: string;
@@ -75,6 +76,15 @@
 {#if project}
   <h1>{project.display_name}</h1>
   {#if project.description}<p class="desc">{project.description}</p>{/if}
+  {#if session.signedIn}
+    <ProjectAdmin
+      {project}
+      onchange={(p) => {
+        if (p === null) location.hash = href();
+        else if (project) project = { ...project, ...p };
+      }}
+    />
+  {/if}
   <p class="muted">
     Latest release:
     {#if project.latest_release}
