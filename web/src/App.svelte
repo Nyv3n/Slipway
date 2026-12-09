@@ -3,6 +3,7 @@
   import Guide from './routes/Guide.svelte';
   import Listeners from './routes/Listeners.svelte';
   import Audit from './routes/Audit.svelte';
+  import Authorize from './routes/Authorize.svelte';
   import Settings from './routes/Settings.svelte';
   import Trash from './routes/Trash.svelte';
   import Project from './routes/Project.svelte';
@@ -21,7 +22,7 @@
     { label: 'Trash', link: href('trash'), route: 'trash', admin: true },
     { label: 'Audit log', link: href('audit'), route: 'audit', admin: true },
   ];
-  const adminRoutes = new Set(nav.filter((n) => n.admin).map((n) => n.route));
+  const adminRoutes = new Set([...nav.filter((n) => n.admin).map((n) => n.route), 'authorize']);
 
   let showSignIn = $state(false);
   const route = $derived(current.route);
@@ -51,8 +52,13 @@
 
 <main>
   {#if adminRoutes.has(route.name) && !session.signedIn}
-    <h1>Admin only</h1>
-    <p>Sign in with the admin token to open this page.</p>
+    {#if route.name === 'authorize'}
+      <h1>Connect an agent</h1>
+      <p>An agent asks for access to PublisherMCP. Sign in with the admin token to approve or deny it.</p>
+    {:else}
+      <h1>Admin only</h1>
+      <p>Sign in with the admin token to open this page.</p>
+    {/if}
   {:else if route.name === 'projects'}
     <Projects />
   {:else if route.name === 'project'}
@@ -69,6 +75,8 @@
     <Trash />
   {:else if route.name === 'audit'}
     <Audit />
+  {:else if route.name === 'authorize'}
+    <Authorize />
   {:else if route.name === 'not-found'}
     <h1>Page not found</h1>
     <p><a href={href()}>Back to projects</a></p>
