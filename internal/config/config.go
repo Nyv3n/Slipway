@@ -35,6 +35,10 @@ type Config struct {
 	UploadTTL Duration `json:"upload_ttl"`
 	// LogLevel is debug, info, warn or error.
 	LogLevel string `json:"log_level"`
+	// RateLimit is the sustained request rate per client address (requests/s); RateBurst is the
+	// burst size. File uploads are not counted.
+	RateLimit int `json:"rate_limit"`
+	RateBurst int `json:"rate_burst"`
 
 	// AdminToken / AdminTokenFile supply the admin credential (environment only, never the JSON file).
 	AdminToken     string `json:"-"`
@@ -47,6 +51,9 @@ const (
 	DefaultDataDir     = "/data"
 	DefaultMaxFileSize = 512 << 20
 	DefaultUploadTTL   = time.Hour
+	DefaultRateLimit   = 20
+	DefaultRateBurst   = 40
+	maxRate            = 100000
 )
 
 // Default returns the zero-configuration defaults.
@@ -58,6 +65,8 @@ func Default() Config {
 		MaxFileSize:  DefaultMaxFileSize,
 		UploadTTL:    Duration(DefaultUploadTTL),
 		LogLevel:     "info",
+		RateLimit:    DefaultRateLimit,
+		RateBurst:    DefaultRateBurst,
 	}
 }
 
@@ -123,6 +132,15 @@ func (c *Config) applyEnv(getenv func(string) string) error {
 		}
 		c.MaxFileSize = n
 	}
+	for k, p := range map[string]*int{"PUBLISHER_RATE_LIMIT": &c.RateLimit, "PUBLISHER_RATE_BURST": &c.RateBurst} {
+		if v := getenv(k); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil {
+				return fmt.Errorf("config: %s: %w", k, err)
+			}
+			*p = n
+		}
+	}
 	if v := getenv("PUBLISHER_UPLOAD_TTL"); v != "" {
 		d, err := time.ParseDuration(v)
 		if err != nil {
@@ -164,6 +182,12 @@ func (c Config) Validate() error {
 	}
 	if time.Duration(c.UploadTTL) < time.Minute {
 		errs = append(errs, errors.New("upload_ttl must be at least 1m"))
+	}
+	if c.RateLimit < 1 || c.RateLimit > maxRate {
+		errs = append(errs, fmt.Errorf("rate_limit must be 1-%d requests per second", maxRate))
+	}
+	if c.RateBurst < c.RateLimit || c.RateBurst > maxRate {
+		errs = append(errs, fmt.Errorf("rate_burst must be at least rate_limit and at most %d", maxRate))
 	}
 	switch c.LogLevel {
 	case "debug", "info", "warn", "error":

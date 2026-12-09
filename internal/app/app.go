@@ -140,6 +140,8 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		Lifecycle:      lifecycle,
 		Settings:       settings,
 		AdminTokens:    service.NewAdminTokens(admin, db, opt.Now, log),
+		RatePerSec:     cfg.RateLimit,
+		RateBurst:      cfg.RateBurst,
 		Events:         hub,
 		LocalBaseURL:   cfg.LocalBaseURL,
 	}
