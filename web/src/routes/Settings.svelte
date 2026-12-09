@@ -1,5 +1,6 @@
 <script lang="ts">
   import Agents from '../components/Agents.svelte';
+  import ReleaseTriggers from '../components/ReleaseTriggers.svelte';
   import {
     bodyOf,
     displayValue,
@@ -161,6 +162,8 @@
 {/if}
 
 <Agents />
+
+<ReleaseTriggers />
 
 <section class="admin-token" aria-labelledby="admin-token-heading">
   <h2 id="admin-token-heading">Admin token</h2>

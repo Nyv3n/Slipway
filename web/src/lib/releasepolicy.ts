@@ -1,10 +1,10 @@
-// Release policy types and wording (FR-094; pure, unit-tested).
+// Release policy and trigger catalog types and wording (FR-094, FR-098; pure, unit-tested).
 
-export type Trigger = 'every_commit' | 'version_change' | 'manual';
 export type Versioning = 'auto' | 'build_file';
 
 export interface ReleasePolicy {
-  trigger: Trigger;
+  /** A trigger name from the catalog. */
+  trigger: string;
   channel: 'alpha' | 'beta' | 'rc' | 'release';
   review: boolean;
   versioning: Versioning;
@@ -17,11 +17,29 @@ export interface ReleasePolicyView {
   policy?: ReleasePolicy;
 }
 
-export const TRIGGERS: { value: Trigger; label: string }[] = [
-  { value: 'every_commit', label: 'Automatically after every commit users notice' },
-  { value: 'version_change', label: 'Automatically when the build file version changes' },
-  { value: 'manual', label: 'Only when asked' },
-];
+/** An entry of the shared release trigger catalog. */
+export interface TriggerView {
+  name: string;
+  description: string;
+  builtin: boolean;
+  created_by: string;
+  created_at: string | null;
+  updated_by: string;
+  updated_at: string | null;
+  used_by: string[];
+}
+
+export const TRIGGERS_PATH = '/release-triggers';
+
+export function triggerPath(name: string): string {
+  return `${TRIGGERS_PATH}/${encodeURIComponent(name)}`;
+}
+
+/** triggerLabel describes a trigger by its catalog description (without the final period). */
+export function triggerLabel(name: string, catalog: readonly TriggerView[]): string {
+  const d = catalog.find((t) => t.name === name)?.description;
+  return d ? d.replace(/\.$/, '') : name;
+}
 
 export const VERSIONINGS: { value: Versioning; label: string }[] = [
   { value: 'auto', label: 'Next version after the latest published one' },
@@ -37,8 +55,8 @@ export function defaultPolicy(): ReleasePolicy {
 }
 
 /** policySummary describes a policy in one line. */
-export function policySummary(p: ReleasePolicy): string {
-  const when = TRIGGERS.find((t) => t.value === p.trigger)?.label ?? p.trigger;
+export function policySummary(p: ReleasePolicy, catalog: readonly TriggerView[]): string {
+  const when = triggerLabel(p.trigger, catalog);
   const version = VERSIONINGS.find((v) => v.value === p.versioning)?.label.toLowerCase() ?? p.versioning;
   const review = p.review ? 'changelog waits for approval' : 'changelog published directly';
   return `${when} · ${p.channel} · ${review} · version: ${version}`;

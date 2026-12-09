@@ -6,16 +6,18 @@
     policyBody,
     policySummary,
     releasePolicyPath,
-    TRIGGERS,
+    TRIGGERS_PATH,
     VERSIONINGS,
     type ReleasePolicy,
     type ReleasePolicyView,
+    type TriggerView,
   } from '../lib/releasepolicy';
   import { api } from '../lib/session.svelte';
 
   let { project, canEdit }: { project: string; canEdit: boolean } = $props();
 
   let view = $state<ReleasePolicyView | null>(null);
+  let catalog = $state<TriggerView[]>([]);
   let draft = $state<ReleasePolicy | null>(null);
   let error = $state('');
   let saving = $state(false);
@@ -27,7 +29,12 @@
 
   async function load(name: string) {
     try {
-      view = await api.get<ReleasePolicyView>(releasePolicyPath(name));
+      const [v, triggers] = await Promise.all([
+        api.get<ReleasePolicyView>(releasePolicyPath(name)),
+        api.get<{ items: TriggerView[] }>(TRIGGERS_PATH),
+      ]);
+      view = v;
+      catalog = triggers.items;
       error = '';
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -57,7 +64,7 @@
 <section class="policy" aria-labelledby="policy-heading">
   <h2 id="policy-heading">Releases</h2>
   {#if view?.configured && view.policy}
-    <p>{policySummary(view.policy)}</p>
+    <p>{policySummary(view.policy, catalog)}</p>
     {#if view.policy.updated_by}<p class="muted">Set by {view.policy.updated_by}.</p>{/if}
   {:else if view}
     <p class="muted">Not configured: agents ask how to release on their next release and release only when asked until then.</p>
@@ -72,7 +79,9 @@
       <label>
         When to release
         <select bind:value={draft.trigger}>
-          {#each TRIGGERS as t (t.value)}<option value={t.value}>{t.label}</option>{/each}
+          {#each catalog as t (t.name)}<option value={t.name}
+              >{t.name}: {t.description}{t.builtin ? '' : ` (added by ${t.created_by})`}</option
+            >{/each}
         </select>
       </label>
       <label>
