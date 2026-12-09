@@ -3,7 +3,6 @@
   import Guide from './routes/Guide.svelte';
   import Listeners from './routes/Listeners.svelte';
   import Audit from './routes/Audit.svelte';
-  import Stats from './routes/Stats.svelte';
   import Authorize from './routes/Authorize.svelte';
   import Settings from './routes/Settings.svelte';
   import Trash from './routes/Trash.svelte';
@@ -22,7 +21,6 @@
     { label: 'Settings', link: href('settings'), route: 'settings', admin: true },
     { label: 'Trash', link: href('trash'), route: 'trash', admin: true },
     { label: 'Audit log', link: href('audit'), route: 'audit', admin: true },
-    { label: 'Stats', link: href('stats'), route: 'stats', admin: true },
   ];
   const adminRoutes = new Set([...nav.filter((n) => n.admin).map((n) => n.route), 'authorize']);
 
@@ -77,8 +75,6 @@
     <Trash />
   {:else if route.name === 'audit'}
     <Audit />
-  {:else if route.name === 'stats'}
-    <Stats />
   {:else if route.name === 'authorize'}
     <Authorize />
   {:else if route.name === 'not-found'}
