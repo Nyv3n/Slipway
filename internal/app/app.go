@@ -127,6 +127,7 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	guide := service.NewGuide(db, db, db, rules.DefaultGuide(), opt.Now)
 
 	releasePolicies := service.NewReleasePolicies(db, db, opt.Now)
+	oauth := service.NewOAuth(db, opt.Now)
 	deps := rest.Deps{
 		Log:             log,
 		AllowedHost:     cfg.IsAllowedHost,
@@ -141,6 +142,7 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		Listeners:       listenerSvc,
 		Lifecycle:       lifecycle,
 		ReleasePolicies: releasePolicies,
+		OAuth:           oauth,
 		Settings:        settings,
 		AdminTokens:     service.NewAdminTokens(admin, db, opt.Now, log),
 		RatePerSec:      cfg.RateLimit,

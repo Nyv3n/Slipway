@@ -37,6 +37,8 @@ type Deps struct {
 	Settings    *service.Settings
 	// ReleasePolicies serves the project release policy (FR-094).
 	ReleasePolicies *service.ReleasePolicies
+	// OAuth authorizes agents on the MCP endpoint (FR-096); nil leaves /mcp open (focused tests).
+	OAuth *service.OAuth
 	// Events serves GET /events and the SSE stream (events.Hub).
 	Events EventFeed
 	// SSEHeartbeat is the interval of ": ping" comments on the event stream (default 15 s).
@@ -111,6 +113,9 @@ func NewAPI(d Deps) *API {
 	if d.ReleasePolicies != nil {
 		a.registerReleasePolicy()
 	}
+	if d.OAuth != nil {
+		a.registerOAuth()
+	}
 	if d.AdminTokens != nil {
 		a.HandleFunc("POST /api/v1/admin/token", func(w http.ResponseWriter, r *http.Request) error {
 			token, err := d.AdminTokens.Rotate(r.Context(), service.PrincipalFrom(r.Context()))
@@ -162,6 +167,12 @@ func (a *API) Handler() http.Handler {
 func Root(d Deps, api *API, mcp http.Handler, web http.Handler) http.Handler {
 	root := http.NewServeMux()
 	root.Handle("/api/v1/", api.Handler())
+	if d.OAuth != nil {
+		mcp = api.MCPAuth(mcp)
+		oauth := api.OAuthHandler()
+		root.Handle("/.well-known/", oauth)
+		root.Handle("/oauth/", oauth)
+	}
 	root.Handle("/mcp", withRateLimit(api.limiter, d.Log, mcp))
 	root.Handle("/", web)
 
