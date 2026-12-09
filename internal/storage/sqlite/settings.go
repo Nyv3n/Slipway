@@ -46,14 +46,17 @@ func (d *DB) EffectiveSettings(ctx context.Context, project string) (domain.Sett
 	return effectiveSettings(ctx, d.reader, project)
 }
 
-// MaxFileSize returns a project's effective max_file_size (service.LimitResolver).
-func (d *DB) MaxFileSize(ctx context.Context, projectID int64) (int64, error) {
+// ProjectSettings returns the global values and the values of a project, by project id.
+func (d *DB) ProjectSettings(ctx context.Context, projectID int64) (global, project domain.SettingValues, err error) {
 	var name string
 	if err := d.reader.QueryRowContext(ctx, "SELECT name FROM project WHERE id = ?", projectID).Scan(&name); err != nil {
-		return 0, err
+		return nil, nil, err
 	}
-	s, err := effectiveSettings(ctx, d.reader, name)
-	return s.MaxFileSize, err
+	if global, err = scopeSettings(ctx, d.reader, "global"); err != nil {
+		return nil, nil, err
+	}
+	project, err = scopeSettings(ctx, d.reader, "project:"+name)
+	return global, project, err
 }
 
 // ReplaceSettings replaces all values of a scope with values (validated by the caller); an empty

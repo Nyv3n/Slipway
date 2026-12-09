@@ -138,7 +138,11 @@ func (s *Settings) apply(v SettingValues) {
 
 // ResolveSettings returns the effective settings: project value ?? global value ?? default.
 func ResolveSettings(global, project SettingValues) Settings {
-	s := DefaultSettings
+	return DefaultSettings.With(global, project)
+}
+
+// With overlays the global, then the project values on s (the defaults).
+func (s Settings) With(global, project SettingValues) Settings {
 	s.apply(global)
 	s.apply(project)
 	return s
