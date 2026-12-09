@@ -48,6 +48,9 @@ type API struct {
 	deps    Deps
 	mux     *http.ServeMux
 	limiter *rateLimiter
+	// routes are the registered patterns, the source of the OpenAPI document.
+	routes  []string
+	openapi openAPI
 }
 
 // NewAPI creates the REST API with health endpoints registered.
@@ -59,6 +62,7 @@ func NewAPI(d Deps) *API {
 		d.RateBurst = 40
 	}
 	a := &API{deps: d, mux: http.NewServeMux(), limiter: newRateLimiter(d.RatePerSec, d.RateBurst)}
+	a.routes = append(a.routes, "GET /api/v1/healthz", "GET /api/v1/readyz")
 	a.mux.HandleFunc("GET /api/v1/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -73,6 +77,7 @@ func NewAPI(d Deps) *API {
 		WriteJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 	})
 	a.HandleFunc("GET /api/v1/whoami", whoami)
+	a.registerOpenAPI()
 	a.registerRules()
 	if d.Preview != nil {
 		a.registerPreview()
@@ -133,6 +138,7 @@ func whoami(w http.ResponseWriter, r *http.Request) error {
 // HandleFunc registers an API route (Go 1.22+ pattern, e.g. "GET /api/v1/projects/{project}").
 // Handlers return an error, which is rendered as a problem document.
 func (a *API) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request) error) {
+	a.routes = append(a.routes, pattern)
 	a.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		if err := h(w, r); err != nil {
 			WriteProblem(w, r, a.deps.Log, err)
