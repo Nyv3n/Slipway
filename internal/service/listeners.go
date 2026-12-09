@@ -35,6 +35,9 @@ type ListenerDeps struct {
 	NewSecret   func() (string, error)
 	CheckSecret func(string) error
 	Now         func() time.Time
+	// Previewer and Samples render draft Discord messages (FR-093); nil disables previews.
+	Previewer ListenerPreviewer
+	Samples   SampleEvents
 }
 
 // Listeners is the admin service for publish listeners (US5).
@@ -64,6 +67,7 @@ type ListenerInput struct {
 	RotateSecret    bool    // webhook: generate a new secret (returned once)
 	AttachmentLimit int64
 	PublicBaseURL   string
+	Discord         *domain.DiscordFormat // Discord message format; nil = built-in (FR-092)
 }
 
 // ListenerResult is a stored listener plus, once, a newly generated or supplied secret.
@@ -76,6 +80,7 @@ func (s *Listeners) apply(l *domain.Listener, in ListenerInput, creating bool) e
 	l.Name, l.Scope, l.Filter = in.Name, in.Scope, in.Filter
 	l.Settings.AttachmentLimit = in.AttachmentLimit
 	l.Settings.PublicBaseURL = strings.TrimRight(strings.TrimSpace(in.PublicBaseURL), "/")
+	l.Settings.Discord = in.Discord
 	if in.Enabled != nil {
 		l.Enabled = *in.Enabled
 	} else if creating {
@@ -90,12 +95,8 @@ func (s *Listeners) apply(l *domain.Listener, in ListenerInput, creating bool) e
 	if err := validateTarget(l.Kind, l.Settings.URL); err != nil {
 		return err
 	}
-	if l.Settings.PublicBaseURL != "" {
-		u, err := url.Parse(l.Settings.PublicBaseURL)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
-			return domain.Invalid(domain.ProblemInvalidInput, domain.RuleListenerBaseURL, "settings.public_base_url", l.Settings.PublicBaseURL,
-				"public_base_url must be an http(s) URL without query or fragment, e.g. https://publisher.example.com.")
-		}
+	if err := validateLinks(l.Settings); err != nil {
+		return err
 	}
 	if l.Kind != domain.ListenerWebhook {
 		if in.Secret != nil && *in.Secret != "" || in.RotateSecret {

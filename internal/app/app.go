@@ -98,13 +98,14 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	}
 	signal := &events.Signal{}
 	listeners := db.Listeners(box)
+	discordSender := discord.New(opt.Version, nil, func(sum [32]byte) (io.ReadCloser, error) { return blobs.Open(sum) })
 	dispatcher := events.NewDispatcher(listeners, map[string]events.Sender{
 		domain.ListenerWebhook: webhook.New(opt.Version, nil, now),
-		domain.ListenerDiscord: discord.New(opt.Version, nil, func(sum [32]byte) (io.ReadCloser, error) { return blobs.Open(sum) }),
+		domain.ListenerDiscord: discordSender,
 	}, signal, events.Options{Now: now, Log: log})
 	hub := events.NewHub(db, signal, log)
 	listenerSvc := service.NewListeners(service.ListenerDeps{
-		Store: listeners, Tester: dispatcher, Notifier: signal, Now: opt.Now,
+		Store: listeners, Tester: dispatcher, Notifier: signal, Now: opt.Now, Previewer: discordSender, Samples: db,
 		NewSecret: webhook.NewSecret, CheckSecret: func(s string) error { _, err := webhook.DecodeSecret(s); return err },
 	})
 

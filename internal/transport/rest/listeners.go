@@ -18,11 +18,12 @@ type ListenerFilterView struct {
 
 // ListenerSettingsView shows settings with the target URL and secret masked (FR-079).
 type ListenerSettingsView struct {
-	URL             string `json:"url"` // masked
-	SecretSet       bool   `json:"secret_set"`
-	SecretHint      string `json:"secret_hint,omitempty"`
-	AttachmentLimit int64  `json:"attachment_limit"`
-	PublicBaseURL   string `json:"public_base_url"`
+	URL             string                `json:"url"` // masked
+	SecretSet       bool                  `json:"secret_set"`
+	SecretHint      string                `json:"secret_hint,omitempty"`
+	AttachmentLimit int64                 `json:"attachment_limit"`
+	PublicBaseURL   string                `json:"public_base_url"`
+	Discord         *domain.DiscordFormat `json:"discord,omitempty"` // message format (FR-092); absent = built-in
 }
 
 // ListenerView is a listener as returned by the API.
@@ -58,7 +59,8 @@ func ListenerViewOf(l domain.Listener) ListenerView {
 		ID: l.ID, Name: l.Name, Kind: l.Kind, Scope: l.Scope, Enabled: l.Enabled, Cursor: l.Cursor,
 		Filter: ListenerFilterView{Types: orEmpty(l.Filter.Types), Projects: orEmpty(l.Filter.Projects), Channels: orEmpty(l.Filter.Channels)},
 		Settings: ListenerSettingsView{URL: service.MaskURL(l.Settings.URL), SecretSet: l.Settings.Secret != "",
-			SecretHint: service.MaskSecret(l.Settings.Secret), AttachmentLimit: limit, PublicBaseURL: l.Settings.PublicBaseURL},
+			SecretHint: service.MaskSecret(l.Settings.Secret), AttachmentLimit: limit, PublicBaseURL: l.Settings.PublicBaseURL,
+			Discord: l.Settings.Discord},
 		CreatedAt: l.CreatedAt, UpdatedAt: l.UpdatedAt,
 	}
 }
@@ -71,11 +73,12 @@ type ListenerInputView struct {
 	Enabled  *bool              `json:"enabled"`
 	Filter   ListenerFilterView `json:"filter"`
 	Settings struct {
-		URL             *string `json:"url"`    // omit on update to keep
-		Secret          *string `json:"secret"` // omit to keep (generated on create); "" = unsigned
-		RotateSecret    bool    `json:"rotate_secret"`
-		AttachmentLimit int64   `json:"attachment_limit"`
-		PublicBaseURL   string  `json:"public_base_url"`
+		URL             *string               `json:"url"`    // omit on update to keep
+		Secret          *string               `json:"secret"` // omit to keep (generated on create); "" = unsigned
+		RotateSecret    bool                  `json:"rotate_secret"`
+		AttachmentLimit int64                 `json:"attachment_limit"`
+		PublicBaseURL   string                `json:"public_base_url"`
+		Discord         *domain.DiscordFormat `json:"discord"` // nil = built-in messages
 	} `json:"settings"`
 }
 
@@ -84,8 +87,66 @@ func (in ListenerInputView) toService() service.ListenerInput {
 		Name: in.Name, Kind: in.Kind, Scope: in.Scope, Enabled: in.Enabled,
 		Filter: domain.ListenerFilter{Types: in.Filter.Types, Projects: in.Filter.Projects, Channels: in.Filter.Channels},
 		URL:    in.Settings.URL, Secret: in.Settings.Secret, RotateSecret: in.Settings.RotateSecret,
-		AttachmentLimit: in.Settings.AttachmentLimit, PublicBaseURL: in.Settings.PublicBaseURL,
+		AttachmentLimit: in.Settings.AttachmentLimit, PublicBaseURL: in.Settings.PublicBaseURL, Discord: in.Settings.Discord,
 	}
+}
+
+// previewRequest is the body of POST /listeners/preview (FR-093).
+type previewRequest struct {
+	Scope     string `json:"scope"`
+	EventType string `json:"event_type"`
+	Settings  struct {
+		AttachmentLimit int64                 `json:"attachment_limit"`
+		PublicBaseURL   string                `json:"public_base_url"`
+		Discord         *domain.DiscordFormat `json:"discord"`
+	} `json:"settings"`
+}
+
+// PreviewEmbedView is a previewed embed.
+type PreviewEmbedView struct {
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
+	URL         string `json:"url,omitempty"`
+	Color       int    `json:"color"`
+	Footer      string `json:"footer,omitempty"`
+}
+
+// PreviewFileView is a previewed attachment.
+type PreviewFileView struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+// PreviewMessageView is one previewed Discord message.
+type PreviewMessageView struct {
+	Content    string            `json:"content"`
+	Username   string            `json:"username,omitempty"`
+	AvatarURL  string            `json:"avatar_url,omitempty"`
+	Embed      *PreviewEmbedView `json:"embed,omitempty"`
+	Attachment *PreviewFileView  `json:"attachment,omitempty"`
+}
+
+// PreviewView is the response of POST /listeners/preview.
+type PreviewView struct {
+	Sample   string               `json:"sample"`
+	Messages []PreviewMessageView `json:"messages"`
+}
+
+// PreviewViewOf converts a rendered preview.
+func PreviewViewOf(p service.ListenerPreview) PreviewView {
+	out := PreviewView{Sample: p.Sample, Messages: make([]PreviewMessageView, len(p.Messages))}
+	for i, m := range p.Messages {
+		v := PreviewMessageView{Content: m.Content, Username: m.Username, AvatarURL: m.AvatarURL}
+		if m.Embed != nil {
+			v.Embed = &PreviewEmbedView{Title: m.Embed.Title, Description: m.Embed.Description, URL: m.Embed.URL,
+				Color: m.Embed.Color, Footer: m.Embed.Footer}
+		}
+		if m.Attachment != nil {
+			v.Attachment = &PreviewFileView{Name: m.Attachment.Name, Size: m.Attachment.Size}
+		}
+		out.Messages[i] = v
+	}
+	return out
 }
 
 // AttemptView is one delivery attempt.
@@ -283,6 +344,21 @@ func (a *API) registerListeners() {
 		return nil
 	})
 
+	a.HandleFunc("POST /api/v1/listeners/preview", func(w http.ResponseWriter, r *http.Request) error {
+		var in previewRequest
+		if err := DecodeJSON(w, r, &in); err != nil {
+			return err
+		}
+		pv, err := svc.Preview(r.Context(), service.PrincipalFrom(r.Context()), service.ListenerInput{
+			Scope: in.Scope, AttachmentLimit: in.Settings.AttachmentLimit, PublicBaseURL: in.Settings.PublicBaseURL,
+			Discord: in.Settings.Discord,
+		}, in.EventType)
+		if err != nil {
+			return err
+		}
+		WriteJSON(w, http.StatusOK, PreviewViewOf(pv))
+		return nil
+	})
 	a.HandleFunc("POST /api/v1/listeners/{id}/test", func(w http.ResponseWriter, r *http.Request) error {
 		id, err := pathID(r, "id", "Listener")
 		if err != nil {

@@ -73,6 +73,7 @@ var routeDocs = map[string]routeDoc{
 	"DELETE /api/v1/listeners/{id}":             {"Delete a listener", accessAdmin},
 	"GET /api/v1/listeners/{id}/deliveries":     {"Delivery log of a listener", accessAdmin},
 	"POST /api/v1/listeners/{id}/test":          {"Send a test event to a listener", accessAdmin},
+	"POST /api/v1/listeners/preview":            {"Preview Discord messages for a draft format", accessAdmin},
 	"POST /api/v1/deliveries/{id}/retry":        {"Retry a failed delivery", accessAdmin},
 	"GET /api/v1/settings":                      {"Global settings", accessAdmin},
 	"PUT /api/v1/settings":                      {"Replace global settings", accessAdmin},
