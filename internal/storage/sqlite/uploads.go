@@ -211,7 +211,10 @@ func (d *DB) CommitPublish(ctx context.Context, c domain.PublishCommit) (domain.
 		}
 		ev, err = AppendEvent(ctx, tx, domain.Event{Type: domain.EventVersionPublished, Project: s.Project,
 			Version: v.String(), OccurredAt: c.Now, Payload: payload})
-		return err
+		if err != nil {
+			return err
+		}
+		return autoPruneTx(ctx, tx, s.ProjectID, s.Project, v.Channel, c.Now)
 	})
 	if err != nil {
 		return domain.VersionRecord{}, domain.Event{}, err
