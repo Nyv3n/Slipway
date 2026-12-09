@@ -36,6 +36,8 @@ type UploadStore interface {
 type BlobStore interface {
 	Put(ctx context.Context, r io.Reader, size int64, want [32]byte) (created bool, err error)
 	Open(sum [32]byte) (*os.File, error)
+	// Exists reports whether content is stored (blob GC may reclaim unreferenced content).
+	Exists(sum [32]byte) bool
 }
 
 // LimitResolver returns the effective maximum file size for a project. The first implementation

@@ -192,6 +192,11 @@ func (s *Publish) Upload(ctx context.Context, sessionID, name, uploadToken strin
 	if err := s.d.Uploads.MarkStagedUploaded(ctx, sessionID, name, file.SHA256, file.Size, s.d.Now().UTC()); err != nil {
 		return UploadResult{}, err
 	}
+	// Identical content was already stored; blob GC may have reclaimed it before the reference above
+	// committed (it deletes content under the write lock), so check it is still there.
+	if !created && !s.d.Blobs.Exists(file.SHA256) {
+		return UploadResult{}, reclaimed(name)
+	}
 	return UploadResult{Name: name, Size: file.Size, SHA256: file.SHA256Hex(), Created: created}, nil
 }
 
@@ -209,6 +214,11 @@ func (s *Publish) Commit(ctx context.Context, p Principal, sessionID, version st
 	rendered, err := changelog.Render()
 	if err != nil {
 		return domain.VersionRecord{}, err
+	}
+	for _, f := range sess.Files {
+		if f.Uploaded && !s.d.Blobs.Exists(f.SHA256) {
+			return domain.VersionRecord{}, reclaimed(f.Name)
+		}
 	}
 	rec, _, err := s.d.Uploads.CommitPublish(ctx, domain.PublishCommit{
 		SessionID: sess.ID, Version: v, Changelog: changelog, Rendered: rendered,
@@ -330,4 +340,10 @@ func publishedEventData(rec domain.VersionRecord) ([]byte, error) {
 		WebPath           string           `json:"web_path"`
 	}{rec.Version.String(), rec.Version.Channel.String(), rec.PublishedBy, files, rec.Changelog,
 		rec.Rendered.Markdown, rec.Rendered.Text, WebPath(rec.Project, rec.Version)})
+}
+
+// reclaimed reports content that blob GC removed concurrently with its upload (rare race).
+func reclaimed(name string) error {
+	return domain.Conflict(domain.ProblemConflict, "The stored content of "+name+" was reclaimed while it was being "+
+		"uploaded. Upload "+name+" again (same command), then commit.")
 }
