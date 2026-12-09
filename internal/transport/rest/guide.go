@@ -19,6 +19,17 @@ type GuideView struct {
 	// GlobalRules and ProjectRules are the raw head texts of the editable layers.
 	GlobalRules  string  `json:"global_rules"`
 	ProjectRules *string `json:"project_rules,omitempty"`
+	// Checkpoints are the project's recorded source commits, newest first (FR-058); present (possibly
+	// empty) whenever Project is set.
+	Checkpoints *[]CheckpointView `json:"checkpoints,omitempty"`
+}
+
+// CheckpointView is a published version's source commit.
+type CheckpointView struct {
+	Version     string    `json:"version"`
+	Commit      string    `json:"commit"`
+	Dirty       bool      `json:"dirty"`
+	PublishedAt time.Time `json:"published_at"`
 }
 
 // GuideViewOf converts a merged guide.
@@ -27,6 +38,11 @@ func GuideViewOf(g service.MergedGuide) GuideView {
 	if g.Project != "" {
 		rev, text := g.ProjectRev, g.ProjectText
 		v.ProjectRev, v.ProjectRules = &rev, &text
+		cps := make([]CheckpointView, len(g.Checkpoints))
+		for i, c := range g.Checkpoints {
+			cps[i] = CheckpointView{Version: c.Version, Commit: c.Source.Commit, Dirty: c.Source.Dirty, PublishedAt: c.PublishedAt}
+		}
+		v.Checkpoints = &cps
 	}
 	return v
 }

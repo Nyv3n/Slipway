@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -40,8 +41,10 @@ func RegisterGuideTools(s *Server, d Deps) {
 		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: boolPtr(false)},
 		Description: "Get the changelog guide to follow when writing a changelog for this project: the built-in " +
 			"default guide, the user's global rules and the project's rules, merged in that order with precedence " +
-			"project > global > default. Call it before every changelog you write. The structured result also returns " +
-			"the raw rules and head revisions (global_rev, project_rev) needed by update_changelog_guide.",
+			"project > global > default. Call it before every changelog you write. It also lists the project's " +
+			"checkpoints (published versions with the commit each was built from): write the changelog from the git " +
+			"commits since the newest checkpoint that is an ancestor of HEAD, on your own. The structured result also " +
+			"returns the raw rules and head revisions (global_rev, project_rev) needed by update_changelog_guide.",
 		InputSchema: schemaFor[changelogGuideInput](map[string]string{"project_token": descProjectToken}),
 	}, t.changelogGuide)
 
@@ -76,10 +79,44 @@ func (t *tools) changelogGuide(ctx context.Context, _ *sdk.CallToolRequest, in c
 	if project != "" {
 		revs += ", project_rev " + strconv.Itoa(g.ProjectRev)
 	}
+	text := g.Text + "\n---\n" + revs + " (base_rev for update_changelog_guide).\n"
+	if project != "" {
+		text += checkpointText(g.Checkpoints)
+	}
 	return &sdk.CallToolResult{
-		Content:           []sdk.Content{&sdk.TextContent{Text: g.Text + "\n---\n" + revs + " (base_rev for update_changelog_guide).\n"}},
+		Content:           []sdk.Content{&sdk.TextContent{Text: text}},
 		StructuredContent: rest.GuideViewOf(g),
 	}, nil, nil
+}
+
+// checkpointText tells the agent which changes the changelog covers (FR-058), written to be followed
+// without user input.
+func checkpointText(cps []domain.Checkpoint) string {
+	var b strings.Builder
+	b.WriteString("\n## What this changelog covers\n\n")
+	if len(cps) == 0 {
+		b.WriteString("No checkpoints yet: no published version of this project recorded its commit. If nothing was " +
+			"published before, this is the first release: describe what the project offers to its users. Otherwise " +
+			"describe the changes since the latest published version (list_versions shows its date).\n")
+	} else {
+		b.WriteString("Checkpoints, newest first (version, commit it was built from, publish time):\n")
+		for _, c := range cps {
+			b.WriteString("- " + c.Version + "  " + c.Source.Commit + "  " + c.PublishedAt.UTC().Format(time.RFC3339))
+			if c.Source.Dirty {
+				b.WriteString("  (built with uncommitted changes)")
+			}
+			b.WriteString("\n")
+		}
+		b.WriteString("\nDo this yourself, without asking the user: take the first checkpoint whose commit is an " +
+			"ancestor of HEAD (`git merge-base --is-ancestor <commit> HEAD` exits 0) and write the changelog from " +
+			"`git log --no-merges <commit>..HEAD` plus uncommitted changes (`git status --porcelain`, `git diff HEAD`). " +
+			"If that checkpoint was built with uncommitted changes, leave out what it already shipped. If no " +
+			"checkpoint is an ancestor (history rewritten, other branch), use the commits since the newest " +
+			"checkpoint's publish time (`git log --since=<time>`).\n")
+	}
+	b.WriteString("When committing, pass `source` to publish_commit: `git rev-parse HEAD` and whether " +
+		"`git status --porcelain` printed anything (omit it only without git).\n")
+	return b.String()
 }
 
 func (t *tools) updateGuide(ctx context.Context, _ *sdk.CallToolRequest, in updateGuideInput) (*sdk.CallToolResult, any, error) {

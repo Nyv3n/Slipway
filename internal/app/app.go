@@ -123,7 +123,7 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	})
 	browse := service.NewBrowse(db, db, blobs)
 	preview := service.NewPreview(db, db)
-	guide := service.NewGuide(db, db, rules.DefaultGuide(), opt.Now)
+	guide := service.NewGuide(db, db, db, rules.DefaultGuide(), opt.Now)
 
 	deps := rest.Deps{
 		Log:            log,

@@ -70,6 +70,15 @@ func RequestBaseURL(configured string, r *http.Request) string {
 type commitRequest struct {
 	Version   string          `json:"version"`
 	Changelog json.RawMessage `json:"changelog"`
+	Source    *SourceView     `json:"source"`
+}
+
+// SourceOf normalizes an optional source given with a commit.
+func SourceOf(s *SourceView) (domain.Source, error) {
+	if s == nil {
+		return domain.Source{}, nil
+	}
+	return domain.NormalizeSource(s.Commit, s.Dirty)
 }
 
 func (a *API) registerPublish() {
@@ -121,7 +130,11 @@ func (a *API) registerPublish() {
 		if err != nil {
 			return err
 		}
-		rec, err := a.deps.Publish.Commit(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("session"), in.Version, cl)
+		src, err := SourceOf(in.Source)
+		if err != nil {
+			return err
+		}
+		rec, err := a.deps.Publish.Commit(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("session"), in.Version, cl, src)
 		if err != nil {
 			return err
 		}

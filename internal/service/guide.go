@@ -20,16 +20,22 @@ type GuideStore interface {
 type Guide struct {
 	guides       GuideStore
 	projects     ProjectStore
+	checkpoints  CheckpointStore
 	defaultGuide string
 	now          func() time.Time
 }
 
+// CheckpointStore lists a project's recorded source commits (implemented by storage/sqlite).
+type CheckpointStore interface {
+	SourceCheckpoints(ctx context.Context, projectID int64, limit int) ([]domain.Checkpoint, error)
+}
+
 // NewGuide creates the guide service. now may be nil (time.Now).
-func NewGuide(guides GuideStore, projects ProjectStore, defaultGuide string, now func() time.Time) *Guide {
+func NewGuide(guides GuideStore, projects ProjectStore, checkpoints CheckpointStore, defaultGuide string, now func() time.Time) *Guide {
 	if now == nil {
 		now = time.Now
 	}
-	return &Guide{guides: guides, projects: projects, defaultGuide: defaultGuide, now: now}
+	return &Guide{guides: guides, projects: projects, checkpoints: checkpoints, defaultGuide: defaultGuide, now: now}
 }
 
 // MergedGuide is the guide as an agent reads it, with the head revisions needed for edits.
@@ -40,6 +46,9 @@ type MergedGuide struct {
 	ProjectRev int // 0 if no project revision exists yet (or Project is empty)
 	// GlobalText and ProjectText are the raw head texts, the starting point for edits.
 	GlobalText, ProjectText string
+	// Checkpoints are the project's recorded source commits, newest first (FR-058); nil without a
+	// project.
+	Checkpoints []domain.Checkpoint
 }
 
 // Merged returns default + global (+ project, if given) rules.
@@ -51,11 +60,17 @@ func (s *Guide) Merged(ctx context.Context, project string) (MergedGuide, error)
 	}
 	var proj domain.GuideRevision
 	if project != "" {
-		if _, err := lookupActiveProject(ctx, s.projects, project); err != nil {
+		p, err := lookupActiveProject(ctx, s.projects, project)
+		if err != nil {
 			return out, err
 		}
 		if proj, _, err = s.guides.GuideHead(ctx, domain.ProjectGuideScope(project)); err != nil {
 			return out, err
+		}
+		if s.checkpoints != nil {
+			if out.Checkpoints, err = s.checkpoints.SourceCheckpoints(ctx, p.ID, domain.MaxCheckpoints); err != nil {
+				return out, err
+			}
 		}
 	}
 	out.GlobalRev, out.ProjectRev = global.Rev, proj.Rev

@@ -99,11 +99,18 @@ type prepareInput struct {
 }
 
 type commitInput struct {
-	ProjectToken string         `json:"project_token" jsonschema:"The project token from .publisher/credentials (starts with pmp_). Obtain it once via handshake."`
-	SessionID    string         `json:"session_id" jsonschema:"session_id returned by publish_prepare."`
-	Version      string         `json:"version"`
-	Changelog    changelogInput `json:"changelog"`
+	ProjectToken string           `json:"project_token" jsonschema:"The project token from .publisher/credentials (starts with pmp_). Obtain it once via handshake."`
+	SessionID    string           `json:"session_id" jsonschema:"session_id returned by publish_prepare."`
+	Version      string           `json:"version"`
+	Changelog    changelogInput   `json:"changelog"`
+	Source       *rest.SourceView `json:"source,omitempty"`
 }
+
+// descSource tells agents to record the source themselves (FR-057).
+const descSource = "The commit the files were built from. Determine it yourself, never ask the user: `commit` = " +
+	"`git rev-parse HEAD` (full id), `dirty` = true if `git status --porcelain` printed anything (uncommitted changes " +
+	"were built in). Omit `source` only when the project is not a git repository. The next changelog is written from " +
+	"the commits since this one (see changelog_guide checkpoints)."
 
 type abortInput struct {
 	ProjectToken string `json:"project_token" jsonschema:"The project token from .publisher/credentials (starts with pmp_). Obtain it once via handshake."`
@@ -157,7 +164,7 @@ func RegisterPublishTools(s *Server, d Deps) {
 			"Published versions are immutable; a version (ignoring +build) can be published only once.",
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: boolPtr(false), IdempotentHint: false, OpenWorldHint: boolPtr(false)},
 		InputSchema: schemaFor[commitInput](map[string]string{
-			"project_token": descProjectToken, "version": descVersion, "changelog": descChangelog,
+			"project_token": descProjectToken, "version": descVersion, "changelog": descChangelog, "source": descSource,
 		}),
 	}, t.commit)
 
@@ -258,7 +265,11 @@ func (t *tools) commit(ctx context.Context, req *sdk.CallToolRequest, in commitI
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
-	rec, err := t.d.Publish.Commit(ctx, p, in.SessionID, in.Version, cl)
+	src, err := rest.SourceOf(in.Source)
+	if err != nil {
+		return ToolError(err), nil, nil
+	}
+	rec, err := t.d.Publish.Commit(ctx, p, in.SessionID, in.Version, cl, src)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}

@@ -201,8 +201,9 @@ func (s *Publish) Upload(ctx context.Context, sessionID, name, uploadToken strin
 }
 
 // Commit publishes an upload session as a version, atomically (FR-051). The changelog has already
-// been validated by the caller (domain.NewChangelog / ParseChangelog).
-func (s *Publish) Commit(ctx context.Context, p Principal, sessionID, version string, changelog domain.Changelog) (domain.VersionRecord, error) {
+// been validated by the caller (domain.NewChangelog / ParseChangelog), the source by
+// domain.NormalizeSource (zero = none recorded, FR-057).
+func (s *Publish) Commit(ctx context.Context, p Principal, sessionID, version string, changelog domain.Changelog, source domain.Source) (domain.VersionRecord, error) {
 	sess, err := s.sessionFor(ctx, p, sessionID)
 	if err != nil {
 		return domain.VersionRecord{}, err
@@ -221,7 +222,7 @@ func (s *Publish) Commit(ctx context.Context, p Principal, sessionID, version st
 		}
 	}
 	rec, _, err := s.d.Uploads.CommitPublish(ctx, domain.PublishCommit{
-		SessionID: sess.ID, Version: v, Changelog: changelog, Rendered: rendered,
+		SessionID: sess.ID, Version: v, Changelog: changelog, Rendered: rendered, Source: source,
 		PublishedBy: p.Actor(), Now: s.d.Now().UTC(), Event: publishedEventData,
 	})
 	if err != nil {
@@ -329,6 +330,14 @@ func publishedEventData(rec domain.VersionRecord) ([]byte, error) {
 		files[i] = file{Name: f.Name, Role: string(f.Role), Size: f.Size, SHA256: f.SHA256Hex(),
 			ContentType: f.ContentType, DownloadPath: base + "/files/" + url.PathEscape(f.Name)}
 	}
+	type source struct {
+		Commit string `json:"commit"`
+		Dirty  bool   `json:"dirty"`
+	}
+	var src *source
+	if !rec.Source.IsZero() {
+		src = &source{rec.Source.Commit, rec.Source.Dirty}
+	}
 	return json.Marshal(struct {
 		Version           string           `json:"version"`
 		Channel           string           `json:"channel"`
@@ -337,9 +346,10 @@ func publishedEventData(rec domain.VersionRecord) ([]byte, error) {
 		Changelog         domain.Changelog `json:"changelog"`
 		ChangelogMarkdown string           `json:"changelog_markdown"`
 		ChangelogText     string           `json:"changelog_text"`
+		Source            *source          `json:"source,omitempty"`
 		WebPath           string           `json:"web_path"`
 	}{rec.Version.String(), rec.Version.Channel.String(), rec.PublishedBy, files, rec.Changelog,
-		rec.Rendered.Markdown, rec.Rendered.Text, WebPath(rec.Project, rec.Version)})
+		rec.Rendered.Markdown, rec.Rendered.Text, src, WebPath(rec.Project, rec.Version)})
 }
 
 // reclaimed reports content that blob GC removed concurrently with its upload (rare race).

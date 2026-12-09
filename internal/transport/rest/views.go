@@ -57,8 +57,15 @@ type VersionView struct {
 	ChangelogText     string            `json:"changelog_text,omitempty"`
 	ChangelogHTML     string            `json:"changelog_html,omitempty"`
 	Files             []FileView        `json:"files,omitempty"`
+	Source            *SourceView       `json:"source,omitempty"`
 	APIPath           string            `json:"api_path"`
 	WebPath           string            `json:"web_path"`
+}
+
+// SourceView is the commit a version was built from (FR-057).
+type SourceView struct {
+	Commit string `json:"commit"`
+	Dirty  bool   `json:"dirty"`
 }
 
 // ListView is a paginated list.
@@ -101,6 +108,9 @@ func VersionViewOf(r domain.VersionRecord, detail bool) VersionView {
 		Project: r.Project, Version: r.Version.String(), Channel: r.Version.Channel.String(), State: r.State,
 		PublishedAt: r.PublishedAt, PublishedBy: r.PublishedBy, TrashedAt: optTime(r.TrashedAt), PurgeAt: optTime(r.PurgeAt),
 		Summary: r.Changelog.Summary, APIPath: service.VersionPath(r.Project, r.Version), WebPath: service.WebPath(r.Project, r.Version),
+	}
+	if !r.Source.IsZero() {
+		v.Source = &SourceView{Commit: r.Source.Commit, Dirty: r.Source.Dirty}
 	}
 	if detail {
 		cl := r.Changelog
