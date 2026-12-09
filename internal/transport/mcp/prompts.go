@@ -20,7 +20,7 @@ func RegisterPrompts(s *Server) {
 			"following the project's changelog guide, and preview it for your acceptance.",
 		Arguments: []*sdk.PromptArgument{
 			{Name: "project", Description: "Project name as registered with the publisher.", Required: true},
-			{Name: "since", Description: "Git ref to compare against, e.g. the tag of the last release. Default: the last tag."},
+			{Name: "since", Description: "Git ref to compare against. Default: the newest checkpoint from changelog_guide that is an ancestor of HEAD."},
 		},
 	}, writeChangelogPrompt)
 
@@ -56,7 +56,7 @@ func writeChangelogPrompt(_ context.Context, req *sdk.GetPromptRequest) (*sdk.Ge
 	}
 	since := strings.TrimSpace(req.Params.Arguments["since"])
 	if since == "" {
-		since = "the most recent git tag (`git describe --tags --abbrev=0`)"
+		since = "the newest checkpoint listed by `changelog_guide` that is an ancestor of HEAD (see its instructions)"
 	} else {
 		since = "`" + since + "`"
 	}
@@ -86,6 +86,7 @@ func publishPrompt(_ context.Context, req *sdk.GetPromptRequest) (*sdk.GetPrompt
 			"3. Build the artifact.\n"+
 			"4. Write the changelog: `changelog_guide`, draft, `preview_changelog`; show it to me and wait for acceptance "+
 			"(skip waiting only in auto mode).\n"+
-			"5. `publish_prepare`, run the returned upload commands, `publish_commit`.\n"+
+			"5. `publish_prepare`, run the returned upload commands, `publish_commit` with `source` (`git rev-parse HEAD`, "+
+			"uncommitted changes from `git status --porcelain`).\n"+
 			"6. Tell me the version URL.", project, versionStep)), nil
 }

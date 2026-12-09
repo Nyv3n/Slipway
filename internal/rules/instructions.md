@@ -7,10 +7,13 @@ Workflow:
    `project_token` on every write call.
 2. Build the artifact.
 3. Call `changelog_guide`, then write the changelog for humans (Keep a Changelog sections: added,
-   changed, deprecated, removed, fixed, security).
+   changed, deprecated, removed, fixed, security). Cover the changes since the newest checkpoint it
+   lists that is an ancestor of HEAD; work that out yourself with git, without asking the user.
 4. Call `preview_changelog`. Unless the user runs you in auto mode, show the result to the user and
    wait for acceptance before publishing.
-5. Call `publish_prepare`, run the returned upload commands, then call `publish_commit`.
+5. Call `publish_prepare`, run the returned upload commands, then call `publish_commit` with
+   `source`: `git rev-parse HEAD` and whether `git status --porcelain` printed anything (omit
+   `source` only when the project does not use git).
 
 Version format: `<release>.<major>.<minor>[-<channel>[.<n>]][+<build>]`, channel one of alpha, beta,
 rc (lowercase); no channel means a final release; build metadata is ignored for uniqueness.

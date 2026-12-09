@@ -23,9 +23,22 @@ Build the artifact the user wants to publish (for example the jar). Choose the v
 ## 3. Write the changelog
 
 1. Call `changelog_guide` and follow its rules (built-in default, then global, then project rules).
-2. Write the changelog per `publisher://rules/changelog-format`: for users, Keep a Changelog sections.
-3. Call `preview_changelog` to validate and render it.
-4. **Unless the user runs you in auto mode**, show the rendered changelog to the user and wait. If
+2. Find what changed since the last release, yourself and without asking the user. `changelog_guide`
+   lists the project's checkpoints: published versions with the commit each was built from, newest
+   first.
+   - Take the first checkpoint whose commit is an ancestor of HEAD
+     (`git merge-base --is-ancestor <commit> HEAD` exits 0) and read `git log --no-merges <commit>..HEAD`,
+     plus uncommitted changes (`git status --porcelain`, `git diff HEAD`). If that checkpoint was built
+     with uncommitted changes, leave out what it already shipped.
+   - If no checkpoint is an ancestor (rewritten history, another branch), use the commits since the
+     newest checkpoint's publish time (`git log --since=<time>`).
+   - Without checkpoints: for the first release describe what the project offers; otherwise the
+     changes since the latest published version's date.
+   - Without git: use what you know about the changes from this session and the project files.
+3. Write the changelog per `publisher://rules/changelog-format`: for users, Keep a Changelog sections.
+   Translate commits into what users notice; leave out internal work.
+4. Call `preview_changelog` to validate and render it.
+5. **Unless the user runs you in auto mode**, show the rendered changelog to the user and wait. If
    they ask for changes, revise and preview again. Publish only after they accept.
 
 If the user gives a rule for future changelogs, store it with `update_changelog_guide`, scope
@@ -40,7 +53,9 @@ If the user gives a rule for future changelogs, store it with `update_changelog_
    as `path_hint` to get ready-to-run commands.
 3. Run every returned upload command (`curl.exe ...` or `Invoke-WebRequest ...`). Upload links
    expire after one hour.
-4. Call `publish_commit` with the `session_id`, the version and the accepted changelog.
+4. Call `publish_commit` with the `session_id`, the version, the accepted changelog and `source`:
+   `commit` = `git rev-parse HEAD`, `dirty` = true if `git status --porcelain` printed anything. This
+   becomes the checkpoint the next changelog starts from. Omit `source` only without git.
 5. Tell the user the returned website URL.
 
 If something fails, the error names the violated rule and usually suggests a corrected value:
