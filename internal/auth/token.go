@@ -20,6 +20,10 @@ const (
 	// KindAccess and KindRefresh are OAuth tokens of approved agents (FR-096).
 	KindAccess  TokenKind = "pmo_"
 	KindRefresh TokenKind = "pmr_"
+	// KindSession is a website session cookie value; KindDeploy a per-project deploy token (FR-104,
+	// FR-108).
+	KindSession TokenKind = "pms_"
+	KindDeploy  TokenKind = "pmd_"
 )
 
 const (
@@ -57,7 +61,7 @@ func ParseToken(plain string) (TokenKind, error) {
 	}
 	kind := TokenKind(plain[:4])
 	switch kind {
-	case KindProject, KindAdmin, KindUpload, KindAccess, KindRefresh:
+	case KindProject, KindAdmin, KindUpload, KindAccess, KindRefresh, KindSession, KindDeploy:
 	default:
 		return "", ErrMalformedToken
 	}
