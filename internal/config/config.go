@@ -39,6 +39,9 @@ type Config struct {
 	// burst size. File uploads are not counted.
 	RateLimit int `json:"rate_limit"`
 	RateBurst int `json:"rate_burst"`
+	// Stats enables the optional usage statistics module (FR-100): telemetry ingest, the stats page
+	// and <data dir>/stats.db.
+	Stats bool `json:"stats"`
 
 	// AdminToken / AdminTokenFile supply the admin credential (environment only, never the JSON file).
 	AdminToken     string `json:"-"`
@@ -139,6 +142,16 @@ func (c *Config) applyEnv(getenv func(string) string) error {
 				return fmt.Errorf("config: %s: %w", k, err)
 			}
 			*p = n
+		}
+	}
+	if v := getenv("PUBLISHER_STATS"); v != "" {
+		switch strings.ToLower(v) {
+		case "on", "true", "1", "yes":
+			c.Stats = true
+		case "off", "false", "0", "no":
+			c.Stats = false
+		default:
+			return fmt.Errorf("config: PUBLISHER_STATS: %q is not on or off", v)
 		}
 	}
 	if v := getenv("PUBLISHER_UPLOAD_TTL"); v != "" {
