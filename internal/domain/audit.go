@@ -13,6 +13,8 @@ type AuditEntry struct {
 	Action  string         // e.g. "version.trash", "token.rotate"
 	Target  string         // e.g. "my-plugin@1.2.0"
 	Details map[string]any // free-form; secrets are redacted before storage
+	// ProjectID links the entry to a project for the project's audit view (0 = none).
+	ProjectID int64
 }
 
 // Actor names.

@@ -9,7 +9,7 @@ import (
 	"publishermcp/internal/domain"
 )
 
-const projectCols = "id, name, display_name, description, token_hint, state, trashed_at, purge_at, created_at, updated_at"
+const projectCols = "id, name, display_name, description, token_hint, visibility, state, trashed_at, purge_at, created_at, updated_at"
 
 type rowScanner interface{ Scan(dest ...any) error }
 
@@ -18,22 +18,28 @@ func scanProject(r rowScanner) (domain.Project, error) {
 		p                domain.Project
 		trashed, purge   sql.NullInt64
 		created, updated int64
+		vis              string
 	)
-	err := r.Scan(&p.ID, &p.Name, &p.DisplayName, &p.Description, &p.TokenHint, &p.State, &trashed, &purge, &created, &updated)
+	err := r.Scan(&p.ID, &p.Name, &p.DisplayName, &p.Description, &p.TokenHint, &vis, &p.State, &trashed, &purge, &created, &updated)
+	p.Visibility = domain.Visibility(vis)
 	p.TrashedAt, p.PurgeAt = fromNullMS(trashed), fromNullMS(purge)
 	p.CreatedAt, p.UpdatedAt = fromMS(created), fromMS(updated)
 	return p, err
 }
 
-// CreateProject inserts an active project with its token hash and the audit entry in one
-// transaction. A taken name (including a trashed project's) yields a project-exists conflict.
-func (d *DB) CreateProject(ctx context.Context, p domain.Project, tokenHash [32]byte, audit domain.AuditEntry) (domain.Project, error) {
+// CreateProject inserts an active project with its token hash, its creator (an account id, 0 for
+// none) as maintainer and the audit entry in one transaction. A taken name (including a trashed
+// project's) yields a project-exists conflict.
+func (d *DB) CreateProject(ctx context.Context, p domain.Project, tokenHash [32]byte, creator int64, audit domain.AuditEntry) (domain.Project, error) {
 	p.State = domain.ProjectActive
+	if p.Visibility == "" {
+		p.Visibility = domain.VisibilityInternal
+	}
 	err := d.WithTx(ctx, func(tx Tx) error {
 		err := tx.QueryRowContext(ctx, `INSERT INTO project
-			(name, display_name, description, token_hash, token_hint, state, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-			p.Name, p.DisplayName, p.Description, tokenHash[:], p.TokenHint, p.State, ms(p.CreatedAt), ms(p.UpdatedAt)).Scan(&p.ID)
+			(name, display_name, description, token_hash, token_hint, visibility, state, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+			p.Name, p.DisplayName, p.Description, tokenHash[:], p.TokenHint, p.Visibility, p.State, ms(p.CreatedAt), ms(p.UpdatedAt)).Scan(&p.ID)
 		if isUniqueViolation(err) {
 			return domain.Conflict(domain.ProblemProjectExists, fmt.Sprintf(
 				"Project %q is already registered. Use the token in .publisher/credentials, or ask the admin "+
@@ -42,6 +48,12 @@ func (d *DB) CreateProject(ctx context.Context, p domain.Project, tokenHash [32]
 		if err != nil {
 			return fmt.Errorf("insert project: %w", err)
 		}
+		if creator != 0 {
+			if err := insertMaintainer(ctx, tx, p.ID, creator, audit.Actor, p.CreatedAt); err != nil {
+				return err
+			}
+		}
+		audit.ProjectID = p.ID
 		return AppendAudit(ctx, tx, audit)
 	})
 	return p, err

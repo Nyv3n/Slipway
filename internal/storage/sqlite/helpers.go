@@ -35,6 +35,14 @@ func toHash(b []byte) (h [32]byte) {
 	return h
 }
 
+// nullID stores 0 as NULL.
+func nullID(id int64) any {
+	if id == 0 {
+		return nil
+	}
+	return id
+}
+
 // nullString stores an empty string as NULL.
 func nullString(s string) any {
 	if s == "" {

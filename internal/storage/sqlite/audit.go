@@ -24,8 +24,8 @@ func AppendAudit(ctx context.Context, tx Tx, e domain.AuditEntry) error {
 		at = time.Now()
 	}
 	_, err = tx.ExecContext(ctx,
-		"INSERT INTO audit_entry (at, actor, action, target, details) VALUES (?, ?, ?, ?, ?)",
-		at.UnixMilli(), e.Actor, e.Action, e.Target, string(details))
+		"INSERT INTO audit_entry (at, actor, action, target, details, project_id) VALUES (?, ?, ?, ?, ?, ?)",
+		at.UnixMilli(), e.Actor, e.Action, e.Target, string(details), nullID(e.ProjectID))
 	return err
 }
 

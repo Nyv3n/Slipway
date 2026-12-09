@@ -162,7 +162,7 @@ func (a *API) registerLifecycle() {
 		}
 		out := ListView[AuditView]{Items: make([]AuditView, len(page.Items))}
 		for i, e := range page.Items {
-			out.Items[i] = AuditView(e)
+			out.Items[i] = AuditView{ID: e.ID, At: e.At, Actor: e.Actor, Action: e.Action, Target: e.Target, Details: e.Details}
 			if out.Items[i].Details == nil {
 				out.Items[i].Details = map[string]any{}
 			}

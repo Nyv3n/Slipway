@@ -73,7 +73,7 @@ func (s *Projects) Handshake(ctx context.Context, in HandshakeInput) (HandshakeR
 	p, err := s.store.CreateProject(ctx, domain.Project{
 		Name: in.Name, DisplayName: in.DisplayName, Description: in.Description,
 		TokenHint: auth.Hint(token), CreatedAt: now, UpdatedAt: now,
-	}, hash, domain.AuditEntry{At: now, Actor: actor, Action: "project.create", Target: in.Name,
+	}, hash, 0, domain.AuditEntry{At: now, Actor: actor, Action: "project.create", Target: in.Name,
 		Details: map[string]any{"display_name": in.DisplayName}})
 	if err != nil {
 		return HandshakeResult{}, err
