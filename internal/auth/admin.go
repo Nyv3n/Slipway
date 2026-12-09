@@ -69,7 +69,7 @@ func BootstrapAdmin(ctx context.Context, store AdminStore, opts AdminOptions, lo
 		log.Info("admin credential present", "source", storedSource)
 		return a, nil
 	}
-	plain, err := a.generate(ctx)
+	plain, err := a.generate(ctx, true)
 	if err != nil {
 		return nil, err
 	}
@@ -98,12 +98,12 @@ func suppliedToken(opts AdminOptions) (token, source string, err error) {
 	return token, source, nil
 }
 
-func (a *Admin) generate(ctx context.Context) (string, error) {
+func (a *Admin) generate(ctx context.Context, reveal bool) (string, error) {
 	plain, hash, err := NewToken(KindAdmin)
 	if err != nil {
 		return "", err
 	}
-	if a.revealPath != "" {
+	if reveal && a.revealPath != "" {
 		if err := os.WriteFile(a.revealPath, []byte(plain+"\n"), 0o600); err != nil {
 			return "", fmt.Errorf("write admin token file: %w", err)
 		}
@@ -124,7 +124,9 @@ func (a *Admin) Verify(ctx context.Context, plain string) (bool, error) {
 	return subtle.ConstantTimeCompare(got[:], stored[:]) == 1, nil
 }
 
-// Rotate replaces a generated admin token and returns the new one (shown once to the caller).
+// Rotate replaces a generated admin token and returns the new one, shown once to the caller only:
+// it is not written to the reveal file, and a reveal file left from the first start is removed
+// because its token no longer works.
 func (a *Admin) Rotate(ctx context.Context) (string, error) {
 	_, source, found, err := a.store.AdminCredential(ctx)
 	if err != nil {
@@ -133,5 +135,14 @@ func (a *Admin) Rotate(ctx context.Context) (string, error) {
 	if found && source != SourceGenerated {
 		return "", ErrAdminTokenExternal
 	}
-	return a.generate(ctx)
+	plain, err := a.generate(ctx, false)
+	if err != nil {
+		return "", err
+	}
+	if a.revealPath != "" {
+		if err := os.Remove(a.revealPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			a.log.Warn("could not remove the stale admin token file", "file", a.revealPath, "error", err)
+		}
+	}
+	return plain, nil
 }
