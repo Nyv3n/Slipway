@@ -126,6 +126,10 @@ func (s *Store) Put(ctx context.Context, r io.Reader, size int64, want [32]byte)
 	if got != want {
 		return false, ErrChecksumMismatch
 	}
+	dst := s.Path(want)
+	if _, statErr := os.Stat(dst); statErr == nil {
+		return false, nil // already stored (deduplicated): no fsync needed; temp file removed by defer
+	}
 	if err := f.Sync(); err != nil {
 		return false, fmt.Errorf("blob: sync: %w", err)
 	}
@@ -135,10 +139,6 @@ func (s *Store) Put(ctx context.Context, r io.Reader, size int64, want [32]byte)
 	}
 	f = nil
 
-	dst := s.Path(want)
-	if _, statErr := os.Stat(dst); statErr == nil {
-		return false, nil // already stored; temp file removed by defer
-	}
 	dir := filepath.Dir(dst)
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return false, fmt.Errorf("blob: mkdir: %w", err)
