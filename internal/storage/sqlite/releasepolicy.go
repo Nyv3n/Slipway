@@ -29,6 +29,9 @@ func (d *DB) ReleasePolicy(ctx context.Context, projectID int64) (domain.Release
 // SetReleasePolicy stores a project's release policy and its audit entry atomically.
 func (d *DB) SetReleasePolicy(ctx context.Context, projectID int64, p domain.ReleasePolicy, audit domain.AuditEntry) error {
 	return d.WithTx(ctx, func(tx Tx) error {
+		if err := requireTrigger(ctx, tx, p.Trigger); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO release_policy (project_id, trigger, channel, review, versioning, updated_at, updated_by)
 			VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (project_id) DO UPDATE SET trigger = excluded.trigger,
 			channel = excluded.channel, review = excluded.review, versioning = excluded.versioning,
