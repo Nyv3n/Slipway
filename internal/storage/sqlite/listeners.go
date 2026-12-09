@@ -432,6 +432,28 @@ func (r *Listeners) ListDeliveries(ctx context.Context, listenerID, beforeID int
 	return out, rows.Err()
 }
 
+// LatestPublishedEvent returns the newest version.published event of a project, or of any project
+// when project is "" (Discord previews, FR-093). It walks the event log from the newest end.
+func (d *DB) LatestPublishedEvent(ctx context.Context, project string) (domain.Event, bool, error) {
+	var (
+		e        domain.Event
+		occurred int64
+		payload  string
+	)
+	err := d.reader.QueryRowContext(ctx, `SELECT e.position, e.event_id, e.type, e.project, COALESCE(e.version, ''), e.occurred_at,
+		e.payload, COALESCE(p.display_name, e.project) FROM event e LEFT JOIN project p ON p.name = e.project
+		WHERE e.type = 'version.published' AND (? = '' OR e.project = ?) ORDER BY e.position DESC LIMIT 1`, project, project).Scan(
+		&e.Position, &e.ID, &e.Type, &e.Project, &e.Version, &occurred, &payload, &e.ProjectDisplay)
+	if errors.Is(err, sql.ErrNoRows) {
+		return e, false, nil
+	}
+	if err != nil {
+		return e, false, err
+	}
+	e.OccurredAt, e.Payload = fromMS(occurred), []byte(payload)
+	return e, true, nil
+}
+
 // EventsAfter returns up to limit events after position, oldest first, with payloads and current
 // project display names.
 func (d *DB) EventsAfter(ctx context.Context, after int64, limit int) ([]domain.Event, error) {
