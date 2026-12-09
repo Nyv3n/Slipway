@@ -35,6 +35,8 @@ type Deps struct {
 	Lifecycle   *service.Lifecycle
 	AdminTokens *service.AdminTokens
 	Settings    *service.Settings
+	// ReleasePolicies serves the project release policy (FR-094).
+	ReleasePolicies *service.ReleasePolicies
 	// Events serves GET /events and the SSE stream (events.Hub).
 	Events EventFeed
 	// SSEHeartbeat is the interval of ": ping" comments on the event stream (default 15 s).
@@ -105,6 +107,9 @@ func NewAPI(d Deps) *API {
 	}
 	if d.Settings != nil {
 		a.registerSettings()
+	}
+	if d.ReleasePolicies != nil {
+		a.registerReleasePolicy()
 	}
 	if d.AdminTokens != nil {
 		a.HandleFunc("POST /api/v1/admin/token", func(w http.ResponseWriter, r *http.Request) error {

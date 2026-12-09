@@ -53,6 +53,8 @@ var routeDocs = map[string]routeDoc{
 	"POST /api/v1/projects/{project}/versions/{version}/restore":     {"Restore a version from the trash", accessProject},
 	"POST /api/v1/projects/{project}/uploads":                        {"Open an upload session (publish step 1)", accessProject},
 	"GET /api/v1/projects/{project}/settings":                        {"Project setting overrides", accessAdmin},
+	"GET /api/v1/projects/{project}/release-policy":                  {"Project release policy", accessPublic},
+	"PUT /api/v1/projects/{project}/release-policy":                  {"Set the project release policy", accessProject},
 	"PUT /api/v1/projects/{project}/settings":                        {"Replace project setting overrides", accessAdmin},
 	"DELETE /api/v1/projects/{project}/settings":                     {"Remove all project setting overrides", accessAdmin},
 

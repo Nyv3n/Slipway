@@ -126,36 +126,40 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	preview := service.NewPreview(db, db)
 	guide := service.NewGuide(db, db, db, rules.DefaultGuide(), opt.Now)
 
+	releasePolicies := service.NewReleasePolicies(db, db, opt.Now)
 	deps := rest.Deps{
-		Log:            log,
-		AllowedHost:    cfg.IsAllowedHost,
-		Admin:          admin,
-		Projects:       db,
-		ReadinessCheck: func(r *http.Request) error { return db.Ping(r.Context()) },
-		Handshake:      projects,
-		Publish:        publish,
-		Browse:         browse,
-		Preview:        preview,
-		Guide:          guide,
-		Listeners:      listenerSvc,
-		Lifecycle:      lifecycle,
-		Settings:       settings,
-		AdminTokens:    service.NewAdminTokens(admin, db, opt.Now, log),
-		RatePerSec:     cfg.RateLimit,
-		RateBurst:      cfg.RateBurst,
-		Events:         hub,
-		LocalBaseURL:   cfg.LocalBaseURL,
+		Log:             log,
+		AllowedHost:     cfg.IsAllowedHost,
+		Admin:           admin,
+		Projects:        db,
+		ReadinessCheck:  func(r *http.Request) error { return db.Ping(r.Context()) },
+		Handshake:       projects,
+		Publish:         publish,
+		Browse:          browse,
+		Preview:         preview,
+		Guide:           guide,
+		Listeners:       listenerSvc,
+		Lifecycle:       lifecycle,
+		ReleasePolicies: releasePolicies,
+		Settings:        settings,
+		AdminTokens:     service.NewAdminTokens(admin, db, opt.Now, log),
+		RatePerSec:      cfg.RateLimit,
+		RateBurst:       cfg.RateBurst,
+		Events:          hub,
+		LocalBaseURL:    cfg.LocalBaseURL,
 	}
 	api := rest.NewAPI(deps)
 	mcpServer := mcp.NewServer(opt.Version, log)
 	mcpDeps := mcp.Deps{
 		Admin: admin, Projects: db, Handshake: projects, Publish: publish, Browse: browse, Preview: preview, Guide: guide, Lifecycle: lifecycle,
+		ReleasePolicies: releasePolicies,
 		FallbackBaseURL: cfg.LocalBaseURL,
 	}
 	mcp.RegisterPublishTools(mcpServer, mcpDeps)
 	mcp.RegisterRulesTools(mcpServer, mcpDeps)
 	mcp.RegisterGuideTools(mcpServer, mcpDeps)
 	mcp.RegisterLifecycleTools(mcpServer, mcpDeps)
+	mcp.RegisterReleaseTools(mcpServer, mcpDeps)
 	mcp.RegisterPrompts(mcpServer)
 	handler := rest.Root(deps, api, mcp.WithBaseURL(cfg.LocalBaseURL, mcpServer.Handler()), web.Handler(opt.WebFS))
 	sw := sweeper.New(log)

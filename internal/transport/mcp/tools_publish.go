@@ -37,6 +37,8 @@ type Deps struct {
 	Preview   *service.Preview
 	Guide     *service.Guide
 	Lifecycle *service.Lifecycle
+	// ReleasePolicies serves the release policy tools (FR-094); nil leaves them unregistered.
+	ReleasePolicies *service.ReleasePolicies
 	// FallbackBaseURL is used when no HTTP request is available (in-memory transports).
 	FallbackBaseURL string
 }
@@ -141,8 +143,9 @@ func RegisterPublishTools(s *Server, d Deps) {
 		Name:  "handshake",
 		Title: "Register project",
 		Description: "Register this project with the publisher once and receive its project token (shown only once). " +
-			"Then write `credential_file_content` to `.publisher/credentials` in the project root and add `.publisher/` " +
-			"to `.gitignore`. Fails with project-exists if the name is taken: the user's admin can rotate a lost token.",
+			"Then write `credential_file_content` to `.publisher/credentials` in the project root, add `.publisher/` " +
+			"to `.gitignore` and run the release setup (call release_policy). Fails with project-exists if the name is " +
+			"taken: the user's admin can rotate a lost token.",
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)},
 	}, t.handshake)
 

@@ -27,9 +27,10 @@ type Topic struct {
 
 // Loaded once at startup; documents are immutable and served from memory.
 var (
-	instructions = mustRead("instructions.md")
-	defaultGuide = mustRead("default-guide.md")
-	topics       = []Topic{
+	instructions      = mustRead("instructions.md")
+	agentInstructions = mustRead("agent-instructions.md")
+	defaultGuide      = mustRead("default-guide.md")
+	topics            = []Topic{
 		{Name: "versioning", Path: "versioning", Title: "Versioning rules", Text: mustRead("versioning.md")},
 		{Name: "changelog_format", Path: "changelog-format", Title: "Changelog format", Text: mustRead("changelog-format.md")},
 		{Name: "workflow", Path: "workflow", Title: "Agent workflow", Text: mustRead("workflow.md")},
@@ -38,6 +39,10 @@ var (
 
 // Instructions returns the MCP server instructions sent to agents at initialization.
 func Instructions() string { return strings.TrimSpace(instructions) }
+
+// AgentInstructions returns the block agents keep in a project's CLAUDE.md/AGENTS.md so they check
+// the release policy after every commit (FR-095).
+func AgentInstructions() string { return agentInstructions }
 
 // DefaultGuide returns the built-in changelog guide (the first layer of every merged guide).
 func DefaultGuide() string { return defaultGuide }
