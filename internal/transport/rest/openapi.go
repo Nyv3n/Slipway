@@ -120,11 +120,7 @@ func (a *API) openAPIDocument() []byte {
 					"default": map[string]any{"$ref": "#/components/responses/Problem"},
 				},
 			}
-			doc, ok := routeDocs[pattern]
-			if !ok {
-				doc, ok = a.docs[pattern]
-			}
-			if ok {
+			if doc, ok := routeDocs[pattern]; ok {
 				op["summary"] = doc.summary
 				op["x-access"] = doc.access
 				switch doc.access {

@@ -41,9 +41,6 @@ type Deps struct {
 	ReleaseTriggers *service.ReleaseTriggers
 	// OAuth authorizes agents on the MCP endpoint (FR-096); nil leaves /mcp open (focused tests).
 	OAuth *service.OAuth
-	// Mounts are extra root handlers of optional modules (pattern → handler, outside /api/v1),
-	// behind the global middleware and rate limiting.
-	Mounts map[string]http.Handler
 	// Events serves GET /events and the SSE stream (events.Hub).
 	Events EventFeed
 	// SSEHeartbeat is the interval of ": ping" comments on the event stream (default 15 s).
@@ -60,8 +57,6 @@ type API struct {
 	// routes are the registered patterns, the source of the OpenAPI document.
 	routes  []string
 	openapi openAPI
-	// docs documents routes registered by optional modules (HandleDoc).
-	docs map[string]routeDoc
 }
 
 // NewAPI creates the REST API with health endpoints registered.
@@ -166,25 +161,6 @@ func (a *API) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Reque
 	})
 }
 
-// Access levels for HandleDoc.
-const (
-	AccessPublic  = accessPublic
-	AccessAdmin   = accessAdmin
-	AccessProject = accessProject
-	AccessAgent   = accessAgent
-)
-
-// HandleDoc registers a route of an optional module together with its OpenAPI summary and access
-// level (Access*), so modules document their routes without entries in the core route table.
-// Register before the API serves requests.
-func (a *API) HandleDoc(pattern, summary, access string, h func(http.ResponseWriter, *http.Request) error) {
-	if a.docs == nil {
-		a.docs = map[string]routeDoc{}
-	}
-	a.docs[pattern] = routeDoc{summary: summary, access: access}
-	a.HandleFunc(pattern, h)
-}
-
 // Handler returns the API handler with authentication and rate limiting applied.
 func (a *API) Handler() http.Handler {
 	return withRateLimit(a.limiter, a.deps.Log, withAuth(a.deps.Admin, a.deps.Projects, a.deps.Log, a.mux))
@@ -203,9 +179,6 @@ func Root(d Deps, api *API, mcp http.Handler, web http.Handler) http.Handler {
 		root.Handle("/oauth/", oauth)
 	}
 	root.Handle("/mcp", withRateLimit(api.limiter, d.Log, mcp))
-	for pattern, h := range d.Mounts {
-		root.Handle(pattern, withRateLimit(api.limiter, d.Log, h))
-	}
 	root.Handle("/", web)
 
 	cop := http.NewCrossOriginProtection()
