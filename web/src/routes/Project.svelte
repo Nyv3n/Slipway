@@ -4,6 +4,7 @@
   import type { Page } from '../lib/guide';
   import { href } from '../lib/router';
   import ProjectAdmin from '../components/ProjectAdmin.svelte';
+  import ReleasePolicy from '../components/ReleasePolicy.svelte';
   import { api, session } from '../lib/session.svelte';
 
   interface Props {
@@ -85,6 +86,7 @@
       }}
     />
   {/if}
+  <ReleasePolicy project={project.name} canEdit={session.signedIn} />
   <p class="muted">
     Latest release:
     {#if project.latest_release}
