@@ -23,6 +23,7 @@ import (
 	"publishermcp/internal/events/webhook"
 	"publishermcp/internal/rules"
 	"publishermcp/internal/service"
+	"publishermcp/internal/stats"
 	"publishermcp/internal/storage/blob"
 	"publishermcp/internal/storage/sqlite"
 	"publishermcp/internal/sweeper"
@@ -46,6 +47,8 @@ type App struct {
 	Dispatcher *events.Dispatcher
 	Hub        *events.Hub
 	Signal     *events.Signal
+	// closers release optional modules' resources on Close.
+	closers []func() error
 }
 
 // Options customize New (tests).
@@ -165,18 +168,38 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	mcp.RegisterLifecycleTools(mcpServer, mcpDeps)
 	mcp.RegisterReleaseTools(mcpServer, mcpDeps)
 	mcp.RegisterPrompts(mcpServer)
-	handler := rest.Root(deps, api, mcp.WithBaseURL(cfg.LocalBaseURL, mcpServer.Handler()), web.Handler(opt.WebFS))
 	sw := sweeper.New(log)
+	var closers []func() error
+	// Optional usage statistics module (FR-100); removing this block (and internal/stats) removes it.
+	if cfg.Stats {
+		st, err := stats.Open(ctx, cfg.DataDir, cfg.LocalBaseURL, log, opt.Now)
+		if err != nil {
+			_ = db.Close()
+			return nil, err
+		}
+		deps.Mounts = map[string]http.Handler{}
+		st.Attach(api, mcpServer.SDK(), deps.Mounts)
+		sw.Register(st.Job())
+		closers = append(closers, st.Close)
+	}
+	handler := rest.Root(deps, api, mcp.WithBaseURL(cfg.LocalBaseURL, mcpServer.Handler()), web.Handler(opt.WebFS))
 	sw.Register(sweeper.UploadsJob(db, blobs, opt.Now, log))
 	sw.Register(sweeper.TrashJob(db, signal.Notify, opt.Now, log))
 	sw.Register(sweeper.BlobsJob(db, blobs, opt.Now, log))
 	sw.Register(sweeper.OrphansJob(db, blobs, opt.Now, log))
 	return &App{Handler: handler, DB: db, Blobs: blobs, MCP: mcpServer, Publish: publish, Sweeper: sw,
-		Dispatcher: dispatcher, Hub: hub, Signal: signal}, nil
+		Dispatcher: dispatcher, Hub: hub, Signal: signal, closers: closers}, nil
 }
 
-// Close releases the database.
-func (a *App) Close() error { return a.DB.Close() }
+// Close releases the database and optional modules.
+func (a *App) Close() error {
+	errs := make([]error, 0, 1+len(a.closers))
+	errs = append(errs, a.DB.Close())
+	for _, c := range a.closers {
+		errs = append(errs, c())
+	}
+	return errors.Join(errs...)
+}
 
 // StartEvents runs the event hub and the dispatcher until stop is called (or ctx ends). stop is
 // idempotent: it ends all SSE streams, lets in-flight deliveries finish (bounded by the
