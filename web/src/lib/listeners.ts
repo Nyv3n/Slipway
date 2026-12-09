@@ -14,6 +14,141 @@ export const EVENT_TYPES = [
 
 export const CHANNELS = ['release', 'rc', 'beta', 'alpha'] as const;
 
+/** Event types with a notice template (every type but version.published, plus the test message). */
+export const NOTICE_TYPES = [...EVENT_TYPES.slice(1), 'publisher.test'] as const;
+
+/** Placeholders Discord templates may use (FR-092). */
+export const RELEASE_PLACEHOLDERS = [
+  'project',
+  'project_name',
+  'version',
+  'channel',
+  'summary',
+  'url',
+  'file',
+  'file_size',
+  'sha256',
+  'published_by',
+  'commit',
+  'commit_short',
+  'date',
+] as const;
+export const NOTICE_PLACEHOLDERS = ['project', 'project_name', 'version', 'event', 'date'] as const;
+
+/** A Discord listener's message format as the API stores it; empty fields keep the built-in message. */
+export interface DiscordFormat {
+  username?: string;
+  avatar_url?: string;
+  mention?: string;
+  published: {
+    content?: string;
+    title?: string;
+    description?: string;
+    footer?: string;
+    color?: string;
+    hide_embed?: boolean;
+    hide_changelog?: boolean;
+    hide_file?: boolean;
+  };
+  notices?: Record<string, string>;
+}
+
+/** The editable form of a DiscordFormat. color '' = channel color. */
+export interface FormatForm {
+  username: string;
+  avatarURL: string;
+  mention: string;
+  content: string;
+  title: string;
+  description: string;
+  footer: string;
+  color: string;
+  hideEmbed: boolean;
+  hideChangelog: boolean;
+  hideFile: boolean;
+  notices: Record<string, string>;
+}
+
+export function emptyFormat(): FormatForm {
+  return {
+    username: '',
+    avatarURL: '',
+    mention: '',
+    content: '',
+    title: '',
+    description: '',
+    footer: '',
+    color: '',
+    hideEmbed: false,
+    hideChangelog: false,
+    hideFile: false,
+    notices: {},
+  };
+}
+
+export function formatFormOf(d?: DiscordFormat | null): FormatForm {
+  const f = emptyFormat();
+  if (!d) return f;
+  const p = d.published ?? {};
+  return {
+    username: d.username ?? '',
+    avatarURL: d.avatar_url ?? '',
+    mention: d.mention ?? '',
+    content: p.content ?? '',
+    title: p.title ?? '',
+    description: p.description ?? '',
+    footer: p.footer ?? '',
+    color: p.color ?? '',
+    hideEmbed: p.hide_embed ?? false,
+    hideChangelog: p.hide_changelog ?? false,
+    hideFile: p.hide_file ?? false,
+    notices: { ...(d.notices ?? {}) },
+  };
+}
+
+/** formatBody converts the form for the API; null when it changes nothing (built-in messages). */
+export function formatBody(f: FormatForm): DiscordFormat | null {
+  const t = (s: string) => s.trim();
+  const notices = Object.fromEntries(Object.entries(f.notices).filter(([, v]) => t(v) !== '').map(([k, v]) => [k, t(v)]));
+  const d: DiscordFormat = { published: {} };
+  if (t(f.username)) d.username = t(f.username);
+  if (t(f.avatarURL)) d.avatar_url = t(f.avatarURL);
+  if (t(f.mention)) d.mention = t(f.mention);
+  for (const [key, value] of [
+    ['content', f.content],
+    ['title', f.title],
+    ['description', f.description],
+    ['footer', f.footer],
+    ['color', f.color],
+  ] as const) {
+    if (t(value)) d.published[key] = t(value);
+  }
+  if (f.hideEmbed) d.published.hide_embed = true;
+  if (f.hideChangelog) d.published.hide_changelog = true;
+  if (f.hideFile) d.published.hide_file = true;
+  if (Object.keys(notices).length > 0) d.notices = notices;
+  const changed = d.username || d.avatar_url || d.mention || Object.keys(d.published).length > 0 || d.notices;
+  return changed ? d : null;
+}
+
+export interface PreviewMessage {
+  content: string;
+  username?: string;
+  avatar_url?: string;
+  embed?: { title?: string; description?: string; url?: string; color: number; footer?: string };
+  attachment?: { name: string; size: number };
+}
+
+export interface PreviewView {
+  sample: 'latest' | 'example';
+  messages: PreviewMessage[];
+}
+
+/** colorHex turns a Discord color number into #rrggbb. */
+export function colorHex(n: number): string {
+  return `#${n.toString(16).padStart(6, '0')}`;
+}
+
 export type Kind = 'discord' | 'webhook';
 
 export interface ListenerFilter {
@@ -35,6 +170,7 @@ export interface ListenerView {
     secret_hint?: string;
     attachment_limit: number;
     public_base_url: string;
+    discord?: DiscordFormat;
   };
   cursor: number;
   created_at: string;
@@ -79,6 +215,7 @@ export interface ListenerForm {
   projects: string[];
   attachmentMiB: number;
   publicBaseURL: string;
+  format: FormatForm;
 }
 
 const MiB = 1024 * 1024;
@@ -96,6 +233,7 @@ export function emptyForm(kind: Kind = 'discord'): ListenerForm {
     projects: [],
     attachmentMiB: 10,
     publicBaseURL: '',
+    format: emptyFormat(),
   };
 }
 
@@ -112,6 +250,7 @@ export function formOf(l: ListenerView): ListenerForm {
     projects: [...l.filter.projects],
     attachmentMiB: Math.round((l.settings.attachment_limit / MiB) * 100) / 100,
     publicBaseURL: l.settings.public_base_url,
+    format: formatFormOf(l.settings.discord),
   };
 }
 
@@ -125,6 +264,7 @@ export function toBody(f: ListenerForm, creating: boolean): Record<string, unkno
   } else {
     settings.attachment_limit = Math.round(f.attachmentMiB * MiB);
     settings.public_base_url = f.publicBaseURL.trim();
+    settings.discord = formatBody(f.format);
   }
   const body: Record<string, unknown> = {
     name: f.name.trim(),
@@ -177,4 +317,17 @@ export function attemptLabel(a: AttemptView): string {
 
 export function toggle(list: string[], value: string): string[] {
   return list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
+}
+
+/** previewBody builds the POST /listeners/preview body for a Discord listener form. */
+export function previewBody(f: ListenerForm, eventType: string): Record<string, unknown> {
+  return {
+    scope: f.project === '' ? 'global' : `project:${f.project}`,
+    event_type: eventType,
+    settings: {
+      attachment_limit: Math.round(f.attachmentMiB * MiB),
+      public_base_url: f.publicBaseURL.trim(),
+      discord: formatBody(f.format),
+    },
+  };
 }

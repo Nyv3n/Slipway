@@ -1,5 +1,6 @@
 <script lang="ts">
   import CopyButton from '../components/CopyButton.svelte';
+  import DiscordFormat from '../components/DiscordFormat.svelte';
   import { relativeTime } from '../lib/browse';
   import type { Page } from '../lib/guide';
   import {
@@ -252,6 +253,7 @@
         Public base URL for links (optional)
         <input bind:value={form.publicBaseURL} type="url" placeholder="https://publisher.example.com" />
       </label>
+      <DiscordFormat {form} bind:format={form.format} />
     {/if}
     <label class="check">
       <input type="checkbox" bind:checked={form.enabled} />
@@ -373,7 +375,7 @@
   .editor {
     display: grid;
     gap: 0.75rem;
-    max-width: 40rem;
+    max-width: 52rem;
     margin: 1rem 0;
     padding: 1rem;
     border: 1px solid var(--border);
