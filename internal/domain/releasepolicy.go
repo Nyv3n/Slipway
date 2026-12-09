@@ -22,11 +22,8 @@ const (
 	VersioningBuildFile = "build_file" // the version in the build file
 )
 
-// ReleaseTriggers and Versionings list the valid values.
-var (
-	ReleaseTriggers = []string{ReleaseManual, ReleaseEveryCommit, ReleaseVersionChange}
-	Versionings     = []string{VersioningAuto, VersioningBuildFile}
-)
+// Versionings lists the valid versioning strategies.
+var Versionings = []string{VersioningAuto, VersioningBuildFile}
 
 // ReleasePolicy is how and when a project is released, decided by the user once (FR-094). A project
 // without one behaves as manual.
@@ -39,14 +36,15 @@ type ReleasePolicy struct {
 	UpdatedBy  string
 }
 
-// ValidateReleasePolicy normalizes (trim, lowercase) and checks a policy.
+// ValidateReleasePolicy normalizes (trim, lowercase) and checks a policy. The trigger must be a
+// built-in trigger or a valid name; whether a custom trigger exists is checked when storing.
 func ValidateReleasePolicy(p *ReleasePolicy) error {
 	p.Trigger = strings.ToLower(strings.TrimSpace(p.Trigger))
 	p.Channel = strings.ToLower(strings.TrimSpace(p.Channel))
 	p.Versioning = strings.ToLower(strings.TrimSpace(p.Versioning))
-	if !slices.Contains(ReleaseTriggers, p.Trigger) {
+	if !ValidTriggerName(p.Trigger) {
 		return Invalid(ProblemInvalidInput, RuleReleasePolicy, "trigger", p.Trigger,
-			"trigger must be one of "+strings.Join(ReleaseTriggers, ", ")+".")
+			"trigger must name a release trigger from the catalog (list_release_triggers).")
 	}
 	if _, ok := ParseChannel(p.Channel); !ok {
 		return Invalid(ProblemInvalidInput, RuleReleasePolicy, "channel", p.Channel, "channel must be alpha, beta, rc or release.")
