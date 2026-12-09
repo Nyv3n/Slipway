@@ -87,7 +87,8 @@ func (s *Projects) Handshake(ctx context.Context, in HandshakeInput) (HandshakeR
 		NextSteps: "1. Write the credential file content to " + CredentialFile + " in the project root (create the " +
 			".publisher folder). 2. Add the line `" + GitignoreLine + "` to .gitignore so the token is never committed. " +
 			"3. Pass the token as project_token on every write call. The token is shown only now; if it is lost, " +
-			"the admin can rotate it.",
+			"the admin can rotate it. 4. Run the release setup now: call release_policy and follow it (it asks the user " +
+			"once how and when this project is released).",
 	}, nil
 }
 

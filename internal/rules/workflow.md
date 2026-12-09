@@ -15,6 +15,20 @@ Call `handshake` with a project name (lowercase letters, digits, `.`, `_`, `-`; 
 If the project name is already registered and the token is lost, ask the user: their admin can
 rotate the token. Do not register a second project under another name.
 
+Then run the release setup (below).
+
+## Release policy (when to release)
+
+The user decides once per project how and when it is released; agents then release on their own.
+
+- After every commit in a project with `.publisher/credentials`, call `release_policy` and follow
+  it. When it says to release, do steps 2-4 without asking the user; choose the channel and version
+  as it says.
+- If it is not configured, run the setup it describes once: ask the user its four questions, store
+  the answers with `set_release_policy` and add the returned `agent_instructions` to the project's
+  CLAUDE.md (or AGENTS.md), then commit. If no one can answer, do not release on your own.
+- Change the policy only when the user asks.
+
 ## 2. Build
 
 Build the artifact the user wants to publish (for example the jar). Choose the version per
@@ -38,8 +52,9 @@ Build the artifact the user wants to publish (for example the jar). Choose the v
 3. Write the changelog per `publisher://rules/changelog-format`: for users, Keep a Changelog sections.
    Translate commits into what users notice; leave out internal work.
 4. Call `preview_changelog` to validate and render it.
-5. **Unless the user runs you in auto mode**, show the rendered changelog to the user and wait. If
-   they ask for changes, revise and preview again. Publish only after they accept.
+5. **If the release policy has review on** (or, without a policy, unless the user runs you in auto
+   mode), show the rendered changelog to the user and wait. If they ask for changes, revise and preview
+   again. Publish only after they accept. With review off, publish directly.
 
 If the user gives a rule for future changelogs, store it with `update_changelog_guide`, scope
 `project`. Use scope `global` only when the user explicitly asks for a rule for all projects.

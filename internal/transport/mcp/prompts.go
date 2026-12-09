@@ -81,7 +81,8 @@ func publishPrompt(_ context.Context, req *sdk.GetPromptRequest) (*sdk.GetPrompt
 	}
 	return userPrompt("Publish "+project, fmt.Sprintf(
 		"Publish a new version of the project %q with PublisherMCP, following `publisher://rules/workflow`.\n\n"+
-			"1. If `.publisher/credentials` is missing, call `handshake` and store the credential as instructed.\n"+
+			"1. If `.publisher/credentials` is missing, call `handshake` and store the credential as instructed, then run the "+
+			"release setup from `release_policy` if it is not configured.\n"+
 			"2. %s\n"+
 			"3. Build the artifact.\n"+
 			"4. Write the changelog: `changelog_guide`, draft, `preview_changelog`; show it to me and wait for acceptance "+
