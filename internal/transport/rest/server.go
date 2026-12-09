@@ -37,6 +37,8 @@ type Deps struct {
 	Settings    *service.Settings
 	// ReleasePolicies serves the project release policy (FR-094).
 	ReleasePolicies *service.ReleasePolicies
+	// ReleaseTriggers serves the release trigger catalog (FR-098).
+	ReleaseTriggers *service.ReleaseTriggers
 	// OAuth authorizes agents on the MCP endpoint (FR-096); nil leaves /mcp open (focused tests).
 	OAuth *service.OAuth
 	// Events serves GET /events and the SSE stream (events.Hub).
@@ -112,6 +114,9 @@ func NewAPI(d Deps) *API {
 	}
 	if d.ReleasePolicies != nil {
 		a.registerReleasePolicy()
+	}
+	if d.ReleaseTriggers != nil {
+		a.registerReleaseTriggers()
 	}
 	if d.OAuth != nil {
 		a.registerOAuth()

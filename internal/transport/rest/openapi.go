@@ -14,6 +14,7 @@ const (
 	accessPublic  = "public"  // no token
 	accessProject = "project" // project token of that project, or the admin token
 	accessAdmin   = "admin"   // admin token
+	accessAgent   = "agent"   // any project token, an approved agent or the admin token
 	accessUpload  = "upload"  // upload token in the ?t= query parameter
 )
 
@@ -54,6 +55,10 @@ var routeDocs = map[string]routeDoc{
 	"POST /api/v1/projects/{project}/uploads":                        {"Open an upload session (publish step 1)", accessProject},
 	"GET /api/v1/projects/{project}/settings":                        {"Project setting overrides", accessAdmin},
 	"GET /api/v1/projects/{project}/release-policy":                  {"Project release policy", accessPublic},
+	"GET /api/v1/release-triggers":                                   {"Release trigger catalog with author and usage", accessPublic},
+	"POST /api/v1/release-triggers":                                  {"Add a custom release trigger", accessAgent},
+	"PATCH /api/v1/release-triggers/{name}":                          {"Change a custom release trigger's description", accessAdmin},
+	"DELETE /api/v1/release-triggers/{name}":                         {"Delete an unused custom release trigger", accessAdmin},
 	"GET /api/v1/oauth/request":                                      {"Validate an agent authorization request (consent page)", accessAdmin},
 	"POST /api/v1/oauth/approve":                                     {"Approve an agent authorization request", accessAdmin},
 	"POST /api/v1/oauth/deny":                                        {"Deny an agent authorization request", accessAdmin},
