@@ -25,7 +25,7 @@ func (d *DB) ListVersions(ctx context.Context, projectID int64, f domain.Version
 	)
 	q.WriteString(`SELECT v.id, p.name, v.rel, v.maj, v.min, v.channel_rank, v.channel_num, v.build, v.state,
 		v.published_at, v.published_by, v.trashed_at, v.purge_at,
-		coalesce(json_extract(v.changelog_json, '$.summary'), '')
+		coalesce(json_extract(v.changelog_json, '$.summary'), ''), coalesce(v.source_commit, ''), v.source_dirty
 		FROM version v JOIN project p ON p.id = v.project_id
 		WHERE v.project_id = ? AND v.state IN ('published'`)
 	if f.IncludeYanked {
@@ -62,7 +62,8 @@ func (d *DB) ListVersions(ctx context.Context, projectID int64, f domain.Version
 			trashed, purge sql.NullInt64
 		)
 		if err := rows.Scan(&r.ID, &r.Project, &r.Version.Release, &r.Version.Major, &r.Version.Minor, &rank,
-			&r.Version.Counter, &r.Version.Build, &r.State, &at, &r.PublishedBy, &trashed, &purge, &r.Changelog.Summary); err != nil {
+			&r.Version.Counter, &r.Version.Build, &r.State, &at, &r.PublishedBy, &trashed, &purge, &r.Changelog.Summary,
+			&r.Source.Commit, &r.Source.Dirty); err != nil {
 			return nil, err
 		}
 		r.ProjectID = projectID
