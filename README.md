@@ -53,12 +53,23 @@ see [Security notes](#security-notes).
 claude mcp add --transport http --scope user publisher http://127.0.0.1:8484/mcp
 ```
 
+The endpoint requires authorization (OAuth, as the MCP specification defines). The first time,
+Claude Code shows the server as needing authentication: run `/mcp`, choose **publisher** →
+**Authenticate**. Your browser opens the publisher's **Connect an agent** page; sign in with the
+admin token and click **Allow**. Claude Code stores the tokens and refreshes them itself; agents
+never see or store a secret. Connected agents are listed under **Settings → Connected agents**,
+where you can revoke them. Clients without OAuth can send an admin or project token as
+`Authorization: Bearer …` instead.
+
 Then, in a project folder, ask the agent for example: *"Register this project with the publisher and
 publish the built jar as 1.0.0-beta.1."* The server's instructions and tools tell the agent the
 workflow:
 
-1. `handshake` registers the project once and returns its token. The agent writes it to
-   `.publisher/credentials` and adds `.publisher/` to `.gitignore`.
+1. `handshake` registers the project once. On an OAuth connection no token is involved; the tools
+   take the project name. Right after it, the agent asks you once how releases should work (the
+   release policy: when, which channel, changelog approval, versioning), stores your answers and
+   adds a short release block to the project's `CLAUDE.md`. From then on it checks the policy after
+   each commit and releases on its own when the policy says so.
 2. `changelog_guide` returns the layered changelog guide (default + global + project rules);
    `preview_changelog` validates and renders the changelog for you to accept.
 3. `publish_prepare` returns one upload link per file with ready `curl.exe` and PowerShell commands;
@@ -132,7 +143,13 @@ a crash (at start and every 6 hours).
 - **Tokens.** Admin (`pma_`), project (`pmp_`) and upload (`pmu_`) tokens are 256-bit random values;
   only their SHA-256 hashes are stored. Project tokens act only on their own project. Lost project
   tokens are not recoverable: the admin rotates them. Reads need no token.
-- **Keep `.publisher/` out of version control**; the handshake tells agents to add it to `.gitignore`.
+- **Agents never handle secrets.** The MCP endpoint is authorized with OAuth 2.1 (authorization code
+  with PKCE S256, dynamic client registration for loopback or https redirect URIs, tokens bound to
+  the MCP endpoint, access tokens for 1 hour, refresh tokens rotated on every use; reusing an old one
+  revokes the agent). Approving an agent requires the admin; agents can publish and manage projects
+  but not settings, listeners or tokens. OAuth tokens are stored as SHA-256 hashes.
+- **Keep `.publisher/` out of version control** if you use project tokens; the handshake tells
+  token-based agents to add it to `.gitignore`.
 - **Listener secrets** (Discord webhook URLs, webhook signing secrets) are encrypted at rest with
   AES-256-GCM using `<data dir>/secret.key`, never returned by the API and masked in the website.
   Back up `secret.key` together with the database, or listeners must be re-entered.
