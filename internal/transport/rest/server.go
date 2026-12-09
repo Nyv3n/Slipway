@@ -32,6 +32,8 @@ type Deps struct {
 	Preview   *service.Preview
 	Guide     *service.Guide
 	Listeners *service.Listeners
+	Lifecycle *service.Lifecycle
+	Settings  *service.Settings
 	// Events serves GET /events and the SSE stream (events.Hub).
 	Events EventFeed
 	// SSEHeartbeat is the interval of ": ping" comments on the event stream (default 15 s).
@@ -91,6 +93,12 @@ func NewAPI(d Deps) *API {
 	}
 	if d.Listeners != nil {
 		a.registerListeners()
+	}
+	if d.Lifecycle != nil {
+		a.registerLifecycle()
+	}
+	if d.Settings != nil {
+		a.registerSettings()
 	}
 	a.mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, r, d.Log, domain.NotFound("No API endpoint "+r.Method+" "+r.URL.Path+". See /api/v1/openapi.json."))
