@@ -72,10 +72,11 @@ type ListenerFilter struct {
 
 // ListenerSettings are stored encrypted (data-model listener.settings_enc).
 type ListenerSettings struct {
-	URL             string `json:"url"`                        // webhook target or Discord webhook URL
-	Secret          string `json:"secret,omitempty"`           // webhook signing secret (whsec_...)
-	AttachmentLimit int64  `json:"attachment_limit,omitempty"` // Discord; 0 = default
-	PublicBaseURL   string `json:"public_base_url,omitempty"`  // links in Discord messages; empty = none
+	URL             string         `json:"url"`                        // webhook target or Discord webhook URL
+	Secret          string         `json:"secret,omitempty"`           // webhook signing secret (whsec_...)
+	AttachmentLimit int64          `json:"attachment_limit,omitempty"` // Discord; 0 = default
+	PublicBaseURL   string         `json:"public_base_url,omitempty"`  // links in Discord messages; empty = none
+	Discord         *DiscordFormat `json:"discord,omitempty"`          // Discord message format; nil = built-in (FR-092)
 }
 
 // Listener is a configured event target.
@@ -179,6 +180,14 @@ func ValidateListener(l *Listener) error {
 		return Invalid(ProblemInvalidInput, RuleListenerLimit, "settings.attachment_limit",
 			strconv.FormatInt(l.Settings.AttachmentLimit, 10), "attachment_limit must be 0-500 MiB in bytes (0 = 10 MiB default).")
 	}
+	if l.Settings.Discord != nil && l.Kind != ListenerDiscord {
+		return Invalid(ProblemInvalidInput, RuleListenerDiscord, "settings.discord", "", "Only Discord listeners have a message format.")
+	}
+	f, err := ValidateDiscordFormat(l.Settings.Discord)
+	if err != nil {
+		return err
+	}
+	l.Settings.Discord = f
 	return nil
 }
 
