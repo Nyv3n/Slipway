@@ -67,20 +67,20 @@ func NormalizeSetting(key, value string) (string, error) {
 	invalid := func(detail string) error {
 		return Invalid(ProblemInvalidInput, RuleSetting, key, value, detail)
 	}
-	switch {
-	case key == SettingMaxFileSize:
+	switch key {
+	case SettingMaxFileSize:
 		n, err := strconv.ParseInt(value, 10, 64)
 		if err != nil || n < 1 || n > MaxFileSizeLimit {
 			return "", invalid("max_file_size must be a size in bytes between 1 and 68719476736 (64 GiB); 536870912 = 512 MiB.")
 		}
 		return strconv.FormatInt(n, 10), nil
-	case key == SettingAutoPrune:
+	case SettingAutoPrune:
 		b, err := strconv.ParseBool(value)
 		if err != nil {
 			return "", invalid("auto_prune must be true or false.")
 		}
 		return strconv.FormatBool(b), nil
-	case key == SettingTrashDays:
+	case SettingTrashDays:
 		n, err := strconv.Atoi(value)
 		if err != nil || n < 1 || n > MaxTrashDays {
 			return "", invalid("trash_days must be a whole number of days between 1 and 3650.")
@@ -115,14 +115,14 @@ func NormalizeSettings(in SettingValues) (SettingValues, error) {
 // apply overlays the (already validated) values of one scope.
 func (s *Settings) apply(v SettingValues) {
 	for k, raw := range v {
-		switch {
-		case k == SettingMaxFileSize:
+		switch k {
+		case SettingMaxFileSize:
 			if n, err := strconv.ParseInt(raw, 10, 64); err == nil {
 				s.MaxFileSize = n
 			}
-		case k == SettingAutoPrune:
+		case SettingAutoPrune:
 			s.AutoPrune = raw == "true"
-		case k == SettingTrashDays:
+		case SettingTrashDays:
 			if n, err := strconv.Atoi(raw); err == nil {
 				s.TrashDays = n
 			}
@@ -265,4 +265,32 @@ type LifecycleData struct {
 func (d LifecycleData) Payload() []byte {
 	b, _ := json.Marshal(d) // plain struct; cannot fail
 	return b
+}
+
+// ActionPurge removes a version permanently (admin, or the sweeper at purge_at).
+const ActionPurge = "purge"
+
+// VersionAction is one lifecycle change requested on a version.
+type VersionAction struct {
+	ProjectID int64
+	Project   string
+	Key       VersionKey
+	Action    string // ActionYank, ActionUnyank, ActionTrash, ActionRestore, ActionPurge
+	Actor     string
+	Now       time.Time
+}
+
+// TrashedVersion is a version in the trash.
+type TrashedVersion struct {
+	Project    string
+	Version    string
+	PriorState string
+	TrashedAt  time.Time
+	PurgeAt    time.Time
+}
+
+// Trash lists trashed projects and versions, soonest purge first.
+type Trash struct {
+	Projects []Project
+	Versions []TrashedVersion
 }

@@ -255,3 +255,8 @@ func cmpU32(a, b uint32) int {
 	}
 	return 0
 }
+
+// String renders the key as a version without build metadata.
+func (k VersionKey) String() string {
+	return Version{Release: k.Release, Major: k.Major, Minor: k.Minor, Channel: k.Channel, Counter: k.Counter}.String()
+}
