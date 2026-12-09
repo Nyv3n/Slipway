@@ -63,3 +63,9 @@ func (d *DB) ListAudit(ctx context.Context, beforeID int64, limit int) ([]domain
 	}
 	return out, rows.Err()
 }
+
+// RecordAudit writes an audit entry on its own, for changes that live outside this database's
+// transactions (the admin credential rotation).
+func (d *DB) RecordAudit(ctx context.Context, e domain.AuditEntry) error {
+	return d.WithTx(ctx, func(tx Tx) error { return AppendAudit(ctx, tx, e) })
+}

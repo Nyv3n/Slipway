@@ -26,14 +26,15 @@ type Deps struct {
 	ReadinessCheck func(r *http.Request) error
 
 	// Services. A nil service leaves its routes unregistered (used by focused tests).
-	Handshake *service.Projects
-	Publish   *service.Publish
-	Browse    *service.Browse
-	Preview   *service.Preview
-	Guide     *service.Guide
-	Listeners *service.Listeners
-	Lifecycle *service.Lifecycle
-	Settings  *service.Settings
+	Handshake   *service.Projects
+	Publish     *service.Publish
+	Browse      *service.Browse
+	Preview     *service.Preview
+	Guide       *service.Guide
+	Listeners   *service.Listeners
+	Lifecycle   *service.Lifecycle
+	AdminTokens *service.AdminTokens
+	Settings    *service.Settings
 	// Events serves GET /events and the SSE stream (events.Hub).
 	Events EventFeed
 	// SSEHeartbeat is the interval of ": ping" comments on the event stream (default 15 s).
@@ -99,6 +100,17 @@ func NewAPI(d Deps) *API {
 	}
 	if d.Settings != nil {
 		a.registerSettings()
+	}
+	if d.AdminTokens != nil {
+		a.HandleFunc("POST /api/v1/admin/token", func(w http.ResponseWriter, r *http.Request) error {
+			token, err := d.AdminTokens.Rotate(r.Context(), service.PrincipalFrom(r.Context()))
+			if err != nil {
+				return err
+			}
+			w.Header().Set("Cache-Control", "no-store") // carries a secret
+			WriteJSON(w, http.StatusOK, map[string]string{"token": token})
+			return nil
+		})
 	}
 	a.mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, r, d.Log, domain.NotFound("No API endpoint "+r.Method+" "+r.URL.Path+". See /api/v1/openapi.json."))

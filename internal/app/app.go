@@ -139,6 +139,7 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		Listeners:      listenerSvc,
 		Lifecycle:      lifecycle,
 		Settings:       settings,
+		AdminTokens:    service.NewAdminTokens(admin, db, opt.Now, log),
 		Events:         hub,
 		LocalBaseURL:   cfg.LocalBaseURL,
 	}
