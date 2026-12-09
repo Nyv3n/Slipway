@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strconv"
+	"sync/atomic"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver (CGO-free SQLite 3.54.1)
 )
@@ -32,6 +34,33 @@ type querier interface {
 type DB struct {
 	writer *sql.DB
 	reader *sql.DB
+	knobs  atomic.Pointer[TestingKnobs]
+}
+
+// TestingKnobs inject faults for crash tests (tests/integration/faults_test.go). Production code
+// never sets them; nil fields do nothing.
+type TestingKnobs struct {
+	// BeforeCommit runs inside every write transaction right before COMMIT.
+	BeforeCommit func()
+	// AfterCommit runs right after a successful COMMIT.
+	AfterCommit func()
+}
+
+// SetTestingKnobs installs (or with nil removes) fault-injection hooks.
+func (d *DB) SetTestingKnobs(k *TestingKnobs) { d.knobs.Store(k) }
+
+// SetMaxPageCount limits the database size in pages on the writer connection (0 lifts the limit to
+// SQLite's maximum) and returns the current page count. Growing past the limit fails with
+// SQLITE_FULL exactly like a full disk; fault-injection tests use it.
+func (d *DB) SetMaxPageCount(ctx context.Context, pages int64) (current int64, err error) {
+	if pages <= 0 {
+		pages = 4294967294
+	}
+	if _, err := d.writer.ExecContext(ctx, "PRAGMA max_page_count = "+strconv.FormatInt(pages, 10)); err != nil {
+		return 0, err
+	}
+	err = d.writer.QueryRowContext(ctx, "PRAGMA page_count").Scan(&current)
+	return current, err
 }
 
 // Open opens (creating if needed) the database file at path.
@@ -103,9 +132,16 @@ func (d *DB) WithTx(ctx context.Context, fn func(Tx) error) (err error) {
 	if err := fn(conn); err != nil {
 		return err
 	}
+	knobs := d.knobs.Load()
+	if knobs != nil && knobs.BeforeCommit != nil {
+		knobs.BeforeCommit()
+	}
 	if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
 		return fmt.Errorf("commit: %w", err)
 	}
 	committed = true
+	if knobs != nil && knobs.AfterCommit != nil {
+		knobs.AfterCommit()
+	}
 	return nil
 }
