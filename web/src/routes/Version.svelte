@@ -61,6 +61,11 @@
   </header>
   <p class="muted">
     Published <time datetime={v.published_at}>{new Date(v.published_at).toLocaleString()}</time> by {v.published_by}
+    {#if v.source}
+      · Built from <code title={v.source.commit}>{v.source.commit.slice(0, 7)}</code>
+      <CopyButton label="Copy commit" title="Copy the full commit id" text={v.source.commit} />
+      {#if v.source.dirty}<span class="tag" title="The build included changes that were not committed">with uncommitted changes</span>{/if}
+    {/if}
   </p>
 
   <section aria-labelledby="changelog-heading">

@@ -40,6 +40,8 @@ export interface Version {
   changelog_text?: string;
   changelog_html?: string;
   files?: FileInfo[];
+  /** The commit the files were built from, when the publish recorded one. */
+  source?: { commit: string; dirty: boolean };
   api_path: string;
   web_path: string;
 }
