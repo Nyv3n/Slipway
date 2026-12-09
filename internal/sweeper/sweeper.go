@@ -27,6 +27,9 @@ func New(log *slog.Logger) *Sweeper { return &Sweeper{log: log} }
 // Register adds a job. Call before Run.
 func (s *Sweeper) Register(j Job) { s.jobs = append(s.jobs, j) }
 
+// Jobs returns the registered jobs (tests run them directly).
+func (s *Sweeper) Jobs() []Job { return append([]Job(nil), s.jobs...) }
+
 // Run executes every job once at start, then each at its interval, until ctx is cancelled.
 func (s *Sweeper) Run(ctx context.Context) {
 	if len(s.jobs) == 0 {
