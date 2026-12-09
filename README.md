@@ -19,6 +19,7 @@ once), the generated admin token and the key that encrypts listener secrets.
 
 - [Run with Docker](#run-with-docker)
 - [Connect an agent](#connect-an-agent)
+- [Usage statistics (optional)](#usage-statistics-optional)
 - [Clipboard helper (Windows)](#clipboard-helper-windows)
 - [Configuration](#configuration)
 - [Security notes](#security-notes)
@@ -86,6 +87,43 @@ Other tools: `validate_version`, `get_rules`, `list_projects`, `list_versions`, 
 `yank_version`, `unyank_version`, `delete_version` (to the trash, restorable), `restore_version` and
 `update_changelog_guide`.
 
+## Usage statistics (optional)
+
+An optional module shows what the automation costs: tokens and estimated cost per day, per model
+and **per release**, the share of all cost spent on releases, and the publisher's tool calls. MCP
+carries no token usage, so the numbers come from Claude Code's own telemetry export.
+
+1. Start the publisher with `PUBLISHER_STATS=on` (Docker: add `-e PUBLISHER_STATS=on`).
+2. Open **Stats** on the website (admin) and click **Create ingest token**. Merge the shown `env`
+   block into `~/.claude/settings.json` (Claude Code ignores these variables in a project's
+   settings) and restart Claude Code:
+
+   ```json
+   {
+     "env": {
+       "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
+       "OTEL_LOGS_EXPORTER": "otlp",
+       "OTEL_EXPORTER_OTLP_LOGS_PROTOCOL": "http/json",
+       "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT": "http://127.0.0.1:8484/otlp/v1/logs",
+       "OTEL_EXPORTER_OTLP_LOGS_HEADERS": "Authorization=Bearer pms_..."
+     }
+   }
+   ```
+
+**What is measured.** Every model request (tokens, estimated cost, model, duration), tool results
+and prompt times are stored as numbers per session; prompt and tool content are not sent by Claude
+Code's defaults and never stored. A release is counted from the agent's release check
+(`release_policy`) before it until its next prompt after `publish_commit`, in the session matched
+by time to the publisher's own record of that call; it is measured a few minutes after publishing.
+Costs are Claude Code's estimates at API prices: on a subscription you are not billed per token.
+Keep `OTEL_LOG_TOOL_DETAILS` off; it is not needed. The ingest token can only send statistics.
+
+**Data and removal.** Statistics live in `<data dir>/stats.db` (raw records 90 days, daily totals
+and per-release figures kept). To turn the module off, drop `PUBLISHER_STATS`; to remove it from
+the code, delete `internal/stats`, its block in `internal/app/app.go`, the `Stats` config field,
+`web/src/routes/Stats.svelte`, `web/src/components/CostChart.svelte`, `web/src/lib/stats.ts` with
+its route and nav entry, and `stats.db`.
+
 ## Clipboard helper (Windows)
 
 Optional. With it, "Copy file" on a version page puts the file itself on the clipboard, so it can be
@@ -119,6 +157,7 @@ variable > JSON file > default. The JSON file is `PUBLISHER_CONFIG` or `<data di
 | `PUBLISHER_UPLOAD_TTL` | `upload_ttl` | `1h` | how long an upload session stays open (≥ 1m) |
 | `PUBLISHER_RATE_LIMIT` | `rate_limit` | `20` | requests per second per client address (uploads not counted) |
 | `PUBLISHER_RATE_BURST` | `rate_burst` | `40` | burst size, ≥ rate limit |
+| `PUBLISHER_STATS` | `stats` | `off` | `on` enables the optional usage statistics module |
 | `PUBLISHER_LOG_LEVEL` | `log_level` | `info` | `debug`, `info`, `warn`, `error` (JSON logs on stdout) |
 | `PUBLISHER_ADMIN_TOKEN` | — | generated | admin token (≥ 32 characters); environment only |
 | `PUBLISHER_ADMIN_TOKEN_FILE` | — | — | file containing the admin token (Docker secrets); environment only |
