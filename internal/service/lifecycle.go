@@ -18,6 +18,7 @@ type LifecycleStore interface {
 	RestoreProject(ctx context.Context, name, actor string, now time.Time) (domain.Project, error)
 	ListTrash(ctx context.Context) (domain.Trash, error)
 	ListAudit(ctx context.Context, beforeID int64, limit int) ([]domain.AuditEntry, error)
+	ListProjectAudit(ctx context.Context, projectID, beforeID int64, limit int) ([]domain.AuditEntry, error)
 }
 
 // Lifecycle implements yank, trash, restore and purge of versions and the admin project actions
@@ -177,6 +178,26 @@ func (s *Lifecycle) Audit(ctx context.Context, p Principal, beforeID int64, limi
 		return AuditPage{}, err
 	}
 	items, err := s.store.ListAudit(ctx, beforeID, limit+1)
+	return auditPage(items, limit, err)
+}
+
+// ProjectAudit returns the audit entries of one project older than beforeID (0 = newest), for
+// everyone who may read the project (FR-105).
+func (s *Lifecycle) ProjectAudit(ctx context.Context, p Principal, project string, beforeID int64, limit int) (AuditPage, error) {
+	proj, err := s.authz.Project(ctx, p, project, domain.ActRead)
+	if err != nil {
+		return AuditPage{}, err
+	}
+	limit, err = pageLimit(limit)
+	if err != nil {
+		return AuditPage{}, err
+	}
+	items, err := s.store.ListProjectAudit(ctx, proj.ID, beforeID, limit+1)
+	return auditPage(items, limit, err)
+}
+
+// auditPage cuts a list fetched with limit+1 rows into a page and the next cursor.
+func auditPage(items []domain.AuditEntry, limit int, err error) (AuditPage, error) {
 	if err != nil {
 		return AuditPage{}, err
 	}

@@ -135,34 +135,47 @@ func (a *API) registerLifecycle() {
 		WriteJSON(w, http.StatusOK, TrashViewOf(t))
 		return nil
 	})
-	a.HandleFunc("GET /api/v1/audit", func(w http.ResponseWriter, r *http.Request) error {
-		before, err := queryInt(r, "cursor", 0)
-		if err != nil {
-			return err
-		}
-		limit, err := queryInt(r, "limit", 0)
-		if err != nil {
-			return err
-		}
-		page, err := svc.Audit(r.Context(), service.PrincipalFrom(r.Context()), int64(before), limit)
-		if err != nil {
-			return err
-		}
-		out := ListView[AuditView]{Items: make([]AuditView, len(page.Items))}
-		for i, e := range page.Items {
-			out.Items[i] = AuditView{ID: e.ID, At: e.At, Actor: e.Actor, Action: e.Action, Target: e.Target, Details: e.Details}
-			if out.Items[i].Details == nil {
-				out.Items[i].Details = map[string]any{}
+	audit := func(list func(r *http.Request, before int64, limit int) (service.AuditPage, error)) func(http.ResponseWriter, *http.Request) error {
+		return func(w http.ResponseWriter, r *http.Request) error {
+			before, err := queryInt(r, "cursor", 0)
+			if err != nil {
+				return err
 			}
+			limit, err := queryInt(r, "limit", 0)
+			if err != nil {
+				return err
+			}
+			page, err := list(r, int64(before), limit)
+			if err != nil {
+				return err
+			}
+			writeAuditPage(w, page)
+			return nil
 		}
-		if page.NextBefore > 0 {
-			c := strconv.FormatInt(page.NextBefore, 10)
-			out.NextCursor = &c
+	}
+	a.HandleFunc("GET /api/v1/audit", audit(func(r *http.Request, before int64, limit int) (service.AuditPage, error) {
+		return svc.Audit(r.Context(), service.PrincipalFrom(r.Context()), before, limit)
+	}))
+	a.HandleFunc("GET /api/v1/projects/{project}/audit", audit(func(r *http.Request, before int64, limit int) (service.AuditPage, error) {
+		return svc.ProjectAudit(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project"), before, limit)
+	}))
+}
+
+// writeAuditPage writes one page of audit entries with the next cursor.
+func writeAuditPage(w http.ResponseWriter, page service.AuditPage) {
+	out := ListView[AuditView]{Items: make([]AuditView, len(page.Items))}
+	for i, e := range page.Items {
+		out.Items[i] = AuditView{ID: e.ID, At: e.At, Actor: e.Actor, Action: e.Action, Target: e.Target, Details: e.Details}
+		if out.Items[i].Details == nil {
+			out.Items[i].Details = map[string]any{}
 		}
-		w.Header().Set("Cache-Control", "no-cache")
-		WriteJSON(w, http.StatusOK, out)
-		return nil
-	})
+	}
+	if page.NextBefore > 0 {
+		c := strconv.FormatInt(page.NextBefore, 10)
+		out.NextCursor = &c
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	WriteJSON(w, http.StatusOK, out)
 }
 
 // SettingsView shows a scope's own values, what it inherits and the effective result.

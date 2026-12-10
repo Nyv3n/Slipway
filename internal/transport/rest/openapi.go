@@ -59,6 +59,7 @@ var routeDocs = map[string]routeDoc{
 	"DELETE /api/v1/projects/{project}/settings":                     {"Remove all project setting overrides", accessAdmin},
 	"GET /api/v1/projects/{project}/release-policy":                  {"Project release policy", accessReader},
 	"PUT /api/v1/projects/{project}/release-policy":                  {"Set the project release policy", accessMaintainer},
+	"GET /api/v1/projects/{project}/audit":                           {"The project's audit entries, newest first", accessReader},
 	"GET /api/v1/projects/{project}/members":                         {"Members and pending invitations", accessReader},
 	"POST /api/v1/projects/{project}/members":                        {"Add a member by email (pending until first sign-in)", accessMaintainer},
 	"PATCH /api/v1/projects/{project}/members/{member}":              {"Change a member's role", accessMaintainer},
