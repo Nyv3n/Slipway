@@ -7,6 +7,7 @@
 #                                   supportedArchitectures in web/pnpm-workspace.yaml)
 #
 # Build with:  powershell -ExecutionPolicy Bypass -File ./scripts/dev.ps1 docker
+# (also builds the development identity provider image from the "devidp" target, for compose.dev.yaml)
 # The vendored native packages are linux/amd64, so the image is built for that platform.
 #
 # No "# syntax=" directive on purpose: it would pull the Dockerfile frontend image. The frontend
@@ -50,7 +51,23 @@ RUN --network=none --mount=type=cache,target=/root/.cache/go-build \
     go build -trimpath -tags embedweb -ldflags "-s -w -X main.version=${VERSION}" -o /out/publisher ./cmd/publisher \
  && mkdir -p /out/data
 
-# --- Runtime -------------------------------------------------------------------------------------
+# --- Development identity provider (target "devidp"; never part of the publisher image) ----------
+FROM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS devidp-build
+WORKDIR /src
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=vendor
+COPY go.mod go.sum ./
+COPY --from=vendor / ./vendor/
+COPY cmd ./cmd
+COPY internal ./internal
+RUN --network=none --mount=type=cache,target=/root/.cache/go-build     go build -trimpath -ldflags "-s -w" -o /out/publisher-devidp ./cmd/publisher-devidp
+
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS devidp
+COPY --from=devidp-build /out/publisher-devidp /publisher-devidp
+USER 65532:65532
+EXPOSE 8495
+ENTRYPOINT ["/publisher-devidp"]
+
+# --- Runtime (default target) ---------------------------------------------------------------------
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 ARG VERSION=dev
 LABEL org.opencontainers.image.title="PublisherMCP" \
