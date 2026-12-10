@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ApiError } from '../lib/api/client';
+  import { actorLabel } from '../lib/browse';
   import {
     guidePath,
     parseUnifiedDiff,
@@ -14,6 +15,16 @@
   } from '../lib/guide';
   import { canMaintain } from '../lib/account';
   import { api, session } from '../lib/session.svelte';
+  import { toast } from '../lib/toast.svelte';
+  import Button from '../ui/Button.svelte';
+  import Empty from '../ui/Empty.svelte';
+  import Field from '../ui/Field.svelte';
+  import PageHead from '../ui/PageHead.svelte';
+  import Pager from '../ui/Pager.svelte';
+  import Skeleton from '../ui/Skeleton.svelte';
+  import Status from '../ui/Status.svelte';
+  import Tabs from '../ui/Tabs.svelte';
+  import Tag from '../ui/Tag.svelte';
 
   type ProjectItem = { name: string; display_name: string };
 
@@ -111,6 +122,7 @@
     try {
       await api.put<GuideRevision>(updatePath(scope), { base_rev: headRev, text: draft, note });
       editing = false;
+      toast(`Saved as revision ${headRev + 1}.`);
       await Promise.all([loadGuide(), loadHistory()]);
     } catch (e) {
       if (e instanceof ApiError && e.problem?.type?.endsWith('/stale-revision')) stale = true;
@@ -136,94 +148,95 @@
   void loadHistory();
 </script>
 
-<h1>Changelog guide</h1>
-<p class="lead">
-  Agents follow this guide when they write changelogs: the built-in default, then your global rules, then the rules of
-  the project. Later layers win where rules conflict.
-</p>
+<PageHead title="Changelog guide">
+  {#snippet lead()}
+    Agents follow this guide when they write changelogs: the built-in default, then your global rules, then the rules of the
+    project. <strong>Later layers win</strong> where rules conflict.
+  {/snippet}
+</PageHead>
 
-<label class="picker">
-  Project
-  <select value={project} onchange={(e) => chooseProject(e.currentTarget.value)}>
-    <option value="">— none (default and global rules) —</option>
-    {#each projects as p (p.name)}
-      <option value={p.name}>{p.display_name} ({p.name})</option>
-    {/each}
-  </select>
-</label>
+<div class="picker">
+  <Field label="Project" help="Choosing a project shows its rules and the guide its agents get.">
+    {#snippet children({ id, describedby })}
+      <select {id} class="input" aria-describedby={describedby} value={project} onchange={(e) => chooseProject(e.currentTarget.value)}>
+        <option value="">— none (default and global rules) —</option>
+        {#each projects as p (p.name)}
+          <option value={p.name}>{p.display_name} ({p.name})</option>
+        {/each}
+      </select>
+    {/snippet}
+  </Field>
+</div>
 
-{#if loadError}<p class="error" role="alert">{loadError}</p>{/if}
+{#if loadError}<Status>{loadError}</Status>{/if}
 
-<div class="layout">
-  <section aria-labelledby="merged-heading">
-    <h2 id="merged-heading">Merged guide</h2>
-    {#if guide}
-      <pre class="markdown">{guide.text}</pre>
-    {:else if !loadError}
-      <p class="muted">Loading…</p>
-    {/if}
-  </section>
+<div class="cols-2">
+  <section class="stack" aria-labelledby="rules-heading">
+    <Tabs
+      label="Rule set"
+      selected={scope === 'global' ? 'global' : 'project'}
+      onselect={(id) => chooseScope(id === 'global' ? 'global' : scopeOf(project))}
+      items={[
+        { id: 'global', label: 'Global', icon: 'boxes' },
+        ...(project ? [{ id: 'project', label: `Project ${project}`, icon: 'tag' as const }] : []),
+      ]}
+    />
 
-  <section aria-labelledby="rules-heading">
-    <div class="tabs" role="tablist" aria-label="Rule set">
-      <button role="tab" aria-selected={scope === 'global'} onclick={() => chooseScope('global')}>Global</button>
-      {#if project}
-        <button role="tab" aria-selected={scope !== 'global'} onclick={() => chooseScope(scopeOf(project))}>
-          Project {project}
-        </button>
-      {/if}
+    <div class="section-head">
+      <h2 id="rules-heading">{scopeLabel}</h2>
+      <Tag>revision {headRev}</Tag>
     </div>
 
-    <h2 id="rules-heading">{scopeLabel} <span class="muted">revision {headRev}</span></h2>
-
     {#if editing}
-      <form onsubmit={save}>
-        <label>
-          Rules (Markdown, replaces the current text; empty clears the rules)
-          <textarea bind:value={draft} rows="14" maxlength="32768" spellcheck="true"></textarea>
-        </label>
-        <label>
-          Note (optional)
-          <input bind:value={note} maxlength="200" placeholder="What changed and why" />
-        </label>
+      <form class="stack" onsubmit={save}>
+        <Field label="Rules" help="Markdown. Replaces the current text; empty clears the rules.">
+          {#snippet children({ id, describedby })}
+            <textarea {id} class="input mono" aria-describedby={describedby} bind:value={draft} rows="14" maxlength="32768" spellcheck="true"
+            ></textarea>
+          {/snippet}
+        </Field>
+        <Field label="Note (optional)">
+          {#snippet children({ id })}<input {id} class="input" bind:value={note} maxlength="200" placeholder="What changed and why" />{/snippet}
+        </Field>
         {#if saveError}
-          <p class="error" role="alert">
-            {saveError}
-            {#if stale}<button type="button" onclick={reloadHead}>Load the newer revision</button>{/if}
-          </p>
+          <Status>{saveError}</Status>
+          {#if stale}
+            <div class="row"><Button icon="refresh-cw" onclick={reloadHead}>Load the newer revision</Button></div>
+            <p class="field-help">Your draft stays in the editor, so you can merge it with the newer text and save again.</p>
+          {/if}
         {/if}
-        <div class="actions">
-          <button type="button" onclick={() => (editing = false)} disabled={saving}>Cancel</button>
-          <button type="submit" disabled={saving}>{saving ? 'Saving…' : `Save as revision ${headRev + 1}`}</button>
+        <div class="form-actions">
+          <Button icon="x" onclick={() => (editing = false)} disabled={saving}>Cancel</Button>
+          <Button icon="check" variant="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : `Save as revision ${headRev + 1}`}</Button>
         </div>
       </form>
     {:else}
       {#if headText}
         <pre class="markdown">{headText}</pre>
-      {:else}
-        <p class="muted">No rules set.</p>
+      {:else if guide}
+        <Empty>No rules set.</Empty>
       {/if}
       {#if guide && (scope === 'global' ? session.admin : canMaintain(session.me, project))}
-        <button onclick={startEdit}>Edit rules</button>
+        <div class="row"><Button icon="pencil" onclick={startEdit}>Edit rules</Button></div>
       {/if}
     {/if}
 
     <h3>History</h3>
     {#if history.length === 0}
-      <p class="muted">No revisions yet.</p>
+      <Empty>No revisions yet.</Empty>
     {:else}
-      <ol class="history">
+      <ol class="list">
         {#each history as r (r.rev)}
-          <li>
-            <button class="link" aria-current={selected?.rev === r.rev ? 'true' : undefined} onclick={() => selectRevision(r.rev)}>
-              Revision {r.rev}
-            </button>
-            <span class="muted">{when(r.created_at)} · {r.author}</span>
-            {#if r.note}<span class="note">{r.note}</span>{/if}
+          <li class="row">
+            <Button variant="link" icon="history" aria-current={selected?.rev === r.rev ? 'true' : undefined} onclick={() => selectRevision(r.rev)}
+              >Revision {r.rev}</Button
+            >
+            <span class="muted">{when(r.created_at)} · <span title={r.author}>{actorLabel(r.author)}</span></span>
+            {#if r.note}<span>{r.note}</span>{/if}
           </li>
         {/each}
       </ol>
-      {#if nextCursor}<button onclick={() => loadHistory(true)}>Older revisions</button>{/if}
+      {#if nextCursor}<Pager what="revisions" onclick={() => loadHistory(true)} />{/if}
     {/if}
 
     {#if selected}
@@ -231,124 +244,28 @@
       {#if selected.diff}
         <pre class="diff">{#each parseUnifiedDiff(selected.diff) as line, i (i)}<span class={line.kind}>{line.text}</span>{/each}</pre>
       {:else}
-        <p class="muted">No changes.</p>
+        <Empty>No changes.</Empty>
       {/if}
+    {/if}
+  </section>
+
+  <section class="stack" aria-labelledby="merged-heading">
+    <h2 id="merged-heading">Merged guide</h2>
+    <p class="muted">What agents receive{project ? ` for ${project}` : ''}: default, global and project rules together.</p>
+    {#if guide}
+      <pre class="markdown">{guide.text}</pre>
+    {:else if !loadError}
+      <Skeleton kind="text" count={8} label="Loading the guide…" />
     {/if}
   </section>
 </div>
 
 <style>
-  .lead,
-  .muted {
-    color: var(--muted);
-  }
   .picker {
-    display: inline-flex;
-    gap: 0.5rem;
-    align-items: center;
-    margin-bottom: 1rem;
+    max-width: 28rem;
   }
-  .layout {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
-    gap: 2rem;
-  }
-  h2 {
-    font-size: 1.15rem;
-  }
-  h3 {
-    font-size: 1rem;
-    margin-top: 1.5rem;
-  }
-  pre {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    padding: 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    font-size: 0.85rem;
-    max-height: 32rem;
-    overflow: auto;
-  }
-  .tabs {
-    display: flex;
-    gap: 0.25rem;
-    border-bottom: 1px solid var(--border);
-  }
-  .tabs button {
-    border: none;
-    background: none;
-    color: inherit;
-    padding: 0.4rem 0.8rem;
-    cursor: pointer;
-  }
-  .tabs button[aria-selected='true'] {
-    border-bottom: 2px solid var(--accent);
-    font-weight: 600;
-  }
-  form {
-    display: grid;
-    gap: 0.75rem;
-  }
-  label {
-    display: grid;
-    gap: 0.25rem;
-  }
-  textarea,
-  input {
-    font: inherit;
-    padding: 0.4rem;
-    color: inherit;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-  textarea {
-    font-family: ui-monospace, monospace;
-    font-size: 0.85rem;
-  }
-  .actions {
-    display: flex;
-    gap: 0.5rem;
-    justify-content: flex-end;
-  }
-  .error {
-    color: var(--danger);
-  }
-  .history {
-    padding-left: 1.25rem;
-  }
-  .history li {
-    margin-bottom: 0.25rem;
-  }
-  .note {
-    display: block;
-  }
-  .link {
-    border: none;
-    background: none;
-    padding: 0;
-    color: var(--accent);
-    text-decoration: underline;
-    cursor: pointer;
-    font: inherit;
-  }
-  .link[aria-current='true'] {
-    font-weight: 600;
-  }
-  .diff span {
-    display: block;
-  }
-  .diff .add {
-    color: var(--success);
-    background: color-mix(in srgb, var(--success) 12%, transparent);
-  }
-  .diff .del {
-    color: var(--danger);
-    background: color-mix(in srgb, var(--danger) 12%, transparent);
-  }
-  .diff .hunk,
-  .diff .file {
-    color: var(--muted);
+  h3 .muted {
+    font-weight: 400;
+    font-size: var(--text-md);
   }
 </style>

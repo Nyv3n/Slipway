@@ -3,24 +3,29 @@
   import Agents from '../components/Agents.svelte';
   import { href } from '../lib/router';
   import { session } from '../lib/session.svelte';
+  import Badge from '../ui/Badge.svelte';
+  import Empty from '../ui/Empty.svelte';
+  import PageHead from '../ui/PageHead.svelte';
+  import Tag from '../ui/Tag.svelte';
 
   const roles = $derived(Object.entries(session.me?.roles ?? {}).sort(([a], [b]) => a.localeCompare(b)));
 </script>
 
 {#if session.me}
-  <h1>{session.me.name || session.me.email}</h1>
-  <p class="muted">
-    {session.me.email}{#if session.admin} · administrator{/if}
-  </p>
+  {@const me = session.me}
+  <PageHead title={me.name || me.email}>
+    {#snippet badges()}{#if session.admin}<Badge tone="accent" icon="shield">administrator</Badge>{/if}{/snippet}
+    {#snippet lead()}{me.email}{/snippet}
+  </PageHead>
 
-  <section aria-labelledby="projects-heading">
+  <section class="stack" aria-labelledby="projects-heading">
     <h2 id="projects-heading">Your projects</h2>
     {#if roles.length === 0}
-      <p class="muted">You are not a member of any project yet. Internal projects are still visible to you.</p>
+      <Empty>You are not a member of any project yet. Internal projects are still visible to you.</Empty>
     {:else}
-      <ul>
+      <ul class="list">
         {#each roles as [project, role] (project)}
-          <li><a href={href('projects', project)}>{project}</a> <span class="muted">{role}</span></li>
+          <li class="spread"><a class="mono" href={href('projects', project)}>{project}</a> <Tag icon="users">{role}</Tag></li>
         {/each}
       </ul>
     {/if}
@@ -28,12 +33,3 @@
 
   <Agents />
 {/if}
-
-<style>
-  .muted {
-    color: var(--muted);
-  }
-  h2 {
-    font-size: 1.15rem;
-  }
-</style>
