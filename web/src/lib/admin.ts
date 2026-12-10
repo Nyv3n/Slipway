@@ -96,11 +96,6 @@ export interface TrashView {
   versions: TrashedVersion[];
 }
 
-export interface ProjectTokenView {
-  project: ProjectRef;
-  token: string;
-}
-
 export interface AuditEntry {
   id: number;
   at: string;

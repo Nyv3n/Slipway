@@ -12,6 +12,10 @@
     type PreviewView,
   } from '../lib/listeners';
   import { api } from '../lib/session.svelte';
+  import Field from '../ui/Field.svelte';
+  import Icon from '../ui/Icon.svelte';
+  import Skeleton from '../ui/Skeleton.svelte';
+  import Status from '../ui/Status.svelte';
 
   let { form, format = $bindable() }: { form: ListenerForm; format: FormatForm } = $props();
 
@@ -48,191 +52,128 @@
   }
 </script>
 
-<details class="format" bind:open>
-  <summary>Message format</summary>
-  <p class="muted">
-    Empty fields keep the built-in message. Placeholders for releases: <code>{releaseHelp}</code>. Write
-    <code>{'{{'}</code> and <code>{'}}'}</code> for literal braces.
-  </p>
-  <div class="cols">
-    <div class="fields">
-      <label>
-        Text before the changelog
-        <textarea bind:value={format.content} rows="2" maxlength="2000" placeholder="e.g. New {'{channel}'} build of **{'{project}'}**!"></textarea>
-      </label>
-      <label class="check"><input type="checkbox" bind:checked={format.hideEmbed} /> Leave out the embed</label>
-      {#if !format.hideEmbed}
-        <label>
-          Embed title
-          <input bind:value={format.title} maxlength="256" placeholder={'{project} {version}'} />
-        </label>
-        <label>
-          Embed description
-          <textarea bind:value={format.description} rows="2" maxlength="4096" placeholder={'{summary}'}></textarea>
-        </label>
-        <label>
-          Embed footer
-          <input bind:value={format.footer} maxlength="2048" placeholder="e.g. Built from {'{commit_short}'} on {'{date}'}" />
-        </label>
-        <div class="color">
-          <label class="check">
-            <input type="checkbox" checked={format.color !== ''} onchange={(e) => setCustomColor(e.currentTarget.checked)} />
-            Custom color (otherwise the channel's)
-          </label>
-          {#if format.color !== ''}<input type="color" bind:value={format.color} aria-label="Embed color" />{/if}
-        </div>
-      {/if}
-      <label class="check"><input type="checkbox" bind:checked={format.hideChangelog} /> Leave out the changelog</label>
-      <label class="check"><input type="checkbox" bind:checked={format.hideFile} /> Leave out the file</label>
-      <label>
-        Bot name (optional)
-        <input bind:value={format.username} maxlength="80" placeholder="The webhook's own name" />
-      </label>
-      <label>
-        Bot avatar URL (optional)
-        <input bind:value={format.avatarURL} type="url" placeholder="https://example.com/bot.png" />
-      </label>
-      <label>
-        Mention on releases (optional)
-        <input bind:value={format.mention} placeholder="Role id, here or everyone; empty: no one" />
-      </label>
-      <details>
-        <summary>Notice texts</summary>
-        <p class="muted">Placeholders: <code>{noticeHelp}</code></p>
-        {#each NOTICE_TYPES as t (t)}
-          <label>
-            {t}
-            <input bind:value={format.notices[t]} maxlength="2000" placeholder="Built-in text" />
-          </label>
-        {/each}
-      </details>
-    </div>
+<details class="collapse" bind:open>
+  <summary><Icon name="chevron-down" /> Message format</summary>
+  <div class="collapse-body stack">
+    <p class="field-help">
+      <strong>Empty fields keep the built-in message.</strong> Placeholders for releases: <code>{releaseHelp}</code>. Write
+      <code>{'{{'}</code> and <code>{'}}'}</code> for literal braces.
+    </p>
+    <div class="cols-2">
+      <div class="stack">
+        <Field label="Text before the changelog">
+          {#snippet children({ id })}
+            <textarea {id} class="input" bind:value={format.content} rows="2" maxlength="2000" placeholder="e.g. New {'{channel}'} build of **{'{project}'}**!"
+            ></textarea>
+          {/snippet}
+        </Field>
+        <label class="check"><input type="checkbox" bind:checked={format.hideEmbed} /> Leave out the embed</label>
+        {#if !format.hideEmbed}
+          <Field label="Embed title">
+            {#snippet children({ id })}<input {id} class="input" bind:value={format.title} maxlength="256" placeholder={'{project} {version}'} />{/snippet}
+          </Field>
+          <Field label="Embed description">
+            {#snippet children({ id })}
+              <textarea {id} class="input" bind:value={format.description} rows="2" maxlength="4096" placeholder={'{summary}'}></textarea>
+            {/snippet}
+          </Field>
+          <Field label="Embed footer">
+            {#snippet children({ id })}
+              <input {id} class="input" bind:value={format.footer} maxlength="2048" placeholder="e.g. Built from {'{commit_short}'} on {'{date}'}" />
+            {/snippet}
+          </Field>
+          <div class="row">
+            <label class="check">
+              <input type="checkbox" checked={format.color !== ''} onchange={(e) => setCustomColor(e.currentTarget.checked)} />
+              Custom color (otherwise the channel's)
+            </label>
+            {#if format.color !== ''}<input class="input" type="color" bind:value={format.color} aria-label="Embed color" />{/if}
+          </div>
+        {/if}
+        <label class="check"><input type="checkbox" bind:checked={format.hideChangelog} /> Leave out the changelog</label>
+        <label class="check"><input type="checkbox" bind:checked={format.hideFile} /> Leave out the file</label>
+        <Field label="Bot name (optional)">
+          {#snippet children({ id })}<input {id} class="input" bind:value={format.username} maxlength="80" placeholder="The webhook's own name" />{/snippet}
+        </Field>
+        <Field label="Bot avatar URL (optional)">
+          {#snippet children({ id })}<input {id} class="input" bind:value={format.avatarURL} type="url" placeholder="https://example.com/bot.png" />{/snippet}
+        </Field>
+        <Field label="Mention on releases (optional)" help="Role id, here or everyone; empty: no one.">
+          {#snippet children({ id, describedby })}<input {id} class="input" aria-describedby={describedby} bind:value={format.mention} />{/snippet}
+        </Field>
+        <details class="collapse">
+          <summary><Icon name="chevron-down" /> Notice texts</summary>
+          <div class="collapse-body stack">
+            <p class="field-help">Placeholders: <code>{noticeHelp}</code></p>
+            {#each NOTICE_TYPES as t (t)}
+              <Field label={t}>
+                {#snippet children({ id })}<input {id} class="input" bind:value={format.notices[t]} maxlength="2000" placeholder="Built-in text" />{/snippet}
+              </Field>
+            {/each}
+          </div>
+        </details>
+      </div>
 
-    <section class="preview" aria-label="Message preview">
-      <label>
-        Preview
-        <select bind:value={eventType}>
-          <option value="version.published">version.published</option>
-          {#each NOTICE_TYPES as t (t)}<option value={t}>{t}</option>{/each}
-        </select>
-      </label>
-      {#if previewError}
-        <p class="error" role="alert">{previewError}</p>
-      {:else if preview}
-        <p class="muted">
-          {preview.sample === 'latest' ? 'Latest published version.' : 'Example version: nothing published here yet.'}
-        </p>
-        {#each preview.messages as m, i (i)}
-          <article class="msg">
-            {#if i === 0}<div class="author">{m.username || 'Webhook name'}</div>{/if}
-            {#if m.content}<div class="content">{m.content}</div>{/if}
-            {#if m.embed}
-              <div class="embed" style:border-left-color={colorHex(m.embed.color)}>
-                {#if m.embed.title}<div class="etitle">{m.embed.title}</div>{/if}
-                {#if m.embed.description}<div class="edesc">{m.embed.description}</div>{/if}
-                {#if m.embed.footer}<div class="efooter">{m.embed.footer}</div>{/if}
-              </div>
-            {/if}
-            {#if m.attachment}<div class="file">📎 {m.attachment.name} · {formatBytes(m.attachment.size)}</div>{/if}
-          </article>
-        {/each}
-      {:else}
-        <p class="muted">Rendering…</p>
-      {/if}
-    </section>
+      <section class="stack" aria-label="Message preview">
+        <Field label="Preview">
+          {#snippet children({ id })}
+            <select {id} class="input" bind:value={eventType}>
+              <option value="version.published">version.published</option>
+              {#each NOTICE_TYPES as t (t)}<option value={t}>{t}</option>{/each}
+            </select>
+          {/snippet}
+        </Field>
+        {#if previewError}
+          <Status>{previewError}</Status>
+        {:else if preview}
+          <p class="muted">
+            {preview.sample === 'latest' ? 'Latest published version.' : 'Example version: nothing published here yet.'}
+          </p>
+          {#each preview.messages as m, i (i)}
+            <article class="msg">
+              {#if i === 0}<div class="author">{m.username || 'Webhook name'}</div>{/if}
+              {#if m.content}<div class="content">{m.content}</div>{/if}
+              {#if m.embed}
+                <div class="embed" style:border-left-color={colorHex(m.embed.color)}>
+                  {#if m.embed.title}<div class="etitle">{m.embed.title}</div>{/if}
+                  {#if m.embed.description}<div class="edesc">{m.embed.description}</div>{/if}
+                  {#if m.embed.footer}<div class="efooter">{m.embed.footer}</div>{/if}
+                </div>
+              {/if}
+              {#if m.attachment}<div class="file">📎 {m.attachment.name} · {formatBytes(m.attachment.size)}</div>{/if}
+            </article>
+          {/each}
+        {:else}
+          <Skeleton kind="block" count={1} label="Rendering the preview…" />
+        {/if}
+      </section>
+    </div>
   </div>
 </details>
 
 <style>
-  .format {
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 0.5rem 0.75rem;
-  }
-  summary {
-    cursor: pointer;
-    font-weight: 600;
-  }
-  .muted {
-    color: var(--muted);
-    font-size: 0.9rem;
-  }
-  .error {
-    color: var(--danger);
-  }
-  code {
-    overflow-wrap: anywhere;
-  }
-  .cols {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
-    gap: 1rem;
-  }
-  .fields {
-    display: grid;
-    gap: 0.6rem;
-    align-content: start;
-  }
-  label {
-    display: grid;
-    gap: 0.25rem;
-  }
-  label.check {
-    display: flex;
-    gap: 0.4rem;
-    align-items: center;
-  }
-  .color {
-    display: flex;
-    gap: 0.75rem;
-    align-items: center;
-  }
-  input:not([type='checkbox']):not([type='color']),
-  textarea,
-  select {
-    font: inherit;
-    padding: 0.4rem;
-    color: inherit;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-  .preview {
-    display: grid;
-    gap: 0.5rem;
-    align-content: start;
-    padding: 0.75rem;
-    border-radius: 6px;
+  /*
+   * The preview imitates Discord's dark theme on purpose, in both themes. These are the only colour
+   * literals outside the token file (shared-palette.md section 1, GUI specification 7.2).
+   */
+  .msg {
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius);
     background: #313338;
     color: #dbdee1;
-  }
-  .preview .muted {
-    color: #949ba4;
-  }
-  .preview select {
-    background: #1e1f22;
-    border-color: #1e1f22;
-  }
-  .msg {
-    display: grid;
-    gap: 0.35rem;
-  }
-  .author {
-    font-weight: 600;
-    color: #f2f3f5;
-  }
-  .content,
-  .edesc {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
+  .author {
+    margin-bottom: var(--space-1);
+    font-weight: 600;
+    color: #f2f3f5;
+  }
   .embed {
-    display: grid;
-    gap: 0.3rem;
-    max-width: 32rem;
-    padding: 0.5rem 0.75rem;
-    border-left: 4px solid;
-    border-radius: 4px;
+    margin-top: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-left: 4px solid #1e1f22;
+    border-radius: var(--radius-sm);
     background: #2b2d31;
   }
   .etitle {
@@ -240,13 +181,15 @@
     color: #f2f3f5;
   }
   .efooter {
-    font-size: 0.8rem;
+    margin-top: var(--space-2);
+    font-size: var(--text-xs);
     color: #b5bac1;
   }
   .file {
-    padding: 0.5rem 0.75rem;
-    border-radius: 6px;
-    background: #2b2d31;
-    width: fit-content;
+    margin-top: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    background: #1e1f22;
+    font-size: var(--text-sm);
   }
 </style>

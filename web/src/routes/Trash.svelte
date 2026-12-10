@@ -1,12 +1,19 @@
 <script lang="ts">
-  import CopyButton from '../components/CopyButton.svelte';
-  import { timeUntil, versionPath, type ProjectTokenView, type TrashView } from '../lib/admin';
+  import { timeUntil, versionPath, type TrashView } from '../lib/admin';
+  import { confirmAction } from '../lib/confirm.svelte';
   import { api } from '../lib/session.svelte';
+  import { toast } from '../lib/toast.svelte';
+  import Button from '../ui/Button.svelte';
+  import Empty from '../ui/Empty.svelte';
+  import PageHead from '../ui/PageHead.svelte';
+  import Skeleton from '../ui/Skeleton.svelte';
+  import Status from '../ui/Status.svelte';
+  import Tag from '../ui/Tag.svelte';
+  import Time from '../ui/Time.svelte';
 
   let trash = $state<TrashView | null>(null);
   let error = $state('');
   let busy = $state('');
-  let issued = $state<ProjectTokenView | null>(null);
 
   function message(e: unknown): string {
     return e instanceof Error ? e.message : String(e);
@@ -21,12 +28,13 @@
     }
   }
 
-  async function act(key: string, fn: () => Promise<unknown>) {
+  async function act(key: string, fn: () => Promise<unknown>, done: string) {
     busy = key;
     error = '';
     try {
       await fn();
       await load();
+      toast(done);
     } catch (e) {
       error = message(e);
     } finally {
@@ -35,150 +43,104 @@
   }
 
   function restoreVersion(project: string, version: string) {
-    void act(`v-${project}@${version}`, () => api.post(`${versionPath(project, version)}/restore`));
+    void act(`v-${project}@${version}`, () => api.post(`${versionPath(project, version)}/restore`), `${project} ${version} restored.`);
   }
 
-  function purgeVersion(project: string, version: string) {
-    if (!confirm(`Delete ${project} ${version} permanently? This cannot be undone.`)) return;
-    void act(`p-${project}@${version}`, () => api.del(`${versionPath(project, version)}?purge=true`));
+  async function purgeVersion(project: string, version: string) {
+    const ok = await confirmAction({
+      title: 'Delete version now',
+      question: 'Delete {} permanently?',
+      object: `${project} ${version}`,
+      consequence: 'This cannot be undone.',
+      severity: 'danger',
+      confirm: 'Delete now',
+      icon: 'trash-2',
+    });
+    if (!ok) return;
+    void act(`p-${project}@${version}`, () => api.del(`${versionPath(project, version)}?purge=true`), `${project} ${version} deleted.`);
   }
 
   function restoreProject(name: string) {
-    void act(`r-${name}`, async () => {
-      issued = await api.post<ProjectTokenView>(`/projects/${encodeURIComponent(name)}/restore`);
-    });
-  }
-
-  function when(iso: string): string {
-    return new Date(iso).toLocaleString();
+    void act(`r-${name}`, () => api.post(`/projects/${encodeURIComponent(name)}/restore`), `${name} restored.`);
   }
 
   void load();
 </script>
 
-<h1>Trash</h1>
-<p class="lead">Trashed projects and versions can be restored until their purge time; then they are deleted for good.</p>
+<PageHead title="Trash">
+  {#snippet lead()}
+    Trashed projects and versions can be restored until their purge time; <strong>then they are deleted for good</strong>.
+  {/snippet}
+</PageHead>
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
-
-{#if issued}
-  <div class="secret" role="status">
-    <p>
-      Project <strong>{issued.project.name}</strong> is restored with a new token. Give it to the project's agent for
-      <code>.publisher/credentials</code>; it is not shown again.
-    </p>
-    <code>{issued.token}</code>
-    <CopyButton text={issued.token} label="Copy token" title="New token of {issued.project.name}" />
-    <button class="link" onclick={() => (issued = null)}>Done</button>
-  </div>
-{/if}
+{#if error}<Status>{error}</Status>{/if}
 
 {#if trash}
-  <section aria-labelledby="trash-projects">
+  <section class="stack" aria-labelledby="trash-projects">
     <h2 id="trash-projects">Projects</h2>
     {#if trash.projects.length === 0}
-      <p class="muted">No trashed projects.</p>
+      <Empty>No trashed projects.</Empty>
     {:else}
-      <table>
-        <thead><tr><th>Project</th><th>Trashed</th><th>Purged</th><th><span class="sr-only">Actions</span></th></tr></thead>
-        <tbody>
-          {#each trash.projects as p (p.name)}
+      <div class="table-wrap">
+        <table class="table table-stack">
+          <thead>
             <tr>
-              <td><strong>{p.display_name}</strong> <code>{p.name}</code></td>
-              <td>{p.trashed_at ? when(p.trashed_at) : ''}</td>
-              <td title={p.purge_at ? when(p.purge_at) : ''}>{p.purge_at ? timeUntil(p.purge_at) : ''}</td>
-              <td><button onclick={() => restoreProject(p.name)} disabled={busy === `r-${p.name}`}>Restore</button></td>
+              <th scope="col">Project</th><th scope="col">Trashed</th><th scope="col">Purged</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
             </tr>
-          {/each}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {#each trash.projects as p (p.name)}
+              <tr>
+                <td data-label="Project"><strong>{p.display_name}</strong> <code>{p.name}</code></td>
+                <td data-label="Trashed">{#if p.trashed_at}<Time iso={p.trashed_at} mode="exact" />{/if}</td>
+                <td data-label="Purged">{#if p.purge_at}<Time iso={p.purge_at} mode="until" />{/if}</td>
+                <td class="actions">
+                  <Button icon="rotate-ccw" size="sm" onclick={() => restoreProject(p.name)} disabled={busy !== ''}>Restore</Button>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     {/if}
   </section>
 
-  <section aria-labelledby="trash-versions">
+  <section class="stack" aria-labelledby="trash-versions">
     <h2 id="trash-versions">Versions</h2>
     {#if trash.versions.length === 0}
-      <p class="muted">No trashed versions.</p>
+      <Empty>No trashed versions.</Empty>
     {:else}
-      <table>
-        <thead><tr><th>Version</th><th>Was</th><th>Trashed</th><th>Purged</th><th><span class="sr-only">Actions</span></th></tr></thead>
-        <tbody>
-          {#each trash.versions as v (v.project + '@' + v.version)}
+      <div class="table-wrap">
+        <table class="table table-stack">
+          <thead>
             <tr>
-              <td><code>{v.project}</code> {v.version}</td>
-              <td>{v.prior_state}</td>
-              <td>{when(v.trashed_at)}</td>
-              <td title={when(v.purge_at)}>{timeUntil(v.purge_at)}</td>
-              <td class="row-actions">
-                <button onclick={() => restoreVersion(v.project, v.version)} disabled={busy !== ''}>Restore</button>
-                <button class="danger" onclick={() => purgeVersion(v.project, v.version)} disabled={busy !== ''}>Delete now</button>
-              </td>
+              <th scope="col">Version</th><th scope="col">Was</th><th scope="col">Trashed</th><th scope="col">Purged</th>
+              <th scope="col"><span class="sr-only">Actions</span></th>
             </tr>
-          {/each}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {#each trash.versions as v (v.project + '@' + v.version)}
+              <tr>
+                <td data-label="Version"><code>{v.project}</code> <strong class="mono">{v.version}</strong></td>
+                <td data-label="Was"><Tag>{v.prior_state}</Tag></td>
+                <td data-label="Trashed"><Time iso={v.trashed_at} mode="exact" /></td>
+                <td data-label="Purged"><Time iso={v.purge_at} mode="until" /></td>
+                <td class="actions">
+                  <div class="row">
+                    <Button icon="rotate-ccw" size="sm" onclick={() => restoreVersion(v.project, v.version)} disabled={busy !== ''}>Restore</Button>
+                    <Button icon="trash-2" size="sm" variant="danger" onclick={() => purgeVersion(v.project, v.version)} disabled={busy !== ''}
+                      >Delete now</Button
+                    >
+                  </div>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     {/if}
   </section>
+{:else if !error}
+  <Skeleton kind="rows" count={4} label="Loading the trash…" />
 {/if}
-
-<style>
-  .lead,
-  .muted {
-    color: var(--muted);
-  }
-  .error {
-    color: var(--danger);
-  }
-  .danger {
-    color: var(--danger);
-  }
-  h2 {
-    font-size: 1.15rem;
-    margin-top: 1.5rem;
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-  th,
-  td {
-    text-align: left;
-    padding: 0.5rem;
-    border-bottom: 1px solid var(--border);
-  }
-  .row-actions {
-    display: flex;
-    gap: 0.5rem;
-  }
-  .secret {
-    margin: 1rem 0;
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--warning);
-    border-radius: 6px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    align-items: center;
-  }
-  .secret p {
-    flex-basis: 100%;
-    margin: 0;
-  }
-  code {
-    overflow-wrap: anywhere;
-  }
-  .link {
-    border: none;
-    background: none;
-    color: var(--accent);
-    text-decoration: underline;
-    cursor: pointer;
-  }
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
-</style>

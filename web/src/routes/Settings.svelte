@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import ReleaseTriggers from '../components/ReleaseTriggers.svelte';
   import {
     bodyOf,
@@ -9,10 +10,22 @@
     type SettingsForm,
     type SettingsView,
   } from '../lib/admin';
+  import { confirmAction } from '../lib/confirm.svelte';
   import type { Page } from '../lib/guide';
   import { api } from '../lib/session.svelte';
+  import Button from '../ui/Button.svelte';
+  import Field from '../ui/Field.svelte';
+  import PageHead from '../ui/PageHead.svelte';
+  import Skeleton from '../ui/Skeleton.svelte';
+  import Status from '../ui/Status.svelte';
 
   type ProjectItem = { name: string; display_name: string };
+
+  interface Props {
+    /** Project to open with (from "#/settings?project=…"); '' = global. */
+    project?: string;
+  }
+  let { project: initial = '' }: Props = $props();
 
   let projects = $state<ProjectItem[]>([]);
   let project = $state(''); // '' = global
@@ -56,10 +69,20 @@
   }
 
   async function clearOverrides() {
-    if (!confirm(`Remove all overrides of ${project}? It will use the global settings.`)) return;
+    const ok = await confirmAction({
+      title: 'Remove all overrides',
+      question: 'Remove all overrides of {}?',
+      object: project,
+      consequence: 'It will use the global settings.',
+      severity: 'warning',
+      confirm: 'Remove all overrides',
+      icon: 'rotate-ccw',
+    });
+    if (!ok) return;
     try {
       view = await api.del<SettingsView>(projectSettingsPath(project));
       form = formOf(view);
+      saved = true;
     } catch (e) {
       error = message(e);
     }
@@ -73,125 +96,103 @@
     }
   }
 
+  // The scope follows the link the page was opened with (project page → Settings).
+  $effect(() => {
+    const opened = initial;
+    untrack(() => {
+      project = opened;
+      void load();
+    });
+  });
   void loadProjects();
-  void load();
 </script>
 
-<h1>Settings</h1>
-<p class="lead">
-  Global settings apply to every project; a project can override any of them. Leave a field empty to inherit.
-</p>
+<PageHead title="Settings">
+  {#snippet lead()}
+    Global settings apply to every project; a project can override any of them. <strong>Leave a field empty to inherit.</strong>
+  {/snippet}
+</PageHead>
 
-<label class="picker">
-  Scope
-  <select bind:value={project} onchange={() => load()}>
-    <option value="">Global (all projects)</option>
-    {#each projects as p (p.name)}
-      <option value={p.name}>Project {p.display_name} ({p.name})</option>
-    {/each}
-  </select>
-</label>
+<div class="picker">
+  <Field label="Scope">
+    {#snippet children({ id })}
+      <select {id} class="input" bind:value={project} onchange={() => load()}>
+        <option value="">Global (all projects)</option>
+        {#each projects as p (p.name)}
+          <option value={p.name}>Project {p.display_name} ({p.name})</option>
+        {/each}
+        {#if project && !projects.some((p) => p.name === project)}<option value={project}>Project {project}</option>{/if}
+      </select>
+    {/snippet}
+  </Field>
+</div>
 
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<Status>{error}</Status>{/if}
 
 {#if view && form}
-  <form onsubmit={save}>
-    <table>
-      <thead>
-        <tr>
-          <th>Setting</th>
-          <th>{project ? 'Override' : 'Value'}</th>
-          <th>{project ? 'Inherited (global or default)' : 'Default'}</th>
-          <th>Effective</th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each SETTING_FIELDS as f (f.key)}
+  {@const f = form}
+  <form class="stack" onsubmit={save}>
+    <div class="table-wrap">
+      <table class="table table-stack">
+        <thead>
           <tr>
-            <td>
-              <label for="s-{f.key}">{f.label}</label>
-              <div class="muted">{f.help}</div>
-            </td>
-            <td>
-              {#if f.kind === 'bool'}
-                <select id="s-{f.key}" bind:value={form[f.key]}>
-                  <option value="">inherit</option>
-                  <option value="true">on</option>
-                  <option value="false">off</option>
-                </select>
-              {:else}
-                <input
-                  id="s-{f.key}"
-                  type="number"
-                  min={f.kind === 'count' ? 0 : 1}
-                  step={f.kind === 'mib' ? 'any' : 1}
-                  placeholder="inherit"
-                  bind:value={form[f.key]}
-                />
-              {/if}
-            </td>
-            <td class="muted">{displayValue(f.key, view.inherited[f.key])}</td>
-            <td><strong>{displayValue(f.key, view.effective[f.key])}</strong></td>
+            <th scope="col">Setting</th>
+            <th scope="col">{project ? 'Override' : 'Value'}</th>
+            <th scope="col">{project ? 'Inherited (global or default)' : 'Default'}</th>
+            <th scope="col">Effective</th>
           </tr>
-        {/each}
-      </tbody>
-    </table>
-    <div class="actions">
-      {#if saved}<span class="ok" role="status">Saved.</span>{/if}
-      {#if project}<button type="button" onclick={clearOverrides}>Remove all overrides</button>{/if}
-      <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+        </thead>
+        <tbody>
+          {#each SETTING_FIELDS as s (s.key)}
+            <tr>
+              <td>
+                <label class="field-label" for="s-{s.key}">{s.label}</label>
+                <div class="field-help" id="s-{s.key}-help">{s.help}</div>
+              </td>
+              <td data-label={project ? 'Override' : 'Value'}>
+                {#if s.kind === 'bool'}
+                  <select id="s-{s.key}" class="input input-narrow" aria-describedby="s-{s.key}-help" bind:value={f[s.key]}>
+                    <option value="">inherit</option>
+                    <option value="true">on</option>
+                    <option value="false">off</option>
+                  </select>
+                {:else}
+                  <input
+                    id="s-{s.key}"
+                    class="input value"
+                    aria-describedby="s-{s.key}-help"
+                    type="number"
+                    min={s.kind === 'count' ? 0 : s.kind === 'mib' ? undefined : 1}
+                    step={s.kind === 'mib' ? 'any' : 1}
+                    placeholder="inherit"
+                    bind:value={f[s.key]}
+                  />
+                {/if}
+              </td>
+              <td data-label={project ? 'Inherited' : 'Default'} class="muted">{displayValue(s.key, view.inherited[s.key])}</td>
+              <td data-label="Effective"><strong>{displayValue(s.key, view.effective[s.key])}</strong></td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+    <div class="form-actions">
+      {#if saved}<Status kind="success">Saved.</Status>{/if}
+      {#if project}<Button icon="rotate-ccw" onclick={clearOverrides}>Remove all overrides</Button>{/if}
+      <Button icon="check" variant="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
     </div>
   </form>
+{:else if !error}
+  <Skeleton kind="rows" count={7} label="Loading settings…" />
 {/if}
 
 <ReleaseTriggers />
 
 <style>
-  .lead,
-  .muted {
-    color: var(--muted);
-  }
-  .muted {
-    font-size: 0.85rem;
-  }
   .picker {
-    display: inline-flex;
-    gap: 0.5rem;
-    align-items: center;
-    margin-bottom: 1rem;
+    max-width: 28rem;
   }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-  th,
-  td {
-    text-align: left;
-    padding: 0.5rem;
-    border-bottom: 1px solid var(--border);
-    vertical-align: top;
-  }
-  input,
-  select {
-    font: inherit;
-    padding: 0.3rem;
-    color: inherit;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    width: 9rem;
-  }
-  .actions {
-    display: flex;
-    gap: 0.5rem;
-    justify-content: flex-end;
-    align-items: center;
-    margin-top: 1rem;
-  }
-  .error {
-    color: var(--danger);
-  }
-  .ok {
-    color: var(--success);
+  .value {
+    max-width: 10rem;
   }
 </style>
