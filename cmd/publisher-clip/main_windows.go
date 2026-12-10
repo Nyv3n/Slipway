@@ -85,7 +85,7 @@ func copyLink(raw string) int {
 	}}
 	path, err := Fetch(ctx, client, cfg.BaseURL, cacheDir, l)
 	if err != nil {
-		logger.Printf("fetch %s %s %s: %v", l.Project, l.Version, l.File, err)
+		logger.Printf("fetch %s: %v", l.File, err)
 		message("PublisherMCP: copy failed", fmt.Sprintf("Could not get %s from %s:\n%v", l.File, cfg.BaseURL, err), true)
 		return 1
 	}
@@ -97,7 +97,7 @@ func copyLink(raw string) int {
 	if err := PruneCache(cacheDir, l.SHA256); err != nil {
 		logger.Printf("prune cache: %v", err)
 	}
-	logger.Printf("copied %s %s %s", l.Project, l.Version, l.File)
+	logger.Printf("copied %s", l.File)
 	return 0
 }
 

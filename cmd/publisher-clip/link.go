@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"publishermcp/internal/auth"
 	"publishermcp/internal/domain"
 )
 
@@ -21,17 +22,18 @@ const DefaultBaseURL = "http://127.0.0.1:8484"
 
 const maxLinkLength = 2048
 
-// Link is a validated "copy file" link (contracts/clipboard-helper.md).
+// Link is a validated "copy file" link (contracts/clipboard-helper.md). Token is a single-use
+// download link the website issued to the signed-in person (FR-065); it is a credential, so it is
+// never logged.
 type Link struct {
-	Project string
-	Version string
-	File    string
-	SHA256  string // 64 lowercase hex characters
+	Token  string // pml_ plus 43 base64url characters
+	File   string
+	SHA256 string // 64 lowercase hex characters
 }
 
 var errLink = errors.New("invalid link")
 
-// ParseLink strictly validates a publishermcp://copy link. Only the four documented keys are
+// ParseLink strictly validates a publishermcp://copy link. Only the three documented keys are
 // allowed, each exactly once; names follow the service's own grammar. Any host or path other than
 // "copy" is rejected: the link never decides where the helper fetches from.
 func ParseLink(raw string) (Link, error) {
@@ -50,7 +52,7 @@ func ParseLink(raw string) (Link, error) {
 	if err != nil {
 		return Link{}, fmt.Errorf("%w: query: %w", errLink, err)
 	}
-	allowed := map[string]bool{"project": true, "version": true, "file": true, "sha256": true}
+	allowed := map[string]bool{"token": true, "file": true, "sha256": true}
 	for k, vs := range q {
 		if !allowed[k] {
 			return Link{}, fmt.Errorf("%w: unknown key %q", errLink, k)
@@ -59,12 +61,9 @@ func ParseLink(raw string) (Link, error) {
 			return Link{}, fmt.Errorf("%w: key %q must appear once", errLink, k)
 		}
 	}
-	l := Link{Project: q.Get("project"), Version: q.Get("version"), File: q.Get("file"), SHA256: strings.ToLower(q.Get("sha256"))}
-	if err := domain.ValidateProjectName(l.Project); err != nil {
-		return Link{}, fmt.Errorf("%w: project: %w", errLink, err)
-	}
-	if _, err := domain.ParseVersion(l.Version); err != nil {
-		return Link{}, fmt.Errorf("%w: version: %w", errLink, err)
+	l := Link{Token: q.Get("token"), File: q.Get("file"), SHA256: strings.ToLower(q.Get("sha256"))}
+	if _, err := auth.RequireKind(l.Token, auth.KindDownload); err != nil {
+		return Link{}, fmt.Errorf("%w: token: %w", errLink, err)
 	}
 	if err := domain.ValidateFileName(l.File); err != nil || filepath.Base(l.File) != l.File {
 		return Link{}, fmt.Errorf("%w: file name %q", errLink, l.File)
@@ -112,10 +111,10 @@ func checkBaseURL(s string) (string, error) {
 	return strings.TrimRight(u.String(), "/"), nil
 }
 
-// FileURL is the download URL of the link's file on the configured service.
-func FileURL(base string, l Link) string {
-	return base + "/api/v1/projects/" + url.PathEscape(l.Project) + "/versions/" + url.PathEscape(l.Version) +
-		"/files/" + url.PathEscape(l.File)
+// DownloadURL is the link's single-use download URL on the configured service. The token was
+// validated to be base64url, so it needs no escaping.
+func DownloadURL(base string, l Link) string {
+	return base + "/dl/" + l.Token
 }
 
 // CachePath is where the file is stored: <cache>\<sha256>\<local name>. The name was validated to be

@@ -41,7 +41,7 @@ func Fetch(ctx context.Context, client *http.Client, base, cacheDir string, l Li
 	}
 
 	// The host comes only from the helper's own config (never from the link), so this is not SSRF.
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, FileURL(base, l), nil) // #nosec G704
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, DownloadURL(base, l), nil) // #nosec G704
 	if err != nil {
 		return "", err
 	}
@@ -51,7 +51,7 @@ func Fetch(ctx context.Context, client *http.Client, base, cacheDir string, l Li
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("%w: %s from %s", errStatus, resp.Status, req.URL.Redacted())
+		return "", fmt.Errorf("%w: %s from %s", errStatus, resp.Status, base) // not the URL: it holds the token
 	}
 	if want := `"sha256:` + l.SHA256 + `"`; resp.Header.Get("ETag") != want {
 		return "", fmt.Errorf("%w: ETag %q, link expects %s", errMismatch, resp.Header.Get("ETag"), want)
