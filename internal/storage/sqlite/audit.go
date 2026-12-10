@@ -23,18 +23,35 @@ func AppendAudit(ctx context.Context, tx Tx, e domain.AuditEntry) error {
 	if at.IsZero() {
 		at = time.Now()
 	}
+	// Without an explicit project the entry is linked to the project its action and target name,
+	// looked up in the same transaction (one indexed lookup by the unique name).
 	_, err = tx.ExecContext(ctx,
-		"INSERT INTO audit_entry (at, actor, action, target, details, project_id) VALUES (?, ?, ?, ?, ?, ?)",
-		at.UnixMilli(), e.Actor, e.Action, e.Target, string(details), nullID(e.ProjectID))
+		`INSERT INTO audit_entry (at, actor, action, target, details, project_id)
+		 VALUES (?, ?, ?, ?, ?, COALESCE(?, (SELECT id FROM project WHERE name = ?)))`,
+		at.UnixMilli(), e.Actor, e.Action, e.Target, string(details), nullID(e.ProjectID), domain.AuditProject(e.Action, e.Target))
 	return err
 }
 
 // ListAudit returns up to limit entries older than beforeID (0 = newest), newest first.
 func (d *DB) ListAudit(ctx context.Context, beforeID int64, limit int) ([]domain.AuditEntry, error) {
-	q := "SELECT id, at, actor, action, target, details FROM audit_entry"
+	return d.listAudit(ctx, 0, beforeID, limit)
+}
+
+// ListProjectAudit returns up to limit entries about one project older than beforeID (0 = newest),
+// newest first (FR-105).
+func (d *DB) ListProjectAudit(ctx context.Context, projectID, beforeID int64, limit int) ([]domain.AuditEntry, error) {
+	return d.listAudit(ctx, projectID, beforeID, limit)
+}
+
+func (d *DB) listAudit(ctx context.Context, projectID, beforeID int64, limit int) ([]domain.AuditEntry, error) {
+	q := "SELECT id, at, actor, action, target, details FROM audit_entry WHERE 1 = 1"
 	args := []any{}
+	if projectID > 0 {
+		q += " AND project_id = ?" // audit_entry_project index (project_id, id)
+		args = append(args, projectID)
+	}
 	if beforeID > 0 {
-		q += " WHERE id < ?"
+		q += " AND id < ?"
 		args = append(args, beforeID)
 	}
 	q += " ORDER BY id DESC LIMIT ?"

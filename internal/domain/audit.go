@@ -25,6 +25,29 @@ const (
 	ActorDispatcher = "system:dispatcher"
 )
 
+// AuditProject names the project an audit entry is about, for the project's audit view (FR-105), or
+// "" when it is about none: targets "project:<name>" and "<name>@<version>", or a bare project name
+// for project, version, member and deploy-token actions.
+func AuditProject(action, target string) string {
+	name := ""
+	switch {
+	case strings.HasPrefix(target, "project:"):
+		name = target[len("project:"):]
+	case strings.Contains(target, "@"):
+		name, _, _ = strings.Cut(target, "@")
+	default:
+		for _, prefix := range []string{"project.", "version.", "member.", "deploy-token."} {
+			if strings.HasPrefix(action, prefix) {
+				name = target
+			}
+		}
+	}
+	if ValidateProjectName(name) != nil {
+		return ""
+	}
+	return name
+}
+
 var secretKeyHints = []string{"token", "secret", "password", "webhook", "url", "key", "authorization"}
 
 // RedactDetails returns a copy of details with values of secret-looking keys replaced by "[redacted]".
