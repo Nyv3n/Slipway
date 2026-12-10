@@ -30,6 +30,10 @@ once) and the key that encrypts listener secrets.
 
 ## Hosting for a team
 
+**Quick start:** [SETUP.md](SETUP.md) describes an interactive script for Windows and Linux that does
+the steps below (and a local test instance) with Docker alone. The rest of this section is the
+same setup by hand.
+
 You need a server with Docker, a DNS name pointing at it (ports 80 and 443 reachable, so Caddy can
 get a certificate) and an OpenID Connect provider (Google Workspace, Microsoft Entra ID, Keycloak,
 Authentik, ...).
