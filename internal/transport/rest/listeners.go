@@ -28,16 +28,18 @@ type ListenerSettingsView struct {
 
 // ListenerView is a listener as returned by the API.
 type ListenerView struct {
-	ID        int64                `json:"id"`
-	Name      string               `json:"name"`
-	Kind      string               `json:"kind"`
-	Scope     string               `json:"scope"`
-	Enabled   bool                 `json:"enabled"`
-	Filter    ListenerFilterView   `json:"filter"`
-	Settings  ListenerSettingsView `json:"settings"`
-	Cursor    int64                `json:"cursor"`
-	CreatedAt time.Time            `json:"created_at"`
-	UpdatedAt time.Time            `json:"updated_at"`
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	Scope   string `json:"scope"`
+	Enabled bool   `json:"enabled"`
+	// IncludePrivate: a global listener also receives events of private projects.
+	IncludePrivate bool                 `json:"include_private"`
+	Filter         ListenerFilterView   `json:"filter"`
+	Settings       ListenerSettingsView `json:"settings"`
+	Cursor         int64                `json:"cursor"`
+	CreatedAt      time.Time            `json:"created_at"`
+	UpdatedAt      time.Time            `json:"updated_at"`
 	// Secret is the full signing secret, present only in the response that created or rotated it.
 	Secret string `json:"secret,omitempty"`
 }
@@ -56,7 +58,7 @@ func ListenerViewOf(l domain.Listener) ListenerView {
 		limit = domain.DefaultAttachmentLimit
 	}
 	return ListenerView{
-		ID: l.ID, Name: l.Name, Kind: l.Kind, Scope: l.Scope, Enabled: l.Enabled, Cursor: l.Cursor,
+		ID: l.ID, Name: l.Name, Kind: l.Kind, Scope: l.Scope, Enabled: l.Enabled, IncludePrivate: l.IncludePrivate, Cursor: l.Cursor,
 		Filter: ListenerFilterView{Types: orEmpty(l.Filter.Types), Projects: orEmpty(l.Filter.Projects), Channels: orEmpty(l.Filter.Channels)},
 		Settings: ListenerSettingsView{URL: service.MaskURL(l.Settings.URL), SecretSet: l.Settings.Secret != "",
 			SecretHint: service.MaskSecret(l.Settings.Secret), AttachmentLimit: limit, PublicBaseURL: l.Settings.PublicBaseURL,
@@ -67,12 +69,14 @@ func ListenerViewOf(l domain.Listener) ListenerView {
 
 // ListenerInputView is the body of POST /listeners and PUT /listeners/{id}.
 type ListenerInputView struct {
-	Name     string             `json:"name"`
-	Kind     string             `json:"kind"`
-	Scope    string             `json:"scope"`
-	Enabled  *bool              `json:"enabled"`
-	Filter   ListenerFilterView `json:"filter"`
-	Settings struct {
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	Scope   string `json:"scope"`
+	Enabled *bool  `json:"enabled"`
+	// IncludePrivate: a global listener also receives events of private projects.
+	IncludePrivate bool               `json:"include_private"`
+	Filter         ListenerFilterView `json:"filter"`
+	Settings       struct {
 		URL             *string               `json:"url"`    // omit on update to keep
 		Secret          *string               `json:"secret"` // omit to keep (generated on create); "" = unsigned
 		RotateSecret    bool                  `json:"rotate_secret"`
@@ -84,7 +88,7 @@ type ListenerInputView struct {
 
 func (in ListenerInputView) toService() service.ListenerInput {
 	return service.ListenerInput{
-		Name: in.Name, Kind: in.Kind, Scope: in.Scope, Enabled: in.Enabled,
+		Name: in.Name, Kind: in.Kind, Scope: in.Scope, Enabled: in.Enabled, IncludePrivate: in.IncludePrivate,
 		Filter: domain.ListenerFilter{Types: in.Filter.Types, Projects: in.Filter.Projects, Channels: in.Filter.Channels},
 		URL:    in.Settings.URL, Secret: in.Settings.Secret, RotateSecret: in.Settings.RotateSecret,
 		AttachmentLimit: in.Settings.AttachmentLimit, PublicBaseURL: in.Settings.PublicBaseURL, Discord: in.Settings.Discord,

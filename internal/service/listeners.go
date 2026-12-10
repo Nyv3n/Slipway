@@ -61,6 +61,7 @@ type ListenerInput struct {
 	Kind            string // create only; a listener's kind cannot change
 	Scope           string
 	Enabled         *bool // default true
+	IncludePrivate  bool  // global listeners: also events of private projects
 	Filter          domain.ListenerFilter
 	URL             *string
 	Secret          *string // webhook: own whsec_ secret; "" removes signing
@@ -77,7 +78,7 @@ type ListenerResult struct {
 }
 
 func (s *Listeners) apply(l *domain.Listener, in ListenerInput, creating bool) error {
-	l.Name, l.Scope, l.Filter = in.Name, in.Scope, in.Filter
+	l.Name, l.Scope, l.Filter, l.IncludePrivate = in.Name, in.Scope, in.Filter, in.IncludePrivate
 	l.Settings.AttachmentLimit = in.AttachmentLimit
 	l.Settings.PublicBaseURL = strings.TrimRight(strings.TrimSpace(in.PublicBaseURL), "/")
 	l.Settings.Discord = in.Discord
@@ -136,7 +137,7 @@ func (s *Listeners) secret(l *domain.Listener, in ListenerInput, creating bool) 
 
 func listenerAudit(p Principal, action string, l domain.Listener, now time.Time) domain.AuditEntry {
 	return domain.AuditEntry{At: now, Actor: p.Actor(), Action: action, Target: "listener:" + strconv.FormatInt(l.ID, 10),
-		Details: map[string]any{"name": l.Name, "kind": l.Kind, "scope": l.Scope, "enabled": l.Enabled}}
+		Details: map[string]any{"name": l.Name, "kind": l.Kind, "scope": l.Scope, "enabled": l.Enabled, "include_private": l.IncludePrivate}}
 }
 
 // List returns all listeners (admin).

@@ -42,7 +42,7 @@ func (r *Listeners) seal(id int64, s domain.ListenerSettings) ([]byte, error) {
 	return r.box.Seal(plain, settingsAAD(id))
 }
 
-const listenerCols = "id, name, kind, scope, enabled, filter_json, settings_enc, cursor, created_at, updated_at"
+const listenerCols = "id, name, kind, scope, enabled, include_private, filter_json, settings_enc, cursor, created_at, updated_at"
 
 func (r *Listeners) scan(row rowScanner) (domain.Listener, error) {
 	var (
@@ -51,7 +51,7 @@ func (r *Listeners) scan(row rowScanner) (domain.Listener, error) {
 		sealed           []byte
 		created, updated int64
 	)
-	if err := row.Scan(&l.ID, &l.Name, &l.Kind, &l.Scope, &l.Enabled, &filter, &sealed, &l.Cursor, &created, &updated); err != nil {
+	if err := row.Scan(&l.ID, &l.Name, &l.Kind, &l.Scope, &l.Enabled, &l.IncludePrivate, &filter, &sealed, &l.Cursor, &created, &updated); err != nil {
 		return l, err
 	}
 	l.CreatedAt, l.UpdatedAt = fromMS(created), fromMS(updated)
@@ -95,6 +95,25 @@ func (r *Listeners) EnabledListeners(ctx context.Context) ([]domain.Listener, er
 	return r.list(ctx, r.db.reader, " WHERE enabled = 1")
 }
 
+// PrivateProjects returns the names of private projects; the dispatcher keeps their events from
+// global listeners that do not include them.
+func (r *Listeners) PrivateProjects(ctx context.Context) (map[string]bool, error) {
+	rows, err := r.db.reader.QueryContext(ctx, "SELECT name FROM project WHERE visibility = 'private'")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		out[name] = true
+	}
+	return out, rows.Err()
+}
+
 // Listener returns one listener.
 func (r *Listeners) Listener(ctx context.Context, id int64) (domain.Listener, bool, error) {
 	l, err := r.scan(r.db.reader.QueryRowContext(ctx, "SELECT "+listenerCols+" FROM listener WHERE id = ?", id))
@@ -116,9 +135,9 @@ func (r *Listeners) CreateListener(ctx context.Context, l domain.Listener, audit
 		return l, err
 	}
 	err = r.db.WithTx(ctx, func(tx Tx) error {
-		err := tx.QueryRowContext(ctx, `INSERT INTO listener (name, kind, scope, enabled, filter_json, settings_enc, cursor, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, x'', (SELECT COALESCE(MAX(position), 0) FROM event), ?, ?) RETURNING id, cursor`,
-			l.Name, l.Kind, l.Scope, l.Enabled, string(filter), ms(l.CreatedAt), ms(l.UpdatedAt)).Scan(&l.ID, &l.Cursor)
+		err := tx.QueryRowContext(ctx, `INSERT INTO listener (name, kind, scope, enabled, include_private, filter_json, settings_enc, cursor, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, x'', (SELECT COALESCE(MAX(position), 0) FROM event), ?, ?) RETURNING id, cursor`,
+			l.Name, l.Kind, l.Scope, l.Enabled, l.IncludePrivate, string(filter), ms(l.CreatedAt), ms(l.UpdatedAt)).Scan(&l.ID, &l.Cursor)
 		if isUniqueViolation(err) {
 			return nameTaken(l.Name)
 		}
@@ -151,10 +170,10 @@ func (r *Listeners) UpdateListener(ctx context.Context, l domain.Listener, audit
 	}
 	found := false
 	err = r.db.WithTx(ctx, func(tx Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE listener SET name = ?, scope = ?, filter_json = ?, settings_enc = ?, updated_at = ?,
+		res, err := tx.ExecContext(ctx, `UPDATE listener SET name = ?, scope = ?, include_private = ?, filter_json = ?, settings_enc = ?, updated_at = ?,
 			cursor = CASE WHEN enabled = 0 AND ? = 1 THEN (SELECT COALESCE(MAX(position), 0) FROM event) ELSE cursor END,
 			enabled = ? WHERE id = ?`,
-			l.Name, l.Scope, string(filter), sealed, ms(l.UpdatedAt), l.Enabled, l.Enabled, l.ID)
+			l.Name, l.Scope, l.IncludePrivate, string(filter), sealed, ms(l.UpdatedAt), l.Enabled, l.Enabled, l.ID)
 		if isUniqueViolation(err) {
 			return nameTaken(l.Name)
 		}

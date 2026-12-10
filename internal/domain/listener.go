@@ -86,6 +86,9 @@ type Listener struct {
 	Kind      string
 	Scope     string // "global" or "project:<name>"
 	Enabled   bool
+	// IncludePrivate lets a global listener receive events of private projects (FR-104); a
+	// project listener always receives its own project's events.
+	IncludePrivate bool
 	Filter    ListenerFilter
 	Settings  ListenerSettings
 	Cursor    int64
@@ -122,12 +125,17 @@ type DeliveryAttempt struct {
 // EventMeta is what filters look at.
 type EventMeta struct {
 	Type, Project, Channel string // Channel empty for project events
+	Private                bool   // the project is private
 }
 
 // Matches reports whether the listener receives the event: its scope, its filter, and, for
 // Discord listeners without a type filter, only version.published (contracts/events.md).
 func (l Listener) Matches(e EventMeta) bool {
-	if p, _ := ParseGuideScope(l.Scope); p != "" && p != e.Project {
+	p, _ := ParseGuideScope(l.Scope)
+	if p != "" && p != e.Project {
+		return false
+	}
+	if p == "" && e.Private && !l.IncludePrivate {
 		return false
 	}
 	types := l.Filter.Types
@@ -170,8 +178,12 @@ func ValidateListener(l *Listener) error {
 	if l.Scope == "" {
 		l.Scope = GuideScopeGlobal
 	}
-	if _, err := ParseGuideScope(l.Scope); err != nil {
+	p, err := ParseGuideScope(l.Scope)
+	if err != nil {
 		return Invalid(ProblemInvalidInput, RuleListenerFilter, "scope", l.Scope, "scope must be 'global' or 'project:<name>'.")
+	}
+	if p != "" {
+		l.IncludePrivate = false // only meaningful for global listeners
 	}
 	if err := validateFilter(&l.Filter); err != nil {
 		return err

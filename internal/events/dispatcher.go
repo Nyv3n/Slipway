@@ -24,6 +24,8 @@ type Store interface {
 	SaveProgress(ctx context.Context, deliveryID int64, progress string) error
 	DisableListener(ctx context.Context, id int64, now time.Time, reason string) error
 	ResetInFlight(ctx context.Context) (int64, error)
+	// PrivateProjects names the private projects (FR-104).
+	PrivateProjects(ctx context.Context) (map[string]bool, error)
 }
 
 // Result is the outcome of one delivery attempt as reported by a Sender.
@@ -193,9 +195,21 @@ func (d *Dispatcher) schedule(ctx context.Context) {
 	}
 	cursors := make([]int64, len(listeners))
 	from := listeners[0].Cursor
+	needPrivate := false
 	for i, l := range listeners {
 		cursors[i] = l.Cursor
 		from = min(from, l.Cursor)
+		needPrivate = needPrivate || (l.Scope == domain.GuideScopeGlobal && !l.IncludePrivate)
+	}
+	var private map[string]bool
+	if needPrivate { // only global listeners without include_private need to know
+		var err error
+		if private, err = d.store.PrivateProjects(ctx); err != nil {
+			if ctx.Err() == nil {
+				d.opt.Log.Error("dispatcher: read private projects", "err", err)
+			}
+			return
+		}
 	}
 	for {
 		evs, err := d.store.EventsAfter(ctx, from, scheduleBatch)
@@ -209,14 +223,19 @@ func (d *Dispatcher) schedule(ctx context.Context) {
 			return
 		}
 		last := evs[len(evs)-1].Position
+		metas := make([]domain.EventMeta, len(evs))
+		for j, e := range evs {
+			metas[j] = domain.MetaOf(e)
+			metas[j].Private = private[e.Project]
+		}
 		batch := make([]domain.DeliverySchedule, 0, len(listeners))
 		for i, l := range listeners {
 			if cursors[i] >= last {
 				continue
 			}
 			s := domain.DeliverySchedule{ListenerID: l.ID, Cursor: last}
-			for _, e := range evs {
-				if e.Position > cursors[i] && l.Matches(domain.MetaOf(e)) {
+			for j, e := range evs {
+				if e.Position > cursors[i] && l.Matches(metas[j]) {
 					s.Positions = append(s.Positions, e.Position)
 				}
 			}
