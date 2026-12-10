@@ -211,6 +211,12 @@
         {/each}
       </select>
     </label>
+    {#if form.project === ''}
+      <label class="check">
+        <input type="checkbox" bind:checked={form.includePrivate} />
+        Include private projects (their events reach everyone who sees this channel or endpoint)
+      </label>
+    {/if}
 
     <fieldset>
       <legend>Events {form.kind === 'discord' ? '(none selected: releases only)' : '(none selected: all)'}</legend>

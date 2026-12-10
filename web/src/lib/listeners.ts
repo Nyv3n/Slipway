@@ -163,6 +163,8 @@ export interface ListenerView {
   kind: Kind;
   scope: string;
   enabled: boolean;
+  /** Global listeners: also events of private projects (FR-105). */
+  include_private: boolean;
   filter: ListenerFilter;
   settings: {
     url: string; // masked
@@ -207,6 +209,7 @@ export interface ListenerForm {
   name: string;
   kind: Kind;
   project: string; // '' = all projects (global scope)
+  includePrivate: boolean; // global scope only
   enabled: boolean;
   url: string; // '' on edit keeps the stored URL
   secretMode: SecretMode;
@@ -225,6 +228,7 @@ export function emptyForm(kind: Kind = 'discord'): ListenerForm {
     name: '',
     kind,
     project: '',
+    includePrivate: false,
     enabled: true,
     url: '',
     secretMode: 'generate',
@@ -242,6 +246,7 @@ export function formOf(l: ListenerView): ListenerForm {
     name: l.name,
     kind: l.kind,
     project: l.scope.startsWith('project:') ? l.scope.slice('project:'.length) : '',
+    includePrivate: l.include_private,
     enabled: l.enabled,
     url: '',
     secretMode: l.settings.secret_set ? 'keep' : 'none',
@@ -269,6 +274,7 @@ export function toBody(f: ListenerForm, creating: boolean): Record<string, unkno
   const body: Record<string, unknown> = {
     name: f.name.trim(),
     scope: f.project === '' ? 'global' : `project:${f.project}`,
+    include_private: f.project === '' && f.includePrivate,
     enabled: f.enabled,
     filter: { types: f.types, channels: f.channels, projects: f.project === '' ? f.projects : [] },
     settings,
