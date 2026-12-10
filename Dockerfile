@@ -27,7 +27,9 @@ COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml web/.npmrc ./
 # /pnpm-store/v11. The release-age and trust policies need full registry metadata, which only an
 # online install has; they are enforced on the host, where every lockfile change is installed and
 # verified. Here pnpm installs exactly those lockfile entries, integrity-checked, without network.
-RUN --network=none --mount=type=bind,from=pnpmstore,target=/pnpm-store/v11 \
+# The mount is "rw" (writes are discarded): pnpm reads the store index, an SQLite database in WAL
+# mode, which cannot be opened in a read-only directory unless its -wal and -shm files happen to exist.
+RUN --network=none --mount=type=bind,from=pnpmstore,target=/pnpm-store/v11,rw \
     pnpm install --offline --frozen-lockfile --store-dir=/pnpm-store --package-import-method=copy \
       --config.trust-policy=off --config.minimum-release-age=0
 COPY web/index.html web/svelte.config.js web/vite.config.ts web/tsconfig.json ./
