@@ -35,11 +35,15 @@ func (d *DB) CreateProject(ctx context.Context, p domain.Project, tokenHash [32]
 	if p.Visibility == "" {
 		p.Visibility = domain.VisibilityInternal
 	}
+	var hash any = tokenHash[:]
+	if tokenHash == ([32]byte{}) {
+		hash = nil // people and their agents need no project token
+	}
 	err := d.WithTx(ctx, func(tx Tx) error {
 		err := tx.QueryRowContext(ctx, `INSERT INTO project
 			(name, display_name, description, token_hash, token_hint, visibility, state, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-			p.Name, p.DisplayName, p.Description, tokenHash[:], p.TokenHint, p.Visibility, p.State, ms(p.CreatedAt), ms(p.UpdatedAt)).Scan(&p.ID)
+			p.Name, p.DisplayName, p.Description, hash, p.TokenHint, p.Visibility, p.State, ms(p.CreatedAt), ms(p.UpdatedAt)).Scan(&p.ID)
 		if isUniqueViolation(err) {
 			return domain.Conflict(domain.ProblemProjectExists, fmt.Sprintf(
 				"Project %q is already registered. Use the token in .publisher/credentials, or ask the admin "+

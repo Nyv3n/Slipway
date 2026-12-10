@@ -46,9 +46,16 @@ type HandshakeResult struct {
 	NextSteps             string
 }
 
-// Handshake registers a new project and issues its token (FR-001..FR-003). Any caller may register
-// (FR-002); an existing name is rejected.
-func (s *Projects) Handshake(ctx context.Context, in HandshakeInput) (HandshakeResult, error) {
+// Handshake registers a new project (FR-001..FR-003); an existing name is rejected. A signed-in
+// person or their agent becomes its maintainer and gets no token (FR-106, FR-108); other callers of
+// the single-user version receive a project token once.
+func (s *Projects) Handshake(ctx context.Context, p Principal, in HandshakeInput) (HandshakeResult, error) {
+	switch {
+	case p.AccountID != 0 && !p.Subject().CanCreateProject():
+		return HandshakeResult{}, domain.Forbidden("Registering a project needs an agent with 'publish' scope.")
+	case p.Kind == DeployPrincipal:
+		return HandshakeResult{}, domain.Forbidden("Deploy tokens cannot register projects; a signed-in person or their agent does.")
+	}
 	in.Name = strings.TrimSpace(in.Name)
 	if err := domain.ValidateProjectName(in.Name); err != nil {
 		return HandshakeResult{}, err
@@ -64,13 +71,25 @@ func (s *Projects) Handshake(ctx context.Context, in HandshakeInput) (HandshakeR
 		return HandshakeResult{}, err
 	}
 
+	now := s.now().UTC()
+	if p.AccountID != 0 {
+		proj, err := s.store.CreateProject(ctx, domain.Project{
+			Name: in.Name, DisplayName: in.DisplayName, Description: in.Description, CreatedAt: now, UpdatedAt: now,
+		}, [32]byte{}, p.AccountID, domain.AuditEntry{At: now, Actor: p.Actor(), Action: "project.create", Target: in.Name,
+			Details: map[string]any{"display_name": in.DisplayName}})
+		if err != nil {
+			return HandshakeResult{}, err
+		}
+		return HandshakeResult{Project: proj, NextSteps: "Registered; " + p.Login + " is its maintainer. No token is needed: " +
+			"pass project=\"" + proj.Name + "\" to the tools. Servers and CI use deploy tokens, which a maintainer creates on " +
+			"the project page. Next, run the release setup: call release_policy with this project and follow it."}, nil
+	}
 	token, hash, err := auth.NewToken(auth.KindProject)
 	if err != nil {
 		return HandshakeResult{}, err
 	}
-	now := s.now().UTC()
 	actor := domain.ProjectActor(in.Name)
-	p, err := s.store.CreateProject(ctx, domain.Project{
+	proj, err := s.store.CreateProject(ctx, domain.Project{
 		Name: in.Name, DisplayName: in.DisplayName, Description: in.Description,
 		TokenHint: auth.Hint(token), CreatedAt: now, UpdatedAt: now,
 	}, hash, 0, domain.AuditEntry{At: now, Actor: actor, Action: "project.create", Target: in.Name,
@@ -79,10 +98,10 @@ func (s *Projects) Handshake(ctx context.Context, in HandshakeInput) (HandshakeR
 		return HandshakeResult{}, err
 	}
 	return HandshakeResult{
-		Project:               p,
+		Project:               proj,
 		Token:                 token,
 		CredentialFile:        CredentialFile,
-		CredentialFileContent: credentialFileContent(p.Name, token),
+		CredentialFileContent: credentialFileContent(proj.Name, token),
 		GitignoreLine:         GitignoreLine,
 		NextSteps: "1. Write the credential file content to " + CredentialFile + " in the project root (create the " +
 			".publisher folder). 2. Add the line `" + GitignoreLine + "` to .gitignore so the token is never committed. " +

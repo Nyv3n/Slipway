@@ -35,7 +35,7 @@ func (a *API) registerProjects() {
 		if err := DecodeJSON(w, r, &in); err != nil {
 			return err
 		}
-		res, err := a.deps.Handshake.Handshake(r.Context(), service.HandshakeInput(in))
+		res, err := a.deps.Handshake.Handshake(r.Context(), service.PrincipalFrom(r.Context()), service.HandshakeInput(in))
 		if err != nil {
 			return err
 		}

@@ -249,12 +249,13 @@ func result(v any) (*sdk.CallToolResult, any, error) {
 }
 
 func (t *tools) handshake(ctx context.Context, req *sdk.CallToolRequest, in handshakeInput) (*sdk.CallToolResult, any, error) {
-	res, err := t.d.Handshake.Handshake(ctx, service.HandshakeInput(in))
+	p, _ := t.principal(ctx, req, "")
+	res, err := t.d.Handshake.Handshake(ctx, p, service.HandshakeInput(in))
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
 	v := rest.HandshakeViewOf(res)
-	if p, _ := t.principal(ctx, req, ""); p.Kind == service.AgentPrincipal {
+	if p.Kind == service.AgentPrincipal && p.AccountID == 0 {
 		// An approved agent needs no project token, so none is handed out (FR-097); the admin can
 		// issue one on the website for REST use.
 		v.Token, v.CredentialFile, v.CredentialFileContent, v.GitignoreLine = "", "", "", ""
