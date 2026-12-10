@@ -81,19 +81,19 @@ type ListenerSettings struct {
 
 // Listener is a configured event target.
 type Listener struct {
-	ID        int64
-	Name      string
-	Kind      string
-	Scope     string // "global" or "project:<name>"
-	Enabled   bool
+	ID      int64
+	Name    string
+	Kind    string
+	Scope   string // "global" or "project:<name>"
+	Enabled bool
 	// IncludePrivate lets a global listener receive events of private projects (FR-104); a
 	// project listener always receives its own project's events.
 	IncludePrivate bool
-	Filter    ListenerFilter
-	Settings  ListenerSettings
-	Cursor    int64
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	Filter         ListenerFilter
+	Settings       ListenerSettings
+	Cursor         int64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // Delivery is one event for one listener.
