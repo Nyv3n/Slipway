@@ -1,13 +1,16 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import CopyButton from '../components/CopyButton.svelte';
+  import { openHelper } from '../lib/clipboard';
   import {
     absoluteURL,
+    downloadLinkPath,
     formatBytes,
     helperLink,
     shortHash,
     sortFiles,
     versionPath,
+    type DownloadLink,
     type FileInfo,
     type Version,
   } from '../lib/browse';
@@ -23,6 +26,19 @@
   let v = $state<Version | null>(null);
   let error = $state('');
   let showHelperNote = $state(false);
+
+  // copyFile asks for a single-use download link, then hands it to the clipboard helper (FR-065).
+  let copyError = $state('');
+  async function copyFile(f: FileInfo) {
+    showHelperNote = true;
+    copyError = '';
+    try {
+      const l = await api.post<DownloadLink>(downloadLinkPath(f));
+      openHelper(helperLink(l));
+    } catch (e) {
+      copyError = e instanceof Error ? e.message : String(e);
+    }
+  }
 
   const files = $derived(sortFiles(v?.files ?? []));
 
@@ -101,13 +117,14 @@
             <td class="actions">
               <a class="button primary" href={f.download_path} download={f.name}>Download</a>
               <CopyButton label="Copy link" title="Copy the download link of {f.name}" text={() => fileURL(f)} />
-              <a class="button" href={helperLink(v.project, v.version, f)} onclick={() => (showHelperNote = true)}
-                title="Put the file itself on the clipboard (needs the PublisherMCP clipboard helper)">Copy file</a>
+              <button type="button" class="button" onclick={() => copyFile(f)}
+                title="Put the file itself on the clipboard (needs the PublisherMCP clipboard helper)">Copy file</button>
             </td>
           </tr>
         {/each}
       </tbody>
     </table>
+    {#if copyError}<p class="error" role="alert">{copyError}</p>{/if}
     <p class="note" class:highlight={showHelperNote}>
       <strong>Copy file</strong> puts the file itself on the Windows clipboard, ready to paste into Explorer, Discord or a
       server panel. It needs the clipboard helper: run <code>publisher-clip.exe install</code> once (no admin rights

@@ -29,3 +29,8 @@ function legacyCopy(text: string, doc: Document): void {
     ta.remove();
   }
 }
+
+/** openHelper hands a publishermcp:// link to the clipboard helper registered with Windows. */
+export function openHelper(link: string, win: Window = window): void {
+  win.location.href = link;
+}

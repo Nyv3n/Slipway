@@ -126,12 +126,26 @@ export function absoluteURL(path: string, origin: string): string {
   return new URL(path, origin).toString();
 }
 
+/** DownloadLink is a single-use, 60-second link the service issues for the clipboard helper. */
+export interface DownloadLink {
+  url: string;
+  token: string;
+  expires_at: string;
+  file: string;
+  sha256: string;
+}
+
+/** downloadLinkPath is where to ask for a download link to a file (FR-065). */
+export function downloadLinkPath(f: FileInfo): string {
+  return `${f.download_path}/download-link`;
+}
+
 /**
- * helperLink builds the clipboard helper link (contracts/clipboard-helper.md). The helper ignores
- * any host in it and fetches only from its configured service.
+ * helperLink builds the clipboard helper link from an issued download link
+ * (contracts/clipboard-helper.md). The helper fetches only from its configured service.
  */
-export function helperLink(project: string, version: string, f: FileInfo): string {
-  const q = new URLSearchParams({ project, version, file: f.name, sha256: f.sha256 });
+export function helperLink(l: DownloadLink): string {
+  const q = new URLSearchParams({ token: l.token, file: l.file, sha256: l.sha256 });
   return `publishermcp://copy?${q.toString()}`;
 }
 
