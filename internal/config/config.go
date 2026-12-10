@@ -236,8 +236,16 @@ func (c Config) validateSignIn() []error {
 		return nil
 	}
 	var errs []error
-	if u, err := url.Parse(c.OIDCIssuer); err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && isLoopbackHost(u.Hostname()))) &&
-		!(u.Scheme == "http" && c.devIssuerAllowed()) {
+	issuerOK := false
+	if u, err := url.Parse(c.OIDCIssuer); err == nil && u.Host != "" {
+		switch u.Scheme {
+		case "https":
+			issuerOK = true
+		case "http":
+			issuerOK = isLoopbackHost(u.Hostname()) || c.devIssuerAllowed()
+		}
+	}
+	if !issuerOK {
 		errs = append(errs, fmt.Errorf("oidc_issuer %q must be an https URL (http only for a loopback or development provider)", c.OIDCIssuer))
 	}
 	if c.OIDCClientID == "" {
