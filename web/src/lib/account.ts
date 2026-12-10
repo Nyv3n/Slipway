@@ -33,7 +33,7 @@ export function signInURL(hash: string): string {
 
 /** initials for the account button ("Ada Lovelace" → "AL", falling back to the email). */
 export function initials(me: Me): string {
-  const words = (me.name.trim() || me.email).split(/[\s@._-]+/).filter((w) => w !== '');
+  const words = (me.name.trim() || me.email).split(/[^\p{L}\p{N}]+/u).filter((w) => w !== '');
   return words
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase() ?? '')

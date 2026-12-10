@@ -1,5 +1,5 @@
 // Reactive view of the current hash route. Pure matching lives in router.ts (unit-tested).
-import { matchRoute, type Route, type RouteDef } from './router';
+import { matchRoute, routeQuery, type Route, type RouteDef } from './router';
 
 export const routes: readonly RouteDef[] = [
   { name: 'projects', pattern: '/' },
@@ -15,14 +15,22 @@ export const routes: readonly RouteDef[] = [
   { name: 'authorize', pattern: '/authorize' }, // OAuth consent (query after '?')
 ];
 
-const state = $state<{ route: Route }>({ route: matchRoute(routes, location.hash) });
+const state = $state<{ route: Route; query: URLSearchParams }>({
+  route: matchRoute(routes, location.hash),
+  query: routeQuery(location.hash),
+});
 
 window.addEventListener('hashchange', () => {
   state.route = matchRoute(routes, location.hash);
+  state.query = routeQuery(location.hash);
 });
 
 export const current = {
   get route(): Route {
     return state.route;
+  },
+  /** Query parameters after '?' in the hash, e.g. the selected tab of a project. */
+  get query(): URLSearchParams {
+    return state.query;
   },
 };
