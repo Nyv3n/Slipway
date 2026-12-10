@@ -189,6 +189,7 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	sw.Register(sweeper.TrashJob(db, signal.Notify, opt.Now, log))
 	sw.Register(sweeper.BlobsJob(db, blobs, opt.Now, log))
 	sw.Register(sweeper.OrphansJob(db, blobs, opt.Now, log))
+	sw.Register(sweeper.AccessJob(db, opt.Now, log))
 	return &App{Handler: handler, DB: db, Blobs: blobs, MCP: mcpServer, Publish: publish, Sweeper: sw,
 		Dispatcher: dispatcher, Hub: hub, Signal: signal}, nil
 }
