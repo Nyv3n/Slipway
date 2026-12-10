@@ -31,11 +31,13 @@ type Deps struct {
 	Handshake *service.Projects
 	Publish   *service.Publish
 	Browse    *service.Browse
-	Preview   *service.Preview
-	Guide     *service.Guide
-	Listeners *service.Listeners
-	Lifecycle *service.Lifecycle
-	Settings  *service.Settings
+	// DownloadLinks issues single-use links for the clipboard helper (FR-065).
+	DownloadLinks *service.DownloadLinks
+	Preview       *service.Preview
+	Guide         *service.Guide
+	Listeners     *service.Listeners
+	Lifecycle     *service.Lifecycle
+	Settings      *service.Settings
 	// ReleasePolicies serves the project release policy (FR-094).
 	ReleasePolicies *service.ReleasePolicies
 	// ReleaseTriggers serves the release trigger catalog (FR-098).
@@ -184,6 +186,9 @@ func Root(d Deps, api *API, mcp http.Handler, web http.Handler) http.Handler {
 		root.Handle("/oauth/", oauth)
 	}
 	root.Handle("/mcp", withRateLimit(api.limiter, d.Log, mcp))
+	if d.DownloadLinks != nil {
+		root.Handle("GET /dl/{token}", withRateLimit(api.limiter, d.Log, api.DownloadLinkHandler()))
+	}
 	if d.SignIn != nil {
 		root.Handle("/auth/", api.SignInHandler())
 	}

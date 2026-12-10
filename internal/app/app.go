@@ -162,6 +162,7 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		Handshake:       projects,
 		Publish:         publish,
 		Browse:          browse,
+		DownloadLinks:   service.NewDownloadLinks(browse, now),
 		Preview:         preview,
 		Guide:           guide,
 		Listeners:       listenerSvc,

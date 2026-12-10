@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"publishermcp/internal/domain"
 	"publishermcp/internal/service"
@@ -97,20 +98,64 @@ func (a *API) registerBrowse() {
 		if err != nil {
 			return err
 		}
-		defer func() { _ = dl.Content.Close() }()
-		h := w.Header()
-		h.Set("Content-Type", dl.File.ContentType)
-		h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": dl.File.Name}))
-		h.Set("ETag", `"sha256:`+dl.File.SHA256Hex()+`"`)
-		digest := base64.StdEncoding.EncodeToString(dl.File.SHA256[:])
-		h.Set("Repr-Digest", "sha-256=:"+digest+":")
-		h.Set("Digest", "sha-256="+digest)
-		h.Set("Cache-Control", "public, max-age=31536000, immutable") // published files never change
-		// ServeContent handles Range, If-None-Match (against the ETag above) and HEAD, and streams
-		// with a constant-size buffer.
-		http.ServeContent(w, r, "", dl.Version.PublishedAt, dl.Content)
+		// Published files never change, but they are private to readers: only the browser may cache.
+		serveFile(w, r, dl, "private, max-age=31536000, immutable")
 		return nil
 	})
+
+	a.HandleFunc("POST /api/v1/projects/{project}/versions/{version}/files/{file}/download-link", func(w http.ResponseWriter, r *http.Request) error {
+		if a.deps.DownloadLinks == nil {
+			return domain.NotFound("Download links are not available.")
+		}
+		l, err := a.deps.DownloadLinks.Issue(r.Context(), service.PrincipalFrom(r.Context()),
+			r.PathValue("project"), r.PathValue("version"), r.PathValue("file"))
+		if err != nil {
+			return err
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		WriteJSON(w, http.StatusCreated, DownloadLinkView{
+			URL: strings.TrimSuffix(a.deps.PublicBaseURL, "/") + "/dl/" + l.Token, Token: l.Token, ExpiresAt: l.ExpiresAt,
+			File: l.File.Name, SHA256: l.File.SHA256Hex(),
+		})
+		return nil
+	})
+}
+
+// DownloadLinkView is a single-use, 60-second link to one file (FR-065).
+type DownloadLinkView struct {
+	URL       string    `json:"url"`
+	Token     string    `json:"token"`
+	ExpiresAt time.Time `json:"expires_at"`
+	File      string    `json:"file"`
+	SHA256    string    `json:"sha256"`
+}
+
+// DownloadLinkHandler serves GET /dl/{token}: the token is the credential (the clipboard helper has
+// no session), works once and expires after 60 seconds.
+func (a *API) DownloadLinkHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		dl, err := a.deps.DownloadLinks.Redeem(r.Context(), r.PathValue("token"))
+		if err != nil {
+			WriteProblem(w, r, a.deps.Log, err)
+			return
+		}
+		serveFile(w, r, dl, "no-store")
+	})
+}
+
+// serveFile streams a published file with its checksum headers. ServeContent handles Range,
+// If-None-Match (against the ETag) and HEAD, and streams with a constant-size buffer.
+func serveFile(w http.ResponseWriter, r *http.Request, dl service.Download, cacheControl string) {
+	defer func() { _ = dl.Content.Close() }()
+	h := w.Header()
+	h.Set("Content-Type", dl.File.ContentType)
+	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": dl.File.Name}))
+	h.Set("ETag", `"sha256:`+dl.File.SHA256Hex()+`"`)
+	digest := base64.StdEncoding.EncodeToString(dl.File.SHA256[:])
+	h.Set("Repr-Digest", "sha-256=:"+digest+":")
+	h.Set("Digest", "sha-256="+digest)
+	h.Set("Cache-Control", cacheControl)
+	http.ServeContent(w, r, "", dl.Version.PublishedAt, dl.Content)
 }
 
 func writeText(w http.ResponseWriter, contentType, body string) {
