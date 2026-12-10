@@ -161,3 +161,28 @@ func insertMaintainer(ctx context.Context, tx Tx, projectID, accountID int64, ad
 		VALUES (?, ?, 'maintainer', ?, ?) ON CONFLICT DO NOTHING`, projectID, accountID, addedBy, ms(now))
 	return err
 }
+
+// SetProjectVisibility changes who may read a project (FR-105) with its audit entry.
+func (d *DB) SetProjectVisibility(ctx context.Context, projectID int64, v domain.Visibility, now time.Time, audit domain.AuditEntry) error {
+	return d.WithTx(ctx, func(tx Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE project SET visibility = ?, updated_at = ? WHERE id = ?", v, ms(now), projectID); err != nil {
+			return err
+		}
+		audit.ProjectID = projectID
+		audit.Details = map[string]any{"visibility": string(v)}
+		return AppendAudit(ctx, tx, audit)
+	})
+}
+
+// AccountRoles returns the account's memberships (for /me).
+func (d *DB) AccountRoles(ctx context.Context, accountID int64) (map[string]domain.Role, error) {
+	out := map[string]domain.Role{}
+	err := scanRows(ctx, d.reader, func(r rowScanner) error {
+		var name, role string
+		err := r.Scan(&name, &role)
+		out[name] = domain.Role(role)
+		return err
+	}, `SELECT p.name, m.role FROM project_member m JOIN project p ON p.id = m.project_id
+		WHERE m.account_id = ? AND p.state = 'active'`, accountID)
+	return out, err
+}
