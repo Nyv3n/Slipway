@@ -6,14 +6,12 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"publishermcp/internal/domain"
-	"publishermcp/internal/service"
 	"publishermcp/internal/transport/rest"
 )
 
 type lifecycleInput struct {
-	ProjectToken string `json:"project_token,omitempty"`
-	Version      string `json:"version"`
-	Project      string `json:"project,omitempty" jsonschema:"Project name; required unless you pass a project token (which implies its project)."`
+	Version string `json:"version"`
+	Project string `json:"project,omitempty" jsonschema:"Project name."`
 }
 
 const descLifecycleVersion = "Exact version to change (build metadata after `+` is ignored for lookup): " + descVersionGrammar
@@ -23,7 +21,7 @@ func RegisterLifecycleTools(s *Server, d Deps) {
 	t := &tools{d: d}
 	srv := s.SDK()
 	schema := func() any {
-		return schemaFor[lifecycleInput](map[string]string{"project_token": descProjectToken, "version": descLifecycleVersion})
+		return schemaFor[lifecycleInput](map[string]string{"version": descLifecycleVersion})
 	}
 	sdk.AddTool(srv, &sdk.Tool{
 		Name:  "yank_version",
@@ -60,15 +58,11 @@ func RegisterLifecycleTools(s *Server, d Deps) {
 
 func (t *tools) lifecycle(action string) func(context.Context, *sdk.CallToolRequest, lifecycleInput) (*sdk.CallToolResult, any, error) {
 	return func(ctx context.Context, req *sdk.CallToolRequest, in lifecycleInput) (*sdk.CallToolResult, any, error) {
-		p, err := t.principal(ctx, req, in.ProjectToken)
+		p, err := t.principal(req)
 		if err != nil {
 			return ToolError(err), nil, nil
 		}
-		project := in.Project
-		if p.Kind == service.ProjectPrincipal && project == "" {
-			project = p.ProjectName
-		}
-		rec, err := t.d.Lifecycle.ChangeVersion(ctx, p, project, in.Version, action)
+		rec, err := t.d.Lifecycle.ChangeVersion(ctx, p, in.Project, in.Version, action)
 		if err != nil {
 			return ToolError(err), nil, nil
 		}

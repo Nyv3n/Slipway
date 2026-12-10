@@ -11,9 +11,9 @@ import (
 
 // ProjectStore persists projects (implemented by storage/sqlite).
 type ProjectStore interface {
-	CreateProject(ctx context.Context, p domain.Project, tokenHash [32]byte, creator int64, audit domain.AuditEntry) (domain.Project, error)
+	CreateProject(ctx context.Context, p domain.Project, creator int64, audit domain.AuditEntry) (domain.Project, error)
 	ProjectByName(ctx context.Context, name string) (domain.Project, bool, error)
-	ListProjects(ctx context.Context, includeTrashed bool) ([]domain.ProjectSummary, error)
+	ListProjects(ctx context.Context, includeTrashed bool, scope domain.ReadScope) ([]domain.ProjectSummary, error)
 	ProjectSummary(ctx context.Context, p domain.Project) (domain.ProjectSummary, error)
 }
 

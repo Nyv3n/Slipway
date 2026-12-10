@@ -90,7 +90,7 @@ func (a *API) registerPublish() {
 			return err
 		}
 		res, err := a.deps.Publish.Prepare(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project"),
-			PrepareFiles(in.Files), RequestBaseURL(a.deps.LocalBaseURL, r))
+			PrepareFiles(in.Files), RequestBaseURL(a.deps.PublicBaseURL, r))
 		if err != nil {
 			return err
 		}
@@ -140,7 +140,7 @@ func (a *API) registerPublish() {
 		}
 		view := VersionViewOf(rec, true)
 		w.Header().Set("Location", view.APIPath)
-		WriteJSON(w, http.StatusCreated, map[string]any{"version": view, "url": RequestBaseURL(a.deps.LocalBaseURL, r) + view.WebPath})
+		WriteJSON(w, http.StatusCreated, map[string]any{"version": view, "url": RequestBaseURL(a.deps.PublicBaseURL, r) + view.WebPath})
 		return nil
 	})
 }

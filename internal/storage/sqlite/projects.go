@@ -9,7 +9,7 @@ import (
 	"publishermcp/internal/domain"
 )
 
-const projectCols = "id, name, display_name, description, token_hint, visibility, state, trashed_at, purge_at, created_at, updated_at"
+const projectCols = "id, name, display_name, description, visibility, state, trashed_at, purge_at, created_at, updated_at"
 
 type rowScanner interface{ Scan(dest ...any) error }
 
@@ -20,39 +20,34 @@ func scanProject(r rowScanner) (domain.Project, error) {
 		created, updated int64
 		vis              string
 	)
-	err := r.Scan(&p.ID, &p.Name, &p.DisplayName, &p.Description, &p.TokenHint, &vis, &p.State, &trashed, &purge, &created, &updated)
+	err := r.Scan(&p.ID, &p.Name, &p.DisplayName, &p.Description, &vis, &p.State, &trashed, &purge, &created, &updated)
 	p.Visibility = domain.Visibility(vis)
 	p.TrashedAt, p.PurgeAt = fromNullMS(trashed), fromNullMS(purge)
 	p.CreatedAt, p.UpdatedAt = fromMS(created), fromMS(updated)
 	return p, err
 }
 
-// CreateProject inserts an active project with its token hash, its creator (an account id, 0 for
-// none) as maintainer and the audit entry in one transaction. A taken name (including a trashed
-// project's) yields a project-exists conflict.
-func (d *DB) CreateProject(ctx context.Context, p domain.Project, tokenHash [32]byte, creator int64, audit domain.AuditEntry) (domain.Project, error) {
+// CreateProject inserts an active project with its creator (an account id) as maintainer and the
+// audit entry in one transaction. A taken name (including a trashed project's) yields a
+// project-exists conflict.
+func (d *DB) CreateProject(ctx context.Context, p domain.Project, creator int64, audit domain.AuditEntry) (domain.Project, error) {
 	p.State = domain.ProjectActive
 	if p.Visibility == "" {
 		p.Visibility = domain.VisibilityInternal
 	}
-	var hash any = tokenHash[:]
-	if tokenHash == ([32]byte{}) {
-		hash = nil // people and their agents need no project token
-	}
 	err := d.WithTx(ctx, func(tx Tx) error {
 		err := tx.QueryRowContext(ctx, `INSERT INTO project
-			(name, display_name, description, token_hash, token_hint, visibility, state, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-			p.Name, p.DisplayName, p.Description, hash, p.TokenHint, p.Visibility, p.State, ms(p.CreatedAt), ms(p.UpdatedAt)).Scan(&p.ID)
+			(name, display_name, description, visibility, state, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+			p.Name, p.DisplayName, p.Description, p.Visibility, p.State, ms(p.CreatedAt), ms(p.UpdatedAt)).Scan(&p.ID)
 		if isUniqueViolation(err) {
 			return domain.Conflict(domain.ProblemProjectExists, fmt.Sprintf(
-				"Project %q is already registered. Use the token in .publisher/credentials, or ask the admin "+
-					"to rotate the project token if it was lost.", p.Name))
+				"Project %q is already registered. Ask one of its maintainers to add you as a member, or pick another name.", p.Name))
 		}
 		if err != nil {
 			return fmt.Errorf("insert project: %w", err)
 		}
-		if creator != 0 {
+		if creator != 0 { // 0 only in storage tests
 			if err := insertMaintainer(ctx, tx, p.ID, creator, audit.Actor, p.CreatedAt); err != nil {
 				return err
 			}
@@ -72,24 +67,15 @@ func (d *DB) ProjectByName(ctx context.Context, name string) (domain.Project, bo
 	return p, err == nil, err
 }
 
-// ProjectByTokenHash resolves an active project's token (rest.ProjectTokenResolver).
-func (d *DB) ProjectByTokenHash(ctx context.Context, hash [32]byte) (id int64, name string, ok bool, err error) {
-	err = d.reader.QueryRowContext(ctx,
-		"SELECT id, name FROM project WHERE token_hash = ? AND state = 'active'", hash[:]).Scan(&id, &name)
-	if errors.Is(err, sql.ErrNoRows) {
-		return 0, "", false, nil
-	}
-	return id, name, err == nil, err
-}
-
 // ListProjects returns projects ordered by name with their latest published (not yanked or
 // trashed) release and latest version per pre-release channel.
-func (d *DB) ListProjects(ctx context.Context, includeTrashed bool) ([]domain.ProjectSummary, error) {
-	q := "SELECT " + projectCols + " FROM project"
+func (d *DB) ListProjects(ctx context.Context, includeTrashed bool, scope domain.ReadScope) ([]domain.ProjectSummary, error) {
+	where, args := readScopeWhere(scope)
+	q := "SELECT " + projectCols + " FROM project WHERE " + where
 	if !includeTrashed {
-		q += " WHERE state = 'active'"
+		q += " AND state = 'active'"
 	}
-	out, index, err := d.queryProjects(ctx, q+" ORDER BY name")
+	out, index, err := d.queryProjects(ctx, q+" ORDER BY name", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -166,8 +152,41 @@ func (d *DB) latestVersions(ctx context.Context, projectID int64, target func(pr
 	return rows.Err()
 }
 
-func (d *DB) queryProjects(ctx context.Context, q string) ([]domain.ProjectSummary, map[int64]int, error) {
-	rows, err := d.reader.QueryContext(ctx, q)
+// readScopeWhere is the SQL condition on project rows selecting what scope may read (FR-105).
+func readScopeWhere(s domain.ReadScope) (string, []any) {
+	switch {
+	case s.All:
+		return "1", nil
+	case s.AccountID != 0:
+		return "(visibility = 'internal' OR id IN (SELECT project_id FROM project_member WHERE account_id = ?))", []any{s.AccountID}
+	case s.ProjectID != 0:
+		return "id = ?", []any{s.ProjectID}
+	default:
+		return "0", nil
+	}
+}
+
+// ReadableProjects returns the names of the active projects scope may read; all is true when it
+// may read every project (names is nil then).
+func (d *DB) ReadableProjects(ctx context.Context, scope domain.ReadScope) (names map[string]struct{}, all bool, err error) {
+	if scope.All {
+		return nil, true, nil
+	}
+	where, args := readScopeWhere(scope)
+	names = map[string]struct{}{}
+	err = scanRows(ctx, d.reader, func(r rowScanner) error {
+		var n string
+		if err := r.Scan(&n); err != nil {
+			return err
+		}
+		names[n] = struct{}{}
+		return nil
+	}, "SELECT name FROM project WHERE state = 'active' AND "+where, args...)
+	return names, false, err
+}
+
+func (d *DB) queryProjects(ctx context.Context, q string, args ...any) ([]domain.ProjectSummary, map[int64]int, error) {
+	rows, err := d.reader.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, nil, err
 	}

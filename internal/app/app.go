@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -85,13 +86,21 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	if err != nil {
 		return nil, err
 	}
-	admin, err := auth.BootstrapAdmin(ctx, db, auth.AdminOptions{
-		Token:      cfg.AdminToken,
-		TokenFile:  cfg.AdminTokenFile,
-		RevealPath: filepath.Join(cfg.DataDir, "admin-token.txt"),
-	}, log)
+	breakGlass, err := auth.NewBreakGlass(cfg.AdminToken, cfg.AdminTokenFile, cfg.AdminTokenDisabled)
 	if err != nil {
 		return nil, err
+	}
+	if breakGlass.Enabled() {
+		log.Warn("break-glass admin token configured; keep it for emergencies and remove it when not needed")
+	}
+	removeRevealedAdminToken(cfg.DataDir, log)
+	proxies := make([]*net.IPNet, 0, len(cfg.TrustedProxies))
+	for _, p := range cfg.TrustedProxies {
+		n, err := config.ParseProxy(p)
+		if err != nil {
+			return nil, err
+		}
+		proxies = append(proxies, n)
 	}
 
 	now := opt.Now
@@ -111,33 +120,44 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		NewSecret: webhook.NewSecret, CheckSecret: func(s string) error { _, err := webhook.DecodeSecret(s); return err },
 	})
 
+	authz := service.NewAuthorizer(db)
 	projects := service.NewProjects(db, opt.Now)
 	defaults := domain.DefaultSettings
 	defaults.MaxFileSize = cfg.MaxFileSize
 	settings := service.NewSettings(db, db, defaults, opt.Now)
-	lifecycle := service.NewLifecycle(db, db, signal, opt.Now)
+	lifecycle := service.NewLifecycle(db, authz, signal, opt.Now)
 	publish := service.NewPublish(service.PublishDeps{
-		Projects: db, Versions: db, Uploads: db, Blobs: blobs,
+		Authz: authz, Versions: db, Uploads: db, Blobs: blobs,
 		BlobErrs:  service.BlobErrors{ChecksumMismatch: blob.ErrChecksumMismatch, TooLarge: blob.ErrTooLarge, TooShort: blob.ErrTooShort},
 		Limits:    settings,
 		Notifier:  signal,
 		Now:       opt.Now,
 		UploadTTL: time.Duration(cfg.UploadTTL),
 	})
-	browse := service.NewBrowse(db, db, blobs)
-	preview := service.NewPreview(db, db)
-	guide := service.NewGuide(db, db, db, rules.DefaultGuide(), opt.Now)
+	browse := service.NewBrowse(db, db, blobs, authz)
+	preview := service.NewPreview(authz, db)
+	guide := service.NewGuide(db, authz, db, rules.DefaultGuide(), opt.Now)
 
-	releasePolicies := service.NewReleasePolicies(db, db, opt.Now)
+	releasePolicies := service.NewReleasePolicies(db, authz, opt.Now)
 	releaseTriggers := service.NewReleaseTriggers(db, opt.Now)
 	oauth := service.NewOAuth(db, opt.Now)
-	authz := service.NewAuthorizer(db)
 	access := service.NewAccess(db, authz, opt.Now)
+	accounts := service.NewAccounts(db, service.AccountsConfig{
+		Allow:       domain.AllowList{Emails: cfg.AllowedEmails, Domains: cfg.AllowedDomains, Group: cfg.AllowedGroup},
+		AdminEmails: cfg.AdminEmails,
+		SessionIdle: time.Duration(cfg.SessionIdle), SessionMax: time.Duration(cfg.SessionMax),
+	}, opt.Now)
+	if n, err := accounts.AdoptSingleUserData(ctx); err != nil {
+		return nil, fmt.Errorf("adopt single-user data: %w", err)
+	} else if n >= 0 {
+		log.Warn("adopted the data of the single-user version: projects are internal, the first admin is their maintainer, "+
+			"project tokens are now deploy tokens expiring in 90 days, approved agents must be approved again",
+			"projects", n, "maintainer", cfg.AdminEmails[0])
+	}
 	deps := rest.Deps{
 		Log:             log,
 		AllowedHost:     cfg.IsAllowedHost,
-		Admin:           admin,
-		Projects:        db,
+		BreakGlass:      breakGlass,
 		ReadinessCheck:  func(r *http.Request) error { return db.Ping(r.Context()) },
 		Handshake:       projects,
 		Publish:         publish,
@@ -150,32 +170,26 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		ReleaseTriggers: releaseTriggers,
 		OAuth:           oauth,
 		Settings:        settings,
-		AdminTokens:     service.NewAdminTokens(admin, db, opt.Now, log),
 		RatePerSec:      cfg.RateLimit,
 		RateBurst:       cfg.RateBurst,
 		Events:          hub,
-		LocalBaseURL:    cfg.LocalBaseURL,
 		Access:          access,
+		Authz:           authz,
+		Accounts:        accounts,
 		PublicBaseURL:   cfg.PublicBaseURL,
-	}
-	if cfg.SignInEnabled() {
-		deps.SignIn = oidc.New(oidc.Config{
+		TrustedProxies:  proxies,
+		Sealer:          box,
+		SignIn: oidc.New(oidc.Config{
 			Issuer: cfg.OIDCIssuer, ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret,
 			RedirectURL: strings.TrimSuffix(cfg.PublicBaseURL, "/") + "/auth/callback", GroupsClaim: cfg.OIDCGroupsClaim, Now: opt.Now,
-		})
-		deps.Sealer = box
+		}),
 	}
-	// Without an identity provider nobody can sign in, but the account endpoints still answer.
-	deps.Accounts = service.NewAccounts(db, service.AccountsConfig{
-		Allow:       domain.AllowList{Emails: cfg.AllowedEmails, Domains: cfg.AllowedDomains, Group: cfg.AllowedGroup},
-		AdminEmails: cfg.AdminEmails,
-	}, opt.Now)
 	api := rest.NewAPI(deps)
 	mcpServer := mcp.NewServer(opt.Version, log)
 	mcpDeps := mcp.Deps{
-		Admin: admin, Projects: db, Handshake: projects, Publish: publish, Browse: browse, Preview: preview, Guide: guide, Lifecycle: lifecycle,
+		Handshake: projects, Publish: publish, Browse: browse, Preview: preview, Guide: guide, Lifecycle: lifecycle,
 		ReleasePolicies: releasePolicies, ReleaseTriggers: releaseTriggers,
-		FallbackBaseURL: cfg.LocalBaseURL,
+		BaseURL: cfg.PublicBaseURL,
 	}
 	mcp.RegisterPublishTools(mcpServer, mcpDeps)
 	mcp.RegisterRulesTools(mcpServer, mcpDeps)
@@ -183,7 +197,7 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	mcp.RegisterLifecycleTools(mcpServer, mcpDeps)
 	mcp.RegisterReleaseTools(mcpServer, mcpDeps)
 	mcp.RegisterPrompts(mcpServer)
-	handler := rest.Root(deps, api, mcp.WithBaseURL(cfg.LocalBaseURL, mcpServer.Handler()), web.Handler(opt.WebFS))
+	handler := rest.Root(deps, api, mcpServer.Handler(), web.Handler(opt.WebFS))
 	sw := sweeper.New(log)
 	sw.Register(sweeper.UploadsJob(db, blobs, opt.Now, log))
 	sw.Register(sweeper.TrashJob(db, signal.Notify, opt.Now, log))
@@ -192,6 +206,17 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	sw.Register(sweeper.AccessJob(db, opt.Now, log))
 	return &App{Handler: handler, DB: db, Blobs: blobs, MCP: mcpServer, Publish: publish, Sweeper: sw,
 		Dispatcher: dispatcher, Hub: hub, Signal: signal}, nil
+}
+
+// removeRevealedAdminToken deletes the admin token file written by the single-user version: that
+// token no longer works, and the file should not linger in backups.
+func removeRevealedAdminToken(dataDir string, log *slog.Logger) {
+	path := filepath.Join(dataDir, "admin-token.txt")
+	if err := os.Remove(path); err == nil {
+		log.Info("removed the admin token file of the single-user version; that token no longer works", "file", path)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		log.Warn("could not remove the old admin token file; delete it by hand", "file", path, "error", err)
+	}
 }
 
 // Close releases the database.

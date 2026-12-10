@@ -14,17 +14,15 @@ import (
 )
 
 type changelogGuideInput struct {
-	ProjectToken string `json:"project_token,omitempty"`
-	Project      string `json:"project,omitempty" jsonschema:"Project name. Required unless you pass a project token (the token implies its project)."`
+	Project string `json:"project,omitempty" jsonschema:"Project name; without it you get the default and global rules only."`
 }
 
 type updateGuideInput struct {
-	ProjectToken string `json:"project_token,omitempty"`
-	Scope        string `json:"scope"`
-	BaseRev      int    `json:"base_rev" jsonschema:"Head revision of the scope you based the edit on: project_rev or global_rev from changelog_guide (0 if the scope has no revision yet). Stale values are rejected; then fetch the guide again and reapply your change."`
-	Text         string `json:"text" jsonschema:"The complete new rules of the scope in Markdown (replaces the previous text; empty clears the rules). Start from project_rules or global_rules returned by changelog_guide and change only what the user asked for. At most 32 KiB."`
-	Note         string `json:"note,omitempty" jsonschema:"Optional one-line summary of the change, at most 200 characters, e.g. Always mention config keys."`
-	Project      string `json:"project,omitempty" jsonschema:"Project name for scope project. Required unless you pass a project token."`
+	Scope   string `json:"scope"`
+	BaseRev int    `json:"base_rev" jsonschema:"Head revision of the scope you based the edit on: project_rev or global_rev from changelog_guide (0 if the scope has no revision yet). Stale values are rejected; then fetch the guide again and reapply your change."`
+	Text    string `json:"text" jsonschema:"The complete new rules of the scope in Markdown (replaces the previous text; empty clears the rules). Start from project_rules or global_rules returned by changelog_guide and change only what the user asked for. At most 32 KiB."`
+	Note    string `json:"note,omitempty" jsonschema:"Optional one-line summary of the change, at most 200 characters, e.g. Always mention config keys."`
+	Project string `json:"project,omitempty" jsonschema:"Project name, required for scope project."`
 }
 
 const descGuideScope = "Which rules to change. `project`: rules for this project only (the default choice for any " +
@@ -45,10 +43,10 @@ func RegisterGuideTools(s *Server, d Deps) {
 			"checkpoints (published versions with the commit each was built from): write the changelog from the git " +
 			"commits since the newest checkpoint that is an ancestor of HEAD, on your own. The structured result also " +
 			"returns the raw rules and head revisions (global_rev, project_rev) needed by update_changelog_guide.",
-		InputSchema: schemaFor[changelogGuideInput](map[string]string{"project_token": descProjectToken}),
+		InputSchema: schemaFor[changelogGuideInput](nil),
 	}, t.changelogGuide)
 
-	scopeSchema := schemaFor[updateGuideInput](map[string]string{"project_token": descProjectToken, "scope": descGuideScope})
+	scopeSchema := schemaFor[updateGuideInput](map[string]string{"scope": descGuideScope})
 	scopeSchema.Properties["scope"].Enum = []any{"project", "global"}
 	sdk.AddTool(srv, &sdk.Tool{
 		Name: "update_changelog_guide", Title: "Update changelog guide rules",
@@ -62,16 +60,8 @@ func RegisterGuideTools(s *Server, d Deps) {
 
 func (t *tools) changelogGuide(ctx context.Context, req *sdk.CallToolRequest, in changelogGuideInput) (*sdk.CallToolResult, any, error) {
 	project := strings.TrimSpace(in.Project)
-	if in.ProjectToken != "" {
-		p, err := t.principal(ctx, req, in.ProjectToken)
-		if err != nil {
-			return ToolError(err), nil, nil
-		}
-		if p.Kind == service.ProjectPrincipal {
-			project = p.ProjectName
-		}
-	}
-	g, err := t.d.Guide.Merged(ctx, project)
+	p, _ := t.principal(req)
+	g, err := t.d.Guide.Merged(ctx, p, project)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
@@ -120,7 +110,7 @@ func checkpointText(cps []domain.Checkpoint) string {
 }
 
 func (t *tools) updateGuide(ctx context.Context, req *sdk.CallToolRequest, in updateGuideInput) (*sdk.CallToolResult, any, error) {
-	p, err := t.principal(ctx, req, in.ProjectToken)
+	p, err := t.principal(req)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
@@ -130,16 +120,9 @@ func (t *tools) updateGuide(ctx context.Context, req *sdk.CallToolRequest, in up
 		scope = domain.GuideScopeGlobal
 	case "project":
 		project := strings.TrimSpace(in.Project)
-		if p.Kind == service.ProjectPrincipal {
-			if project != "" && project != p.ProjectName {
-				return ToolError(domain.Forbidden("This token belongs to another project; it may only change project '" +
-					p.ProjectName + "'.")), nil, nil
-			}
-			project = p.ProjectName
-		}
 		if project == "" {
 			return ToolError(domain.Invalid(domain.ProblemInvalidInput, domain.RuleGuideScope, "project", "",
-				"project is required for scope project when using the admin token.")), nil, nil
+				"project is required for scope project.")), nil, nil
 		}
 		scope = domain.ProjectGuideScope(project)
 	default:

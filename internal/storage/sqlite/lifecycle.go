@@ -216,7 +216,7 @@ func (d *DB) UpdateProject(ctx context.Context, name, display, description strin
 	return p, err
 }
 
-// TrashProject moves a project (and so all its versions) to the trash and revokes its token at once
+// TrashProject moves a project (and so all its versions) to the trash
 // (FR-009a). The name stays reserved until the project is purged.
 func (d *DB) TrashProject(ctx context.Context, name, actor string, now time.Time) (domain.Project, error) {
 	var p domain.Project
@@ -234,7 +234,7 @@ func (d *DB) TrashProject(ctx context.Context, name, actor string, now time.Time
 			return err
 		}
 		purgeAt := fromMS(ms(now.Add(s.TrashPeriod())))
-		if _, err := tx.ExecContext(ctx, `UPDATE project SET state = 'trashed', token_hash = NULL, token_hint = '',
+		if _, err := tx.ExecContext(ctx, `UPDATE project SET state = 'trashed',
 			trashed_at = ?, purge_at = ?, updated_at = ? WHERE id = ?`, ms(now), ms(purgeAt), ms(now), cur.ID); err != nil {
 			return err
 		}
@@ -254,8 +254,8 @@ func (d *DB) TrashProject(ctx context.Context, name, actor string, now time.Time
 	return p, err
 }
 
-// RestoreProject brings a trashed project back with a new token.
-func (d *DB) RestoreProject(ctx context.Context, name string, tokenHash [32]byte, hint, actor string, now time.Time) (domain.Project, error) {
+// RestoreProject brings a trashed project back with its members and deploy tokens.
+func (d *DB) RestoreProject(ctx context.Context, name, actor string, now time.Time) (domain.Project, error) {
 	var p domain.Project
 	err := d.WithTx(ctx, func(tx Tx) error {
 		cur, err := activeProjectTx(ctx, tx, name)
@@ -265,44 +265,14 @@ func (d *DB) RestoreProject(ctx context.Context, name string, tokenHash [32]byte
 		if cur.State != domain.ProjectTrashed {
 			return domain.Conflict(domain.ProblemConflict, "Project "+name+" is not in the trash.")
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE project SET state = 'active', token_hash = ?, token_hint = ?,
-			trashed_at = NULL, purge_at = NULL, updated_at = ? WHERE id = ?`, tokenHash[:], hint, ms(now), cur.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE project SET state = 'active',
+			trashed_at = NULL, purge_at = NULL, updated_at = ? WHERE id = ?`, ms(now), cur.ID); err != nil {
 			return err
 		}
 		if err := projectEvent(ctx, tx, domain.EventProjectRestored, name, actor, domain.ProjectTrashed, domain.ProjectActive, time.Time{}, now); err != nil {
 			return err
 		}
 		if err := AppendAudit(ctx, tx, domain.AuditEntry{At: now, Actor: actor, Action: "project.restore", Target: name}); err != nil {
-			return err
-		}
-		p, err = activeProjectTx(ctx, tx, name)
-		return err
-	})
-	return p, err
-}
-
-// SetProjectToken rotates (hash set) or revokes (hash nil) an active project's token; the old token
-// stops working with this commit (FR-007).
-func (d *DB) SetProjectToken(ctx context.Context, name string, tokenHash *[32]byte, hint, actor string, now time.Time) (domain.Project, error) {
-	var p domain.Project
-	err := d.WithTx(ctx, func(tx Tx) error {
-		cur, err := activeProjectTx(ctx, tx, name)
-		if err != nil {
-			return err
-		}
-		if cur.State != domain.ProjectActive {
-			return domain.Conflict(domain.ProblemConflict, "Project "+name+" is in the trash; restore it to issue a new token.")
-		}
-		var hash any
-		action := "token.revoke"
-		if tokenHash != nil {
-			hash, action = tokenHash[:], "token.rotate"
-		}
-		if _, err := tx.ExecContext(ctx, "UPDATE project SET token_hash = ?, token_hint = ?, updated_at = ? WHERE id = ?",
-			hash, hint, ms(now), cur.ID); err != nil {
-			return err
-		}
-		if err := AppendAudit(ctx, tx, domain.AuditEntry{At: now, Actor: actor, Action: action, Target: name}); err != nil {
 			return err
 		}
 		p, err = activeProjectTx(ctx, tx, name)

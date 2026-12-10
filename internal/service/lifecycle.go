@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"publishermcp/internal/auth"
 	"publishermcp/internal/domain"
 )
 
@@ -16,8 +15,7 @@ type LifecycleStore interface {
 	PurgeVersion(ctx context.Context, a domain.VersionAction) (domain.Event, error)
 	UpdateProject(ctx context.Context, name, display, description string, now time.Time, audit domain.AuditEntry) (domain.Project, error)
 	TrashProject(ctx context.Context, name, actor string, now time.Time) (domain.Project, error)
-	RestoreProject(ctx context.Context, name string, tokenHash [32]byte, hint, actor string, now time.Time) (domain.Project, error)
-	SetProjectToken(ctx context.Context, name string, tokenHash *[32]byte, hint, actor string, now time.Time) (domain.Project, error)
+	RestoreProject(ctx context.Context, name, actor string, now time.Time) (domain.Project, error)
 	ListTrash(ctx context.Context) (domain.Trash, error)
 	ListAudit(ctx context.Context, beforeID int64, limit int) ([]domain.AuditEntry, error)
 }
@@ -26,35 +24,32 @@ type LifecycleStore interface {
 // (US6).
 type Lifecycle struct {
 	store    LifecycleStore
-	projects ProjectStore
+	authz    *Authorizer
 	notifier Notifier
 	now      func() time.Time
 }
 
 // NewLifecycle creates the service.
-func NewLifecycle(store LifecycleStore, projects ProjectStore, notifier Notifier, now func() time.Time) *Lifecycle {
+func NewLifecycle(store LifecycleStore, authz *Authorizer, notifier Notifier, now func() time.Time) *Lifecycle {
 	if now == nil {
 		now = time.Now
 	}
 	if notifier == nil {
 		notifier = NopNotifier{}
 	}
-	return &Lifecycle{store: store, projects: projects, notifier: notifier, now: now}
+	return &Lifecycle{store: store, authz: authz, notifier: notifier, now: now}
 }
 
-func (s *Lifecycle) versionAction(ctx context.Context, p Principal, project, version, action string, anyState bool) (domain.VersionAction, error) {
+// versionAction checks p may do act on the project (purge: also a trashed one) and builds the action.
+func (s *Lifecycle) versionAction(ctx context.Context, p Principal, project, version, action string, act domain.Action) (domain.VersionAction, error) {
 	var (
 		proj domain.Project
 		err  error
 	)
-	if anyState {
-		var ok bool
-		proj, ok, err = s.projects.ProjectByName(ctx, project)
-		if err == nil && !ok {
-			err = domain.NotFound("Project " + project + " does not exist.")
-		}
+	if act == domain.ActAdmin {
+		proj, err = s.authz.Project(ctx, p, project, act)
 	} else {
-		proj, err = lookupActiveProject(ctx, s.projects, project)
+		proj, err = s.authz.Active(ctx, p, project, act)
 	}
 	if err != nil {
 		return domain.VersionAction{}, err
@@ -67,13 +62,10 @@ func (s *Lifecycle) versionAction(ctx context.Context, p Principal, project, ver
 		Now: s.now().UTC()}, nil
 }
 
-// ChangeVersion yanks, unyanks, trashes or restores a version of the caller's project (FR-082).
+// ChangeVersion yanks, unyanks, trashes or restores a version (publishers of the project, FR-082).
 // A change to the current state is a no-op and returns the version unchanged.
 func (s *Lifecycle) ChangeVersion(ctx context.Context, p Principal, project, version, action string) (domain.VersionRecord, error) {
-	if err := p.RequireProjectWrite(project); err != nil {
-		return domain.VersionRecord{}, err
-	}
-	a, err := s.versionAction(ctx, p, project, version, action, false)
+	a, err := s.versionAction(ctx, p, project, version, action, domain.ActPublish)
 	if err != nil {
 		return domain.VersionRecord{}, err
 	}
@@ -92,7 +84,7 @@ func (s *Lifecycle) PurgeVersion(ctx context.Context, p Principal, project, vers
 	if err := p.RequireAdmin(); err != nil {
 		return err
 	}
-	a, err := s.versionAction(ctx, p, project, version, domain.ActionPurge, true)
+	a, err := s.versionAction(ctx, p, project, version, domain.ActionPurge, domain.ActAdmin)
 	if err != nil {
 		return err
 	}
@@ -114,7 +106,7 @@ func (s *Lifecycle) UpdateProject(ctx context.Context, p Principal, name string,
 	if err := p.RequireAdmin(); err != nil {
 		return domain.Project{}, err
 	}
-	cur, err := lookupActiveProject(ctx, s.projects, name)
+	cur, err := s.authz.Active(ctx, p, name, domain.ActAdmin)
 	if err != nil {
 		return cur, err
 	}
@@ -136,7 +128,7 @@ func (s *Lifecycle) UpdateProject(ctx context.Context, p Principal, name string,
 		Action: "project.update", Target: name, Details: map[string]any{"display_name": display}})
 }
 
-// TrashProject moves a project to the trash and revokes its token (admin, FR-009a).
+// TrashProject moves a project to the trash (admin, FR-009a).
 func (s *Lifecycle) TrashProject(ctx context.Context, p Principal, name string) (domain.Project, error) {
 	if err := p.RequireAdmin(); err != nil {
 		return domain.Project{}, err
@@ -148,51 +140,17 @@ func (s *Lifecycle) TrashProject(ctx context.Context, p Principal, name string) 
 	return proj, err
 }
 
-// TokenResult is a project with a newly issued token, shown once.
-type TokenResult struct {
-	Project domain.Project
-	Token   string
-}
-
-// RestoreProject restores a trashed project with a new token (admin).
-func (s *Lifecycle) RestoreProject(ctx context.Context, p Principal, name string) (TokenResult, error) {
-	if err := p.RequireAdmin(); err != nil {
-		return TokenResult{}, err
-	}
-	token, hash, err := auth.NewToken(auth.KindProject)
-	if err != nil {
-		return TokenResult{}, err
-	}
-	proj, err := s.store.RestoreProject(ctx, name, hash, auth.Hint(token), p.Actor(), s.now().UTC())
-	if err != nil {
-		return TokenResult{}, err
-	}
-	s.notifier.Notify()
-	return TokenResult{Project: proj, Token: token}, nil
-}
-
-// RotateToken issues a new project token; the old one stops working immediately (admin, FR-007).
-func (s *Lifecycle) RotateToken(ctx context.Context, p Principal, name string) (TokenResult, error) {
-	if err := p.RequireAdmin(); err != nil {
-		return TokenResult{}, err
-	}
-	token, hash, err := auth.NewToken(auth.KindProject)
-	if err != nil {
-		return TokenResult{}, err
-	}
-	proj, err := s.store.SetProjectToken(ctx, name, &hash, auth.Hint(token), p.Actor(), s.now().UTC())
-	if err != nil {
-		return TokenResult{}, err
-	}
-	return TokenResult{Project: proj, Token: token}, nil
-}
-
-// RevokeToken invalidates a project's token without issuing a new one (admin, FR-007).
-func (s *Lifecycle) RevokeToken(ctx context.Context, p Principal, name string) (domain.Project, error) {
+// RestoreProject restores a trashed project (admin). Its members and deploy tokens are kept.
+func (s *Lifecycle) RestoreProject(ctx context.Context, p Principal, name string) (domain.Project, error) {
 	if err := p.RequireAdmin(); err != nil {
 		return domain.Project{}, err
 	}
-	return s.store.SetProjectToken(ctx, name, nil, "", p.Actor(), s.now().UTC())
+	proj, err := s.store.RestoreProject(ctx, name, p.Actor(), s.now().UTC())
+	if err != nil {
+		return proj, err
+	}
+	s.notifier.Notify()
+	return proj, nil
 }
 
 // Trash lists trashed projects and versions (admin).

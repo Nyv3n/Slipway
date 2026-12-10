@@ -34,16 +34,22 @@ func NewReleaseTriggers(store ReleaseTriggerStore, now func() time.Time) *Releas
 	return &ReleaseTriggers{store: store, now: now}
 }
 
-// List returns the catalog (public).
-func (s *ReleaseTriggers) List(ctx context.Context) ([]domain.ReleaseTrigger, error) {
+// List returns the catalog (anyone signed in).
+func (s *ReleaseTriggers) List(ctx context.Context, p Principal) ([]domain.ReleaseTrigger, error) {
+	if err := p.RequireSignedIn(); err != nil {
+		return nil, err
+	}
 	return s.store.ReleaseTriggers(ctx)
 }
 
-// Add stores a custom trigger. Agents (OAuth or project token) and the admin may add triggers; the
+// Add stores a custom trigger. People, agents with 'publish' scope and admins may add triggers; the
 // MCP tool makes agents confirm with the user first.
 func (s *ReleaseTriggers) Add(ctx context.Context, p Principal, name, description string) (domain.ReleaseTrigger, error) {
-	if p.Kind == Anonymous {
-		return domain.ReleaseTrigger{}, domain.Unauthorized("Adding a release trigger requires an authorized agent or the admin token.")
+	if err := p.RequireSignedIn(); err != nil {
+		return domain.ReleaseTrigger{}, err
+	}
+	if !p.Subject().CanCreateProject() {
+		return domain.ReleaseTrigger{}, domain.Forbidden("Adding a release trigger needs a signed-in person or an agent with 'publish' scope.")
 	}
 	now := s.now().UTC()
 	return s.store.AddReleaseTrigger(ctx, func(catalog []domain.ReleaseTrigger) (domain.ReleaseTrigger, domain.AuditEntry, error) {

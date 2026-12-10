@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"publishermcp/internal/domain"
+	"publishermcp/internal/service"
 )
 
 // EventFeed reads committed events and streams new ones (implemented by events.Hub).
@@ -21,7 +22,54 @@ type EventFeed interface {
 const (
 	sseWriteDeadline = 30 * time.Second
 	sseBacklogBatch  = 500
+	// readableRefresh is how often a stream reloads the projects its caller may read; an event of a
+	// project outside the set reloads it at most once per readableRetry (a new or newly shared
+	// project).
+	readableRefresh = time.Minute
+	readableRetry   = 2 * time.Second
 )
+
+// readableSet limits events to the projects the caller may read (FR-105).
+type readableSet struct {
+	load   func(ctx context.Context) (map[string]struct{}, bool, error)
+	names  map[string]struct{}
+	all    bool
+	loaded time.Time
+}
+
+func (a *API) readableSet(ctx context.Context, r *http.Request) (*readableSet, error) {
+	p := service.PrincipalFrom(r.Context())
+	rs := &readableSet{load: func(ctx context.Context) (map[string]struct{}, bool, error) { return a.deps.Authz.Readable(ctx, p) }}
+	return rs, rs.reload(ctx)
+}
+
+func (s *readableSet) reload(ctx context.Context) error {
+	names, all, err := s.load(ctx)
+	if err != nil {
+		return err
+	}
+	s.names, s.all, s.loaded = names, all, time.Now()
+	return nil
+}
+
+// allows reports whether the event's project is readable, reloading the set when it is stale or
+// when the project is unknown (refresh false: never reload, for a one-shot listing).
+func (s *readableSet) allows(ctx context.Context, project string, refresh bool) bool {
+	if refresh && time.Since(s.loaded) > readableRefresh {
+		_ = s.reload(ctx)
+	}
+	if s.all {
+		return true
+	}
+	if _, ok := s.names[project]; ok {
+		return true
+	}
+	if refresh && time.Since(s.loaded) > readableRetry && s.reload(ctx) == nil {
+		_, ok := s.names[project]
+		return s.all || ok
+	}
+	return false
+}
 
 func (a *API) registerEvents() {
 	a.HandleFunc("GET /api/v1/events", a.listEvents)
@@ -88,13 +136,17 @@ func (a *API) listEvents(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	readable, err := a.readableSet(r.Context(), r)
+	if err != nil {
+		return err
+	}
 	evs, err := a.deps.Events.EventsAfter(r.Context(), after, limit)
 	if err != nil {
 		return err
 	}
 	out := ListView[json.RawMessage]{Items: make([]json.RawMessage, 0, len(evs))}
 	for _, e := range evs {
-		if filter != nil && !filter(e) {
+		if filter != nil && !filter(e) || !readable.allows(r.Context(), e.Project, false) {
 			continue
 		}
 		b, err := domain.EventEnvelope(e)
@@ -155,6 +207,10 @@ func (a *API) streamEvents(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	readable, err := a.readableSet(r.Context(), r)
+	if err != nil {
+		return err
+	}
 	// Subscribe first, so events committed while the backlog is sent are not missed.
 	live, cancel := a.deps.Events.Subscribe(filter)
 	defer cancel()
@@ -177,7 +233,7 @@ func (a *API) streamEvents(w http.ResponseWriter, r *http.Request) error {
 			return nil //nolint:nilerr // headers are sent; the client reconnects with Last-Event-ID
 		}
 		for _, e := range evs {
-			if filter == nil || filter(e) {
+			if (filter == nil || filter(e)) && readable.allows(ctx, e.Project, true) {
 				if sw.event(e) != nil {
 					return nil
 				}
@@ -211,7 +267,7 @@ func (a *API) streamEvents(w http.ResponseWriter, r *http.Request) error {
 			if e.Position <= pos {
 				continue // already sent with the backlog
 			}
-			if sw.event(e) != nil {
+			if readable.allows(ctx, e.Project, true) && sw.event(e) != nil {
 				return nil
 			}
 			pos = e.Position

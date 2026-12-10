@@ -13,20 +13,15 @@ type handshakeRequest struct {
 	Description string `json:"description"`
 }
 
-// HandshakeView is the one-time handshake response.
+// HandshakeView is the handshake response: the project and what to do next.
 type HandshakeView struct {
-	Project               ProjectView `json:"project"`
-	Token                 string      `json:"token"`
-	CredentialFile        string      `json:"credential_file"`
-	CredentialFileContent string      `json:"credential_file_content"`
-	GitignoreLine         string      `json:"gitignore_line"`
-	NextSteps             string      `json:"next_steps"`
+	Project   ProjectView `json:"project"`
+	NextSteps string      `json:"next_steps"`
 }
 
 // HandshakeViewOf converts a handshake result.
 func HandshakeViewOf(r service.HandshakeResult) HandshakeView {
-	return HandshakeView{Project: ProjectViewOfProject(r.Project), Token: r.Token, CredentialFile: r.CredentialFile,
-		CredentialFileContent: r.CredentialFileContent, GitignoreLine: r.GitignoreLine, NextSteps: r.NextSteps}
+	return HandshakeView{Project: ProjectViewOfProject(r.Project), NextSteps: r.NextSteps}
 }
 
 func (a *API) registerProjects() {
@@ -39,7 +34,6 @@ func (a *API) registerProjects() {
 		if err != nil {
 			return err
 		}
-		w.Header().Set("Cache-Control", "no-store") // the response carries a secret
 		WriteJSON(w, http.StatusCreated, HandshakeViewOf(res))
 		return nil
 	})

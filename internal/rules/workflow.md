@@ -1,20 +1,19 @@
 # Agent workflow
 
-PublisherMCP stores versioned build artifacts with human-readable changelogs, shows them on a local
-website and notifies listeners (for example Discord). Follow these steps.
+PublisherMCP stores versioned build artifacts with human-readable changelogs, shows them on your
+team's website and notifies listeners (for example Discord). Follow these steps.
 
 ## 1. Register the project (once)
 
 Call `handshake` with a project name (lowercase letters, digits, `.`, `_`, `-`; for example
 `my-plugin`). Your MCP connection is authorized (the user approved you once with OAuth), so every
-tool takes the project name as `project` and you never handle a token.
+tool takes the project name as `project` and you never handle a token. The user who approved you
+becomes the project's maintainer, and you act with their rights: you can publish where they are a
+maintainer, and a project they may not see does not exist for you.
 
-Only when the handshake returns `credential_file_content` (connections authorized with a token
-instead of OAuth): write it to `.publisher/credentials`, add `.publisher/` to `.gitignore` and pass
-the token as `project_token`.
-
-If the project name is already registered and the token is lost, ask the user: their admin can
-rotate the token. Do not register a second project under another name.
+If the project name is already registered, ask the user: a maintainer of that project can add them
+as a member. Do not register a second project under another name. Servers and CI that download
+builds use deploy tokens, which a maintainer creates on the project page; never ask for one.
 
 Then run the release setup (below).
 

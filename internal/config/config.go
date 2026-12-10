@@ -14,21 +14,21 @@ import (
 	"time"
 )
 
-// Config is the process configuration. Every field has a safe default, so the service starts with
-// zero configuration (constitution Principle VI). Precedence: environment > JSON file > default.
+// Config is the process configuration of the hosted service (constitution Principle VI,
+// contracts/hosted-mode.md). The sign-in settings, the public base URL and the allow-list are
+// required; everything else has a safe default. Precedence: environment > JSON file > default.
 type Config struct {
-	// ListenAddr is the HTTP listen address inside the container. Publish it to the host on loopback
-	// only (docker run -p 127.0.0.1:8484:8484).
+	// ListenAddr is the HTTP listen address inside the container, reached through the TLS proxy.
 	ListenAddr string `json:"listen_addr"`
-	// DataDir holds the database, blobs, secret key and generated admin token.
+	// DataDir holds the database, blobs and the secret key.
 	DataDir string `json:"data_dir"`
-	// AllowedHosts are the Host header names (without port) accepted for requests. Requests with any
-	// other Host are rejected (DNS-rebinding protection). Remote access means adding names here.
-	AllowedHosts []string `json:"allowed_hosts"`
-	// PublicBaseURL, if set, is used for links shared outside this machine (e.g. Discord messages).
+	// PublicBaseURL is the service's public URL (https; http only on loopback for development). It
+	// is the base of every link the service hands out, and its host is the only accepted Host
+	// header besides loopback names (DNS-rebinding protection).
 	PublicBaseURL string `json:"public_base_url"`
-	// LocalBaseURL, if set, overrides the request-derived base URL in upload links.
-	LocalBaseURL string `json:"local_base_url"`
+	// TrustedProxies are the addresses and CIDR ranges whose X-Forwarded-For and X-Forwarded-Proto
+	// headers are believed (default: loopback and the Docker bridge range).
+	TrustedProxies []string `json:"trusted_proxies"`
 	// MaxFileSize is the global default maximum artifact size in bytes.
 	MaxFileSize int64 `json:"max_file_size"`
 	// UploadTTL is how long an upload session stays open.
@@ -40,9 +40,15 @@ type Config struct {
 	RateLimit int `json:"rate_limit"`
 	RateBurst int `json:"rate_burst"`
 
-	// AdminToken / AdminTokenFile supply the admin credential (environment only, never the JSON file).
-	AdminToken     string `json:"-"`
-	AdminTokenFile string `json:"-"`
+	// AdminToken / AdminTokenFile supply the optional break-glass admin token (environment only,
+	// never the JSON file, never generated); AdminTokenDisabled ignores a configured one.
+	AdminToken         string `json:"-"`
+	AdminTokenFile     string `json:"-"`
+	AdminTokenDisabled bool   `json:"-"`
+
+	// SessionIdle and SessionMax limit website sessions (FR-104).
+	SessionIdle Duration `json:"session_idle"`
+	SessionMax  Duration `json:"session_max"`
 
 	// Sign-in through an OpenID Connect provider (FR-102, FR-103; contracts/hosted-mode.md).
 	OIDCIssuer       string   `json:"oidc_issuer"`
@@ -55,9 +61,6 @@ type Config struct {
 	AdminEmails      []string `json:"admin_emails"`
 }
 
-// SignInEnabled reports whether an identity provider is configured.
-func (c Config) SignInEnabled() bool { return c.OIDCIssuer != "" }
-
 // Defaults.
 const (
 	DefaultListenAddr  = "0.0.0.0:8484"
@@ -67,19 +70,28 @@ const (
 	DefaultRateLimit   = 20
 	DefaultRateBurst   = 40
 	maxRate            = 100000
+	DefaultSessionIdle = 12 * time.Hour
+	DefaultSessionMax  = 7 * 24 * time.Hour
 )
 
-// Default returns the zero-configuration defaults.
+// DefaultTrustedProxies are loopback and the Docker bridge range, where the TLS proxy runs in the
+// documented Compose setup.
+var DefaultTrustedProxies = []string{"127.0.0.0/8", "::1/128", "172.16.0.0/12"}
+
+// Default returns the defaults of the optional settings.
 func Default() Config {
 	return Config{
-		ListenAddr:   DefaultListenAddr,
-		DataDir:      DefaultDataDir,
-		AllowedHosts: []string{"127.0.0.1", "localhost", "::1"},
-		MaxFileSize:  DefaultMaxFileSize,
-		UploadTTL:    Duration(DefaultUploadTTL),
-		LogLevel:     "info",
-		RateLimit:    DefaultRateLimit,
-		RateBurst:    DefaultRateBurst,
+		ListenAddr:      DefaultListenAddr,
+		DataDir:         DefaultDataDir,
+		TrustedProxies:  DefaultTrustedProxies,
+		MaxFileSize:     DefaultMaxFileSize,
+		UploadTTL:       Duration(DefaultUploadTTL),
+		LogLevel:        "info",
+		RateLimit:       DefaultRateLimit,
+		RateBurst:       DefaultRateBurst,
+		SessionIdle:     Duration(DefaultSessionIdle),
+		SessionMax:      Duration(DefaultSessionMax),
+		OIDCGroupsClaim: "groups",
 	}
 }
 
@@ -125,7 +137,6 @@ func (c *Config) applyEnv(getenv func(string) string) error {
 		"PUBLISHER_LISTEN_ADDR":        &c.ListenAddr,
 		"PUBLISHER_DATA_DIR":           &c.DataDir,
 		"PUBLISHER_PUBLIC_BASE_URL":    &c.PublicBaseURL,
-		"PUBLISHER_LOCAL_BASE_URL":     &c.LocalBaseURL,
 		"PUBLISHER_LOG_LEVEL":          &c.LogLevel,
 		"PUBLISHER_ADMIN_TOKEN":        &c.AdminToken,
 		"PUBLISHER_ADMIN_TOKEN_FILE":   &c.AdminTokenFile,
@@ -140,10 +151,7 @@ func (c *Config) applyEnv(getenv func(string) string) error {
 			*p = v
 		}
 	}
-	if v := getenv("PUBLISHER_ALLOWED_HOSTS"); v != "" {
-		c.AllowedHosts = splitList(v)
-	}
-	for k, p := range map[string]*[]string{"PUBLISHER_ALLOWED_EMAILS": &c.AllowedEmails, "PUBLISHER_ALLOWED_DOMAINS": &c.AllowedDomains,
+	for k, p := range map[string]*[]string{"PUBLISHER_TRUSTED_PROXIES": &c.TrustedProxies, "PUBLISHER_ALLOWED_EMAILS": &c.AllowedEmails, "PUBLISHER_ALLOWED_DOMAINS": &c.AllowedDomains,
 		"PUBLISHER_ADMIN_EMAILS": &c.AdminEmails} {
 		if v := getenv(k); v != "" {
 			*p = splitList(v)
@@ -172,12 +180,22 @@ func (c *Config) applyEnv(getenv func(string) string) error {
 			*p = n
 		}
 	}
-	if v := getenv("PUBLISHER_UPLOAD_TTL"); v != "" {
-		d, err := time.ParseDuration(v)
-		if err != nil {
-			return fmt.Errorf("config: PUBLISHER_UPLOAD_TTL: %w", err)
+	for k, p := range map[string]*Duration{"PUBLISHER_UPLOAD_TTL": &c.UploadTTL, "PUBLISHER_SESSION_IDLE": &c.SessionIdle,
+		"PUBLISHER_SESSION_MAX": &c.SessionMax} {
+		if v := getenv(k); v != "" {
+			d, err := time.ParseDuration(v)
+			if err != nil {
+				return fmt.Errorf("config: %s: %w", k, err)
+			}
+			*p = Duration(d)
 		}
-		c.UploadTTL = Duration(d)
+	}
+	if v := getenv("PUBLISHER_ADMIN_TOKEN_DISABLED"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return fmt.Errorf("config: PUBLISHER_ADMIN_TOKEN_DISABLED: %w", err)
+		}
+		c.AdminTokenDisabled = b
 	}
 	return nil
 }
@@ -191,22 +209,13 @@ func (c Config) Validate() error {
 	if c.DataDir == "" {
 		errs = append(errs, errors.New("data_dir must not be empty"))
 	}
-	if len(c.AllowedHosts) == 0 {
-		errs = append(errs, errors.New("allowed_hosts must not be empty"))
-	}
-	for _, h := range c.AllowedHosts {
-		if h == "" || h == "*" || strings.ContainsAny(h, ":/ ") && net.ParseIP(h) == nil {
-			errs = append(errs, fmt.Errorf("allowed_hosts entry %q must be a host name or IP without port or wildcard", h))
+	for _, p := range c.TrustedProxies {
+		if _, err := ParseProxy(p); err != nil {
+			errs = append(errs, err)
 		}
 	}
-	for name, u := range map[string]string{"public_base_url": c.PublicBaseURL, "local_base_url": c.LocalBaseURL} {
-		if u == "" {
-			continue
-		}
-		pu, err := url.Parse(u)
-		if err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" || pu.Path != "" && pu.Path != "/" {
-			errs = append(errs, fmt.Errorf("%s %q must be an absolute http(s) URL without path", name, u))
-		}
+	if time.Duration(c.SessionIdle) < time.Minute || c.SessionMax < c.SessionIdle {
+		errs = append(errs, errors.New("session_idle must be at least 1m and session_max at least session_idle"))
 	}
 	if c.MaxFileSize < 1 {
 		errs = append(errs, errors.New("max_file_size must be positive"))
@@ -229,12 +238,9 @@ func (c Config) Validate() error {
 	return errors.Join(errs...)
 }
 
-// validateSignIn checks the identity provider settings as a set: all required ones, an https
-// public base URL (http only on loopback) and a non-empty allow-list.
+// validateSignIn checks the required settings: the identity provider, an https public base URL
+// (http only on loopback), a non-empty allow-list and at least one admin.
 func (c Config) validateSignIn() []error {
-	if !c.SignInEnabled() {
-		return nil
-	}
 	var errs []error
 	issuerOK := false
 	if u, err := url.Parse(c.OIDCIssuer); err == nil && u.Host != "" {
@@ -245,25 +251,32 @@ func (c Config) validateSignIn() []error {
 			issuerOK = isLoopbackHost(u.Hostname()) || c.devIssuerAllowed()
 		}
 	}
-	if !issuerOK {
+	switch {
+	case c.OIDCIssuer == "":
+		errs = append(errs, errors.New("PUBLISHER_OIDC_ISSUER is required: the URL of your OpenID Connect provider"))
+	case !issuerOK:
 		errs = append(errs, fmt.Errorf("oidc_issuer %q must be an https URL (http only for a loopback or development provider)", c.OIDCIssuer))
 	}
 	if c.OIDCClientID == "" {
-		errs = append(errs, errors.New("PUBLISHER_OIDC_CLIENT_ID is required with PUBLISHER_OIDC_ISSUER"))
+		errs = append(errs, errors.New("PUBLISHER_OIDC_CLIENT_ID is required: the client registered at the provider"))
 	}
 	if c.OIDCClientSecret == "" {
-		errs = append(errs, errors.New("PUBLISHER_OIDC_CLIENT_SECRET (or _FILE) is required with PUBLISHER_OIDC_ISSUER"))
+		errs = append(errs, errors.New("PUBLISHER_OIDC_CLIENT_SECRET (or PUBLISHER_OIDC_CLIENT_SECRET_FILE) is required"))
 	}
-	if c.PublicBaseURL == "" {
-		errs = append(errs, errors.New("PUBLISHER_PUBLIC_BASE_URL is required with PUBLISHER_OIDC_ISSUER (the sign-in redirect is built from it)"))
-	} else if u, err := url.Parse(c.PublicBaseURL); err == nil && u.Scheme == "http" && !isLoopbackHost(u.Hostname()) {
+	pu, err := url.Parse(c.PublicBaseURL)
+	switch {
+	case c.PublicBaseURL == "":
+		errs = append(errs, errors.New("PUBLISHER_PUBLIC_BASE_URL is required: the https URL people open (the sign-in redirect is built from it)"))
+	case err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" || pu.Path != "" && pu.Path != "/":
+		errs = append(errs, fmt.Errorf("public_base_url %q must be an absolute https URL without path", c.PublicBaseURL))
+	case pu.Scheme == "http" && !isLoopbackHost(pu.Hostname()):
 		errs = append(errs, fmt.Errorf("public_base_url %q must use https; plain http is only allowed on loopback for development", c.PublicBaseURL))
 	}
 	if len(c.AllowedEmails) == 0 && len(c.AllowedDomains) == 0 && c.AllowedGroup == "" {
 		errs = append(errs, errors.New("set at least one of PUBLISHER_ALLOWED_EMAILS, PUBLISHER_ALLOWED_DOMAINS or PUBLISHER_ALLOWED_GROUP"))
 	}
 	if len(c.AdminEmails) == 0 {
-		errs = append(errs, errors.New("PUBLISHER_ADMIN_EMAILS is required with PUBLISHER_OIDC_ISSUER (at least one admin)"))
+		errs = append(errs, errors.New("PUBLISHER_ADMIN_EMAILS is required (at least one admin)"))
 	}
 	return errs
 }
@@ -283,19 +296,35 @@ func isLoopbackHost(h string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// IsAllowedHost reports whether a Host header value (with or without port) is allowed.
+// IsAllowedHost reports whether a Host header value (with or without port) is allowed: the public
+// base URL's host, or a loopback name (container health checks and local development).
 func (c Config) IsAllowedHost(hostport string) bool {
 	host := hostport
 	if h, _, err := net.SplitHostPort(hostport); err == nil {
 		host = h
 	}
 	host = strings.Trim(strings.ToLower(host), "[]")
-	for _, a := range c.AllowedHosts {
-		if strings.EqualFold(strings.Trim(a, "[]"), host) {
-			return true
-		}
+	if isLoopbackHost(host) {
+		return true
 	}
-	return false
+	u, err := url.Parse(c.PublicBaseURL)
+	return err == nil && strings.EqualFold(strings.Trim(u.Hostname(), "[]"), host)
+}
+
+// ParseProxy parses a trusted proxy entry: an IP address or a CIDR range.
+func ParseProxy(s string) (*net.IPNet, error) {
+	if _, n, err := net.ParseCIDR(s); err == nil {
+		return n, nil
+	}
+	ip := net.ParseIP(s)
+	if ip == nil {
+		return nil, fmt.Errorf("trusted_proxies entry %q must be an IP address or CIDR range", s)
+	}
+	bits := 128
+	if ip4 := ip.To4(); ip4 != nil {
+		ip, bits = ip4, 32
+	}
+	return &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)}, nil
 }
 
 func splitList(s string) []string {

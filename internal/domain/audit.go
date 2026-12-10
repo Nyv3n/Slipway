@@ -25,9 +25,6 @@ const (
 	ActorDispatcher = "system:dispatcher"
 )
 
-// ProjectActor returns the actor name for a project credential.
-func ProjectActor(project string) string { return "project:" + project }
-
 var secretKeyHints = []string{"token", "secret", "password", "webhook", "url", "key", "authorization"}
 
 // RedactDetails returns a copy of details with values of secret-looking keys replaced by "[redacted]".

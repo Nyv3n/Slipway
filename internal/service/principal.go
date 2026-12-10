@@ -12,11 +12,10 @@ type PrincipalKind uint8
 // Principal kinds.
 const (
 	Anonymous PrincipalKind = iota
-	ProjectPrincipal
+	// AdminPrincipal is the configured break-glass admin token (FR-109).
 	AdminPrincipal
-	// AgentPrincipal is an agent approved via OAuth (FR-097). With AccountID set it acts with the
-	// rights of the approving person, capped by Scope (FR-107); without, it is a grant from the
-	// single-user version that may change every project.
+	// AgentPrincipal is an agent approved via OAuth (FR-097); it acts with the rights of the
+	// approving person, capped by Scope (FR-107).
 	AgentPrincipal
 	// PersonPrincipal is a signed-in person (FR-103).
 	PersonPrincipal
@@ -27,8 +26,8 @@ const (
 // Principal is the authenticated caller, resolved once per request by the transport.
 type Principal struct {
 	Kind        PrincipalKind
-	ProjectID   int64  // set for ProjectPrincipal and DeployPrincipal
-	ProjectName string // set for ProjectPrincipal and DeployPrincipal
+	ProjectID   int64  // set for DeployPrincipal
+	ProjectName string // set for DeployPrincipal
 	AgentName   string // set for AgentPrincipal: the client's name
 	GrantID     int64  // set for AgentPrincipal
 	// AccountID, Login and Admin describe the person (PersonPrincipal, or the person who approved
@@ -59,21 +58,27 @@ func (p Principal) Subject() domain.Subject {
 	}
 }
 
-// legacyAgent reports an agent grant without an owner (single-user version).
-func (p Principal) legacyAgent() bool { return p.Kind == AgentPrincipal && p.AccountID == 0 }
+// ReadScope selects the projects p may read in listings.
+func (p Principal) ReadScope() domain.ReadScope {
+	switch {
+	case p.Kind == AdminPrincipal, p.Admin && (p.Kind == PersonPrincipal || p.Kind == AgentPrincipal):
+		return domain.ReadScope{All: true}
+	case p.Kind == PersonPrincipal || p.Kind == AgentPrincipal:
+		return domain.ReadScope{AccountID: p.AccountID}
+	case p.Kind == DeployPrincipal:
+		return domain.ReadScope{ProjectID: p.ProjectID}
+	default:
+		return domain.ReadScope{}
+	}
+}
 
 // Actor returns the audit/author name of the principal.
 func (p Principal) Actor() string {
 	switch p.Kind {
 	case AdminPrincipal:
 		return domain.ActorAdmin
-	case ProjectPrincipal:
-		return domain.ProjectActor(p.ProjectName)
 	case AgentPrincipal:
-		if p.Login != "" {
-			return domain.AgentActor(p.AgentName, p.Login)
-		}
-		return "agent:" + p.AgentName
+		return domain.AgentActor(p.AgentName, p.Login)
 	case PersonPrincipal:
 		return domain.PersonActor(p.Login)
 	case DeployPrincipal:
@@ -89,32 +94,25 @@ func (p Principal) IsAdmin() bool {
 	return p.Kind == AdminPrincipal || p.Kind == PersonPrincipal && p.Admin
 }
 
-// CanWriteProject reports whether the principal may change the named project.
-func (p Principal) CanWriteProject(project string) bool {
-	return p.Kind == AdminPrincipal || p.Kind == AgentPrincipal || p.Kind == ProjectPrincipal && p.ProjectName == project
+// RequireSignedIn returns an unauthorized error for an anonymous caller.
+func (p Principal) RequireSignedIn() error {
+	if p.Kind == Anonymous {
+		return errSignIn
+	}
+	return nil
 }
 
-// RequireAdmin returns a forbidden/unauthorized error unless p is the admin.
+var errSignIn = domain.Unauthorized("Sign in on the website, or send an agent, deploy or admin token.")
+
+// RequireAdmin returns a forbidden/unauthorized error unless p is an admin.
 func (p Principal) RequireAdmin() error {
 	switch {
 	case p.IsAdmin():
 		return nil
 	case p.Kind == Anonymous:
-		return domain.Unauthorized("This action requires the admin token (Authorization: Bearer pma_...).")
+		return errSignIn
 	default:
 		return domain.Forbidden("This action requires an admin; your account, agent or token is not one.")
-	}
-}
-
-// RequireProjectWrite returns an error unless p may change the named project.
-func (p Principal) RequireProjectWrite(project string) error {
-	switch {
-	case p.CanWriteProject(project):
-		return nil
-	case p.Kind == Anonymous:
-		return domain.Unauthorized("This action requires the project token from .publisher/credentials (starts with pmp_).")
-	default:
-		return domain.Forbidden("This token belongs to another project; it may only change project '" + p.ProjectName + "'.")
 	}
 }
 

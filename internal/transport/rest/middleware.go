@@ -119,6 +119,8 @@ type rateLimiter struct {
 	clients map[string]*bucket
 	lastGC  time.Time
 	now     func() time.Time
+	// proxies are trusted to report the client address in X-Forwarded-For.
+	proxies []*net.IPNet
 }
 
 type bucket struct {
@@ -165,11 +167,7 @@ func withRateLimit(l *rateLimiter, log *slog.Logger, next http.Handler) http.Han
 			next.ServeHTTP(w, r)
 			return
 		}
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			host = r.RemoteAddr
-		}
-		if ok, wait := l.allow(host); !ok {
+		if ok, wait := l.allow(ClientIP(r, l.proxies)); !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(int(wait/time.Second)+1))
 			WriteProblem(w, r, log, &domain.Error{Code: domain.ProblemRateLimited,
 				Detail: "Too many requests; retry after the number of seconds in the Retry-After header."})
@@ -177,4 +175,44 @@ func withRateLimit(l *rateLimiter, log *slog.Logger, next http.Handler) http.Han
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// ClientIP returns the caller's address: the connection's peer, or, when the peer is a trusted
+// proxy, the nearest address in X-Forwarded-For that is not a trusted proxy (entries further left
+// can be forged by the client).
+func ClientIP(r *http.Request, trusted []*net.IPNet) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	isTrusted := func(s string) bool {
+		ip := net.ParseIP(strings.TrimSpace(s))
+		if ip == nil {
+			return false
+		}
+		for _, n := range trusted {
+			if n.Contains(ip) {
+				return true
+			}
+		}
+		return false
+	}
+	if len(trusted) == 0 || !isTrusted(host) {
+		return host
+	}
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(hops) - 1; i >= 0; i-- {
+		h := strings.TrimSpace(hops[i])
+		if h == "" {
+			continue
+		}
+		if net.ParseIP(h) == nil {
+			return host // malformed header: fall back to the proxy itself
+		}
+		if !isTrusted(h) {
+			return h
+		}
+		host = h
+	}
+	return host
 }

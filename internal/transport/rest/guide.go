@@ -108,7 +108,7 @@ func queryInt(r *http.Request, name string, def int) (int, error) {
 
 func (a *API) registerGuide() {
 	a.HandleFunc("GET /api/v1/guide", func(w http.ResponseWriter, r *http.Request) error {
-		g, err := a.deps.Guide.Merged(r.Context(), r.URL.Query().Get("project"))
+		g, err := a.deps.Guide.Merged(r.Context(), service.PrincipalFrom(r.Context()), r.URL.Query().Get("project"))
 		if err != nil {
 			return err
 		}
@@ -126,7 +126,7 @@ func (a *API) registerGuide() {
 		if err != nil {
 			return err
 		}
-		page, err := a.deps.Guide.Revisions(r.Context(), r.PathValue("scope"), before, limit)
+		page, err := a.deps.Guide.Revisions(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("scope"), before, limit)
 		if err != nil {
 			return err
 		}
@@ -151,7 +151,7 @@ func (a *API) registerGuide() {
 		if err != nil {
 			return err
 		}
-		d, err := a.deps.Guide.Revision(r.Context(), r.PathValue("scope"), rev, diffFrom)
+		d, err := a.deps.Guide.Revision(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("scope"), rev, diffFrom)
 		if err != nil {
 			return err
 		}

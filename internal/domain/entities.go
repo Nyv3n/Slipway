@@ -36,7 +36,6 @@ type Project struct {
 	Name        string
 	DisplayName string
 	Description string
-	TokenHint   string
 	Visibility  Visibility
 	State       string
 	TrashedAt   time.Time

@@ -62,7 +62,7 @@ func writeChangelogPrompt(_ context.Context, req *sdk.GetPromptRequest) (*sdk.Ge
 	}
 	return userPrompt("Write a changelog for "+project, fmt.Sprintf(
 		"Write the changelog for the next version of the publisher project %q.\n\n"+
-			"1. Call `changelog_guide` with the project token from `.publisher/credentials` and follow its rules.\n"+
+			"1. Call `changelog_guide` with this project and follow its rules.\n"+
 			"2. Inspect what changed since %s (commits and diffs), focusing on what users notice.\n"+
 			"3. Draft the changelog per `publisher://rules/changelog-format` (Keep a Changelog sections, for users).\n"+
 			"4. Call `preview_changelog`, show me the rendered Markdown and wait for my acceptance or change requests.\n"+
@@ -81,7 +81,7 @@ func publishPrompt(_ context.Context, req *sdk.GetPromptRequest) (*sdk.GetPrompt
 	}
 	return userPrompt("Publish "+project, fmt.Sprintf(
 		"Publish a new version of the project %q with PublisherMCP, following `publisher://rules/workflow`.\n\n"+
-			"1. If `.publisher/credentials` is missing, call `handshake` and store the credential as instructed, then run the "+
+			"1. If the project is not registered yet (see `list_projects`), call `handshake`; then run the "+
 			"release setup from `release_policy` if it is not configured.\n"+
 			"2. %s\n"+
 			"3. Build the artifact.\n"+

@@ -40,7 +40,7 @@ func policyResponse(p domain.ReleasePolicy, ok bool) releasePolicyResponse {
 func (a *API) registerReleasePolicy() {
 	svc := a.deps.ReleasePolicies
 	a.HandleFunc("GET /api/v1/projects/{project}/release-policy", func(w http.ResponseWriter, r *http.Request) error {
-		p, ok, err := svc.Get(r.Context(), r.PathValue("project"))
+		p, ok, err := svc.Get(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project"))
 		if err != nil {
 			return err
 		}

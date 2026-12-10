@@ -15,34 +15,31 @@ type ReleasePolicyStore interface {
 
 // ReleasePolicies reads and sets projects' release policies (FR-094).
 type ReleasePolicies struct {
-	store    ReleasePolicyStore
-	projects ProjectStore
-	now      func() time.Time
+	store ReleasePolicyStore
+	authz *Authorizer
+	now   func() time.Time
 }
 
 // NewReleasePolicies creates the service. now may be nil (time.Now).
-func NewReleasePolicies(store ReleasePolicyStore, projects ProjectStore, now func() time.Time) *ReleasePolicies {
+func NewReleasePolicies(store ReleasePolicyStore, authz *Authorizer, now func() time.Time) *ReleasePolicies {
 	if now == nil {
 		now = time.Now
 	}
-	return &ReleasePolicies{store: store, projects: projects, now: now}
+	return &ReleasePolicies{store: store, authz: authz, now: now}
 }
 
-// Get returns a project's policy; ok is false when the user has not configured one yet (public).
-func (s *ReleasePolicies) Get(ctx context.Context, project string) (domain.ReleasePolicy, bool, error) {
-	p, err := lookupActiveProject(ctx, s.projects, project)
+// Get returns a project's policy; ok is false when the user has not configured one yet (readers).
+func (s *ReleasePolicies) Get(ctx context.Context, pr Principal, project string) (domain.ReleasePolicy, bool, error) {
+	p, err := s.authz.Active(ctx, pr, project, domain.ActRead)
 	if err != nil {
 		return domain.ReleasePolicy{}, false, err
 	}
 	return s.store.ReleasePolicy(ctx, p.ID)
 }
 
-// Set stores a project's policy (the project's token or the admin).
+// Set stores a project's policy (maintainers and their publish agents).
 func (s *ReleasePolicies) Set(ctx context.Context, pr Principal, project string, pol domain.ReleasePolicy) (domain.ReleasePolicy, error) {
-	if err := pr.RequireProjectWrite(project); err != nil {
-		return pol, err
-	}
-	p, err := lookupActiveProject(ctx, s.projects, project)
+	p, err := s.authz.Active(ctx, pr, project, domain.ActConfigure)
 	if err != nil {
 		return pol, err
 	}

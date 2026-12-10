@@ -55,7 +55,7 @@ func (a *API) registerPreview() {
 		if err := DecodeJSON(w, r, &in); err != nil {
 			return err
 		}
-		c, err := a.deps.Preview.Version(r.Context(), in.Project, in.Version)
+		c, err := a.deps.Preview.Version(r.Context(), service.PrincipalFrom(r.Context()), in.Project, in.Version)
 		if err != nil {
 			return err
 		}

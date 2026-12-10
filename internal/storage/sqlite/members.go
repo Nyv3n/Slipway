@@ -186,3 +186,47 @@ func (d *DB) AccountRoles(ctx context.Context, accountID int64) (map[string]doma
 		WHERE m.account_id = ? AND p.state = 'active'`, accountID)
 	return out, err
 }
+
+// AdoptSingleUserData finishes the switch from the single-user version (T172) while migration 0008
+// left its marker: every project without members gets email as maintainer (pending until that
+// person first signs in, or bound at once to an existing account), one audit entry records the
+// counts, and the marker is removed. adopted is -1 when there was nothing to do.
+func (d *DB) AdoptSingleUserData(ctx context.Context, email string, now time.Time) (adopted int, err error) {
+	adopted = -1
+	err = d.WithTx(ctx, func(tx Tx) error {
+		res, err := tx.ExecContext(ctx, "DELETE FROM setting WHERE scope = 'system' AND key = 'accounts_migration'")
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil
+		}
+		var accountID sql.NullInt64
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM account WHERE email = ? ORDER BY last_login_at DESC LIMIT 1", email).
+			Scan(&accountID); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		var pending, expires any = email, ms(now.Add(domain.PendingMemberTTL))
+		if accountID.Valid {
+			pending, expires = nil, nil
+		}
+		res, err = tx.ExecContext(ctx, `INSERT INTO project_member (project_id, account_id, email, role, added_by, added_at, expires_at)
+			SELECT p.id, ?, ?, 'maintainer', ?, ?, ? FROM project p
+			WHERE NOT EXISTS (SELECT 1 FROM project_member m WHERE m.project_id = p.id)`,
+			accountID, pending, domain.ActorSystem, ms(now), expires)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		adopted = int(n)
+		var tokens, grants int
+		if err := tx.QueryRowContext(ctx, `SELECT
+			(SELECT count(*) FROM deploy_token WHERE created_by IS NULL),
+			(SELECT count(*) FROM oauth_grant WHERE account_id IS NULL)`).Scan(&tokens, &grants); err != nil {
+			return err
+		}
+		return AppendAudit(ctx, tx, domain.AuditEntry{At: now, Actor: domain.ActorSystem, Action: "accounts.migrate", Target: "service",
+			Details: map[string]any{"projects": adopted, "maintainer": email, "deploy_migrated": tokens, "grants_revoked": grants}})
+	})
+	return adopted, err
+}

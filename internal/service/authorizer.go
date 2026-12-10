@@ -10,6 +10,7 @@ import (
 type AccessStore interface {
 	ProjectByName(ctx context.Context, name string) (domain.Project, bool, error)
 	MemberRole(ctx context.Context, projectID, accountID int64) (domain.Role, error)
+	ReadableProjects(ctx context.Context, scope domain.ReadScope) (names map[string]struct{}, all bool, err error)
 }
 
 // Authorizer decides project access for every surface (research D15): it loads the project and
@@ -19,34 +20,53 @@ type Authorizer struct{ store AccessStore }
 // NewAuthorizer creates an Authorizer.
 func NewAuthorizer(s AccessStore) *Authorizer { return &Authorizer{store: s} }
 
-// Project returns the named project (active or trashed) if p may do act on it. A project p may
-// not read is reported as not found, so private projects stay invisible (FR-105).
+// Project returns the named project if p may do act on it. A project p may not read, and a trashed
+// project for anyone but an admin, is reported as not found, so private projects stay invisible
+// (FR-105).
 func (a *Authorizer) Project(ctx context.Context, p Principal, name string, act domain.Action) (domain.Project, error) {
+	if p.Kind == Anonymous {
+		return domain.Project{}, errSignIn
+	}
 	proj, ok, err := a.store.ProjectByName(ctx, name)
 	if err != nil {
 		return proj, err
 	}
 	notFound := domain.NotFound("Project '" + name + "' does not exist.")
-	if !ok {
-		return proj, notFound
+	if !ok || proj.State == domain.ProjectTrashed && !p.IsAdmin() {
+		return domain.Project{}, notFound
 	}
-	pa, err := a.access(ctx, p, proj)
+	role, err := a.Role(ctx, p, proj.ID)
 	if err != nil {
 		return proj, err
 	}
-	readable, allowed := a.decide(p, pa, act)
+	pa := domain.ProjectAccess{ID: proj.ID, Visibility: proj.Visibility, Role: role}
+	s := p.Subject()
 	switch {
-	case allowed:
+	case domain.Allowed(s, act, pa):
 		return proj, nil
-	case !readable && p.Kind == Anonymous:
-		return proj, domain.Unauthorized("Sign in, or send an agent or deploy token, to use project '" + name + "'.")
-	case !readable:
-		return proj, notFound
-	case p.Kind == Anonymous:
-		return proj, domain.Unauthorized("This action needs a signed-in maintainer, an agent with 'publish' scope or a 'publish' deploy token.")
+	case !s.CanRead(pa):
+		return domain.Project{}, notFound
 	default:
 		return proj, domain.Forbidden(forbiddenDetail(p, act, name))
 	}
+}
+
+// Readable returns the names of the active projects p may read (all: every project), for event
+// lists and streams.
+func (a *Authorizer) Readable(ctx context.Context, p Principal) (names map[string]struct{}, all bool, err error) {
+	if p.Kind == Anonymous {
+		return nil, false, errSignIn
+	}
+	return a.store.ReadableProjects(ctx, p.ReadScope())
+}
+
+// Active is Project for an active (not trashed) project.
+func (a *Authorizer) Active(ctx context.Context, p Principal, name string, act domain.Action) (domain.Project, error) {
+	proj, err := a.Project(ctx, p, name, act)
+	if err == nil && proj.State != domain.ProjectActive {
+		return domain.Project{}, domain.NotFound("Project '" + name + "' does not exist.")
+	}
+	return proj, err
 }
 
 // Role returns the caller's role in the project (RoleNone for non-people and non-members).
@@ -57,31 +77,6 @@ func (a *Authorizer) Role(ctx context.Context, p Principal, projectID int64) (do
 	return a.store.MemberRole(ctx, projectID, p.AccountID)
 }
 
-func (a *Authorizer) access(ctx context.Context, p Principal, proj domain.Project) (domain.ProjectAccess, error) {
-	pa := domain.ProjectAccess{ID: proj.ID, Visibility: proj.Visibility}
-	role, err := a.Role(ctx, p, proj.ID)
-	pa.Role = role
-	return pa, err
-}
-
-// decide applies the access rules, keeping the single-user callers working until they are
-// removed (T174): project tokens act on their own project, anonymous callers read internal
-// projects, and agent grants without an owner change every project.
-func (a *Authorizer) decide(p Principal, pa domain.ProjectAccess, act domain.Action) (readable, allowed bool) {
-	switch {
-	case p.Kind == Anonymous:
-		readable = pa.Visibility == domain.VisibilityInternal
-		return readable, readable && act == domain.ActRead
-	case p.Kind == ProjectPrincipal:
-		readable = pa.Visibility == domain.VisibilityInternal || pa.ID == p.ProjectID
-		return readable, act == domain.ActRead && readable || pa.ID == p.ProjectID && act <= domain.ActConfigure
-	case p.legacyAgent():
-		return true, act <= domain.ActConfigure
-	}
-	s := p.Subject()
-	return s.CanRead(pa), domain.Allowed(s, act, pa)
-}
-
 func forbiddenDetail(p Principal, act domain.Action, name string) string {
 	switch {
 	case p.Kind == DeployPrincipal && act > domain.ActPublish:
@@ -89,7 +84,7 @@ func forbiddenDetail(p Principal, act domain.Action, name string) string {
 	case p.Kind == DeployPrincipal || p.Kind == AgentPrincipal && p.Scope != domain.ScopePublish:
 		return "This token has 'read' scope only; publishing and changes need 'publish' scope."
 	case p.Kind == AgentPrincipal && act == domain.ActManage:
-		return "Agents cannot manage members, deploy tokens or visibility; the maintainer does this on the website."
+		return "Agents cannot manage members, deploy tokens or visibility; a maintainer does this on the website."
 	case act == domain.ActAdmin:
 		return "This action requires an admin."
 	default:

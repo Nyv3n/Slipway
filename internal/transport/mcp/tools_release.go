@@ -14,17 +14,15 @@ import (
 )
 
 type releasePolicyInput struct {
-	ProjectToken string `json:"project_token,omitempty"`
-	Project      string `json:"project,omitempty"`
+	Project string `json:"project,omitempty"`
 }
 
 type setReleasePolicyInput struct {
-	ProjectToken string `json:"project_token,omitempty"`
-	Project      string `json:"project,omitempty"`
-	Trigger      string `json:"trigger"`
-	Channel      string `json:"channel"`
-	Review       bool   `json:"review"`
-	Versioning   string `json:"versioning"`
+	Project    string `json:"project,omitempty"`
+	Trigger    string `json:"trigger"`
+	Channel    string `json:"channel"`
+	Review     bool   `json:"review"`
+	Versioning string `json:"versioning"`
 }
 
 // setupQuestions is the one-time release setup the agent runs with the user (FR-095); question 1
@@ -119,19 +117,19 @@ type policyResult struct {
 }
 
 // descProject names the project on authorized connections.
-const descProject = "Project name, e.g. warp-signs. Required unless you pass a project token."
+const descProject = "Project name, e.g. warp-signs."
 
-func (t *tools) catalog(ctx context.Context) []domain.ReleaseTrigger {
+func (t *tools) catalog(ctx context.Context, p service.Principal) []domain.ReleaseTrigger {
 	if t.d.ReleaseTriggers != nil {
-		if ts, err := t.d.ReleaseTriggers.List(ctx); err == nil {
+		if ts, err := t.d.ReleaseTriggers.List(ctx, p); err == nil {
 			return ts
 		}
 	}
 	return domain.BuiltinTriggers
 }
 
-func (t *tools) policyResult(ctx context.Context, project string, pol domain.ReleasePolicy, ok bool) (*sdk.CallToolResult, any, error) {
-	catalog := t.catalog(ctx)
+func (t *tools) policyResult(ctx context.Context, p service.Principal, project string, pol domain.ReleasePolicy, ok bool) (*sdk.CallToolResult, any, error) {
+	catalog := t.catalog(ctx, p)
 	r := policyResult{Configured: ok, AgentInstructions: rules.AgentInstructions(project)}
 	if !ok {
 		r.Guidance = setupQuestions(catalog)
@@ -149,20 +147,13 @@ func (t *tools) policyResult(ctx context.Context, project string, pol domain.Rel
 	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: text}}, StructuredContent: r}, nil, nil
 }
 
-// projectOf resolves the caller and the project: a project token implies its project, otherwise
-// the project argument names it.
-func (t *tools) projectOf(ctx context.Context, req *sdk.CallToolRequest, token, project string) (service.Principal, string, error) {
-	p, err := t.principal(ctx, req, token)
+// projectOf resolves the caller and the project named by the project argument.
+func (t *tools) projectOf(req *sdk.CallToolRequest, project string) (service.Principal, string, error) {
+	p, err := t.principal(req)
 	if err != nil {
 		return p, "", err
 	}
 	project = strings.TrimSpace(project)
-	if p.Kind == service.ProjectPrincipal {
-		if project != "" && project != p.ProjectName {
-			return p, "", domain.Forbidden("This token belongs to another project; it may only change project '" + p.ProjectName + "'.")
-		}
-		return p, p.ProjectName, nil
-	}
 	if project == "" {
 		return p, "", domain.Invalid(domain.ProblemInvalidInput, domain.RuleReleasePolicy, "project", "",
 			"Pass project: the project name (it is named in the project's CLAUDE.md release block; otherwise see list_projects).")
@@ -183,16 +174,15 @@ func RegisterReleaseTools(s *Server, d Deps) {
 		Description: "Call after every commit in a project released with PublisherMCP: returns how and when the user wants " +
 			"this project released and what to do now (release on your own, or not). If it is not configured yet, it returns " +
 			"the one-time setup questions to ask the user. Also returns `agent_instructions` for the project's CLAUDE.md.",
-		InputSchema: schemaFor[releasePolicyInput](map[string]string{"project_token": descProjectToken, "project": descProject}),
+		InputSchema: schemaFor[releasePolicyInput](map[string]string{"project": descProject}),
 	}, t.releasePolicy)
 
 	schema := schemaFor[setReleasePolicyInput](map[string]string{
-		"project_token": descProjectToken,
-		"project":       descProject,
-		"trigger":       "When to release on your own: the name of a trigger from the catalog (list_release_triggers; release_policy lists them during the setup).",
-		"channel":       "Channel of automatic releases: alpha, beta, rc or release.",
-		"review":        "true: the changelog waits for the user's approval; false: publish directly.",
-		"versioning":    "auto (next version after the latest published one) or build_file (the build file's version).",
+		"project":    descProject,
+		"trigger":    "When to release on your own: the name of a trigger from the catalog (list_release_triggers; release_policy lists them during the setup).",
+		"channel":    "Channel of automatic releases: alpha, beta, rc or release.",
+		"review":     "true: the changelog waits for the user's approval; false: publish directly.",
+		"versioning": "auto (next version after the latest published one) or build_file (the build file's version).",
 	})
 	schema.Properties["channel"].Enum = []any{"alpha", "beta", "rc", "release"}
 	schema.Properties["versioning"].Enum = []any{domain.VersioningAuto, domain.VersioningBuildFile}
@@ -214,7 +204,6 @@ func RegisterReleaseTools(s *Server, d Deps) {
 			"authors and the projects using them.",
 	}, t.listReleaseTriggers)
 	addSchema := schemaFor[addReleaseTriggerInput](map[string]string{
-		"project_token":     descProjectToken,
 		"name":              "Short snake_case name, 3-40 characters, e.g. nightly_build. Must not be close to an existing name.",
 		"description":       "One sentence (at most 200 characters) saying when to release, e.g. \"When the nightly build succeeds.\"",
 		"confirmed_by_user": "true only after the user confirmed this name and description.",
@@ -230,7 +219,6 @@ func RegisterReleaseTools(s *Server, d Deps) {
 }
 
 type addReleaseTriggerInput struct {
-	ProjectToken    string `json:"project_token,omitempty"`
 	Name            string `json:"name"`
 	Description     string `json:"description"`
 	ConfirmedByUser bool   `json:"confirmed_by_user,omitempty"`
@@ -255,8 +243,9 @@ func triggerText(ts []rest.ReleaseTriggerView) string {
 	return b.String()
 }
 
-func (t *tools) listReleaseTriggers(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
-	ts, err := t.d.ReleaseTriggers.List(ctx)
+func (t *tools) listReleaseTriggers(ctx context.Context, req *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
+	p, _ := t.principal(req)
+	ts, err := t.d.ReleaseTriggers.List(ctx, p)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
@@ -270,7 +259,7 @@ func (t *tools) addReleaseTrigger(ctx context.Context, req *sdk.CallToolRequest,
 		return ToolError(domain.Invalid(domain.ProblemInvalidInput, domain.RuleReleaseTrigger, "confirmed_by_user", "false",
 			"Ask the user first: propose the name and description, and call again with confirmed_by_user true once they agree.")), nil, nil
 	}
-	p, err := t.principal(ctx, req, in.ProjectToken)
+	p, err := t.principal(req)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
@@ -284,19 +273,19 @@ func (t *tools) addReleaseTrigger(ctx context.Context, req *sdk.CallToolRequest,
 }
 
 func (t *tools) releasePolicy(ctx context.Context, req *sdk.CallToolRequest, in releasePolicyInput) (*sdk.CallToolResult, any, error) {
-	_, project, err := t.projectOf(ctx, req, in.ProjectToken, in.Project)
+	p, project, err := t.projectOf(req, in.Project)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
-	pol, ok, err := t.d.ReleasePolicies.Get(ctx, project)
+	pol, ok, err := t.d.ReleasePolicies.Get(ctx, p, project)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
-	return t.policyResult(ctx, project, pol, ok)
+	return t.policyResult(ctx, p, project, pol, ok)
 }
 
 func (t *tools) setReleasePolicy(ctx context.Context, req *sdk.CallToolRequest, in setReleasePolicyInput) (*sdk.CallToolResult, any, error) {
-	p, project, err := t.projectOf(ctx, req, in.ProjectToken, in.Project)
+	p, project, err := t.projectOf(req, in.Project)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
@@ -306,5 +295,5 @@ func (t *tools) setReleasePolicy(ctx context.Context, req *sdk.CallToolRequest, 
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
-	return t.policyResult(ctx, project, pol, true)
+	return t.policyResult(ctx, p, project, pol, true)
 }

@@ -3,7 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
-	"net/http"
+	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -13,24 +13,8 @@ import (
 	"publishermcp/internal/transport/rest"
 )
 
-// baseURLHeader carries the server-computed base URL for upload links from WithBaseURL to the tool
-// handlers (the SDK exposes request headers, not the Host).
-const baseURLHeader = "X-Publisher-Base-Url"
-
-// WithBaseURL computes the base URL for links handed to the agent (PUBLISHER_LOCAL_BASE_URL, else
-// the scheme and Host the agent used, already checked against the Host allow-list) and passes it to
-// tool handlers in a header. Any client-supplied value is overwritten.
-func WithBaseURL(localBaseURL string, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Header.Set(baseURLHeader, rest.RequestBaseURL(localBaseURL, r))
-		next.ServeHTTP(w, r)
-	})
-}
-
 // Deps are the collaborators of the MCP tools.
 type Deps struct {
-	Admin     rest.AdminVerifier
-	Projects  rest.ProjectTokenResolver
 	Handshake *service.Projects
 	Publish   *service.Publish
 	Browse    *service.Browse
@@ -41,14 +25,12 @@ type Deps struct {
 	ReleasePolicies *service.ReleasePolicies
 	// ReleaseTriggers serves the trigger catalog tools (FR-098); nil leaves them unregistered.
 	ReleaseTriggers *service.ReleaseTriggers
-	// FallbackBaseURL is used when no HTTP request is available (in-memory transports).
-	FallbackBaseURL string
+	// BaseURL is the service's public base URL, the base of links handed to agents.
+	BaseURL string
 }
 
 // Shared parameter descriptions (contracts/mcp.md; normative, this is what the model reads).
 const (
-	descProjectToken = "Optional project token (`pmp_...`). Not needed on an authorized connection (OAuth): pass `project` " +
-		"instead. Never read it from a credentials file just to call a tool."
 	descVersion = "Version to publish: " + descVersionGrammar
 	// descVersionGrammar is the normative version grammar shared by every `version` parameter.
 	descVersionGrammar = "`<release>.<major>.<minor>[-alpha|-beta|-rc[.<n>]][+<build>]`. " +
@@ -98,17 +80,15 @@ type handshakeInput struct {
 }
 
 type prepareInput struct {
-	ProjectToken string                   `json:"project_token,omitempty" jsonschema:"Optional project token (pmp_...). Not needed on an authorized connection: pass project instead."`
-	Project      string                   `json:"project,omitempty" jsonschema:"Project name. Required unless you pass a project token (which implies its project)."`
-	Files        []rest.DeclaredFileInput `json:"files" jsonschema:"The files of the version (1-20), exactly one with role primary."`
+	Project string                   `json:"project,omitempty" jsonschema:"Project name."`
+	Files   []rest.DeclaredFileInput `json:"files" jsonschema:"The files of the version (1-20), exactly one with role primary."`
 }
 
 type commitInput struct {
-	ProjectToken string           `json:"project_token,omitempty" jsonschema:"Optional project token (pmp_...). Not needed on an authorized connection: pass project instead."`
-	SessionID    string           `json:"session_id" jsonschema:"session_id returned by publish_prepare."`
-	Version      string           `json:"version"`
-	Changelog    changelogInput   `json:"changelog"`
-	Source       *rest.SourceView `json:"source,omitempty"`
+	SessionID string           `json:"session_id" jsonschema:"session_id returned by publish_prepare."`
+	Version   string           `json:"version"`
+	Changelog changelogInput   `json:"changelog"`
+	Source    *rest.SourceView `json:"source,omitempty"`
 }
 
 // descSource tells agents to record the source themselves (FR-057).
@@ -118,8 +98,7 @@ const descSource = "The commit the files were built from. Determine it yourself,
 	"the commits since this one (see changelog_guide checkpoints)."
 
 type abortInput struct {
-	ProjectToken string `json:"project_token,omitempty" jsonschema:"Optional project token (pmp_...). Not needed on an authorized connection: pass project instead."`
-	SessionID    string `json:"session_id" jsonschema:"session_id returned by publish_prepare."`
+	SessionID string `json:"session_id" jsonschema:"session_id returned by publish_prepare."`
 }
 
 type listVersionsInput struct {
@@ -145,10 +124,9 @@ func RegisterPublishTools(s *Server, d Deps) {
 	sdk.AddTool(srv, &sdk.Tool{
 		Name:  "handshake",
 		Title: "Register project",
-		Description: "Register this project with the publisher once and receive its project token (shown only once). " +
-			"Then write `credential_file_content` to `.publisher/credentials` in the project root, add `.publisher/` " +
-			"to `.gitignore` and run the release setup (call release_policy). Fails with project-exists if the name is " +
-			"taken: the user's admin can rotate a lost token.",
+		Description: "Register this project with the publisher once; the user who approved this connection becomes its " +
+			"maintainer and no token is needed. Then run the release setup (call release_policy). Fails with " +
+			"project-exists if the name is taken: a maintainer of that project can add the user as a member.",
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)},
 	}, t.handshake)
 
@@ -170,7 +148,7 @@ func RegisterPublishTools(s *Server, d Deps) {
 			"Published versions are immutable; a version (ignoring +build) can be published only once.",
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: boolPtr(false), IdempotentHint: false, OpenWorldHint: boolPtr(false)},
 		InputSchema: schemaFor[commitInput](map[string]string{
-			"project_token": descProjectToken, "version": descVersion, "changelog": descChangelog, "source": descSource,
+			"version": descVersion, "changelog": descChangelog, "source": descSource,
 		}),
 	}, t.commit)
 
@@ -213,12 +191,9 @@ func schemaFor[T any](descs map[string]string) *jsonschema.Schema {
 
 type tools struct{ d Deps }
 
-// principal resolves the caller: an explicit project or admin token wins; otherwise the
-// connection's authorization (OAuth agent, or a token sent as Authorization header).
-func (t *tools) principal(ctx context.Context, req *sdk.CallToolRequest, token string) (service.Principal, error) {
-	if token != "" {
-		return rest.ResolvePrincipal(ctx, t.d.Admin, t.d.Projects, token)
-	}
+// principal returns the caller the MCP gate authorized: an approved agent or the break-glass admin
+// token (anonymous on transports without the gate).
+func (t *tools) principal(req *sdk.CallToolRequest) (service.Principal, error) {
 	if req != nil && req.Extra != nil {
 		if p, ok := rest.PrincipalOf(req.Extra.TokenInfo); ok {
 			return p, nil
@@ -227,17 +202,7 @@ func (t *tools) principal(ctx context.Context, req *sdk.CallToolRequest, token s
 	return service.Principal{}, nil
 }
 
-func (t *tools) baseURL(req *sdk.CallToolRequest) string {
-	if req.Extra != nil {
-		if b := req.Extra.Header.Get(baseURLHeader); b != "" {
-			return b
-		}
-	}
-	if t.d.FallbackBaseURL != "" {
-		return t.d.FallbackBaseURL
-	}
-	return "http://127.0.0.1:8484"
-}
+func (t *tools) baseURL() string { return strings.TrimSuffix(t.d.BaseURL, "/") }
 
 // result returns v as JSON text (for clients without structured content) and structured content.
 func result(v any) (*sdk.CallToolResult, any, error) {
@@ -249,32 +214,20 @@ func result(v any) (*sdk.CallToolResult, any, error) {
 }
 
 func (t *tools) handshake(ctx context.Context, req *sdk.CallToolRequest, in handshakeInput) (*sdk.CallToolResult, any, error) {
-	p, _ := t.principal(ctx, req, "")
+	p, _ := t.principal(req)
 	res, err := t.d.Handshake.Handshake(ctx, p, service.HandshakeInput(in))
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
-	v := rest.HandshakeViewOf(res)
-	if p.Kind == service.AgentPrincipal && p.AccountID == 0 {
-		// An approved agent needs no project token, so none is handed out (FR-097); the admin can
-		// issue one on the website for REST use.
-		v.Token, v.CredentialFile, v.CredentialFileContent, v.GitignoreLine = "", "", "", ""
-		v.NextSteps = "Registered. This connection is authorized, so no token is needed: pass project=\"" + res.Project.Name +
-			"\" to the tools. Next, run the release setup: call release_policy with this project and follow it."
-	}
-	return result(v)
+	return result(rest.HandshakeViewOf(res))
 }
 
 func (t *tools) prepare(ctx context.Context, req *sdk.CallToolRequest, in prepareInput) (*sdk.CallToolResult, any, error) {
-	p, err := t.principal(ctx, req, in.ProjectToken)
+	p, err := t.principal(req)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
-	project := in.Project
-	if p.Kind == service.ProjectPrincipal && project == "" {
-		project = p.ProjectName
-	}
-	res, err := t.d.Publish.Prepare(ctx, p, project, rest.PrepareFiles(in.Files), t.baseURL(req))
+	res, err := t.d.Publish.Prepare(ctx, p, in.Project, rest.PrepareFiles(in.Files), t.baseURL())
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
@@ -282,7 +235,7 @@ func (t *tools) prepare(ctx context.Context, req *sdk.CallToolRequest, in prepar
 }
 
 func (t *tools) commit(ctx context.Context, req *sdk.CallToolRequest, in commitInput) (*sdk.CallToolResult, any, error) {
-	p, err := t.principal(ctx, req, in.ProjectToken)
+	p, err := t.principal(req)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
@@ -300,11 +253,11 @@ func (t *tools) commit(ctx context.Context, req *sdk.CallToolRequest, in commitI
 	}
 	v := rest.VersionViewOf(rec, true)
 	v.ChangelogHTML = "" // not useful to agents
-	return result(map[string]any{"version": v, "url": t.baseURL(req) + v.WebPath})
+	return result(map[string]any{"version": v, "url": t.baseURL() + v.WebPath})
 }
 
 func (t *tools) abort(ctx context.Context, req *sdk.CallToolRequest, in abortInput) (*sdk.CallToolResult, any, error) {
-	p, err := t.principal(ctx, req, in.ProjectToken)
+	p, err := t.principal(req)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
@@ -314,8 +267,9 @@ func (t *tools) abort(ctx context.Context, req *sdk.CallToolRequest, in abortInp
 	return result(map[string]any{"aborted": in.SessionID})
 }
 
-func (t *tools) listProjects(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
-	list, err := t.d.Browse.ListProjects(ctx, service.Principal{}, false)
+func (t *tools) listProjects(ctx context.Context, req *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
+	p, _ := t.principal(req)
+	list, err := t.d.Browse.ListProjects(ctx, p, false)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
@@ -326,8 +280,9 @@ func (t *tools) listProjects(ctx context.Context, _ *sdk.CallToolRequest, _ stru
 	return result(map[string]any{"projects": items})
 }
 
-func (t *tools) listVersions(ctx context.Context, _ *sdk.CallToolRequest, in listVersionsInput) (*sdk.CallToolResult, any, error) {
-	page, err := t.d.Browse.ListVersions(ctx, service.Principal{}, in.Project, service.VersionQuery{
+func (t *tools) listVersions(ctx context.Context, req *sdk.CallToolRequest, in listVersionsInput) (*sdk.CallToolResult, any, error) {
+	p, _ := t.principal(req)
+	page, err := t.d.Browse.ListVersions(ctx, p, in.Project, service.VersionQuery{
 		Channels: in.Channel, IncludeYanked: in.IncludeYanked, Limit: in.Limit, Cursor: in.Cursor,
 	})
 	if err != nil {
@@ -344,8 +299,9 @@ func (t *tools) listVersions(ctx context.Context, _ *sdk.CallToolRequest, in lis
 	return result(out)
 }
 
-func (t *tools) getVersion(ctx context.Context, _ *sdk.CallToolRequest, in getVersionInput) (*sdk.CallToolResult, any, error) {
-	rec, err := t.d.Browse.GetVersion(ctx, service.Principal{}, in.Project, in.Version)
+func (t *tools) getVersion(ctx context.Context, req *sdk.CallToolRequest, in getVersionInput) (*sdk.CallToolResult, any, error) {
+	p, _ := t.principal(req)
+	rec, err := t.d.Browse.GetVersion(ctx, p, in.Project, in.Version)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}

@@ -186,10 +186,11 @@ func redirect(r AuthRequest, issuer string, params url.Values) string {
 	return r.RedirectURI + sep + params.Encode()
 }
 
-// RequireApprover allows signed-in people (FR-107) and the break-glass admin token.
+// RequireApprover allows signed-in people only: an agent acts with its approver's rights (FR-107),
+// so the break-glass token, which belongs to nobody, cannot approve one.
 func RequireApprover(p Principal) error {
 	switch p.Kind {
-	case PersonPrincipal, AdminPrincipal:
+	case PersonPrincipal:
 		return nil
 	case Anonymous:
 		return domain.Unauthorized("Sign in to approve or deny an agent.")

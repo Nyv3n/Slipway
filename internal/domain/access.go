@@ -106,6 +106,14 @@ const (
 	ActAdmin
 )
 
+// ReadScope selects the projects a caller may read in listings and event streams (FR-105). The zero
+// value selects nothing.
+type ReadScope struct {
+	All       bool  // admins, agents approved by one, and the break-glass token
+	AccountID int64 // a person, or the person behind an agent: internal projects and memberships
+	ProjectID int64 // a deploy token: its own project
+}
+
 // ProjectAccess is what Allowed needs to know about the project and the caller's place in it.
 type ProjectAccess struct {
 	ID         int64

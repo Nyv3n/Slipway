@@ -9,13 +9,13 @@ import (
 
 // Preview implements the side-effect-free validation endpoints used before publishing.
 type Preview struct {
-	projects ProjectStore
+	authz    *Authorizer
 	versions VersionStore
 }
 
 // NewPreview creates the preview service.
-func NewPreview(projects ProjectStore, versions VersionStore) *Preview {
-	return &Preview{projects: projects, versions: versions}
+func NewPreview(authz *Authorizer, versions VersionStore) *Preview {
+	return &Preview{authz: authz, versions: versions}
 }
 
 // VersionCheck is the result of validating a version string.
@@ -28,7 +28,10 @@ type VersionCheck struct {
 }
 
 // Version validates a version and, if project is given, whether it is still free there.
-func (s *Preview) Version(ctx context.Context, project, version string) (VersionCheck, error) {
+func (s *Preview) Version(ctx context.Context, p Principal, project, version string) (VersionCheck, error) {
+	if err := p.RequireSignedIn(); err != nil {
+		return VersionCheck{}, err
+	}
 	v, err := domain.CheckVersion(version)
 	if err != nil {
 		var de *domain.Error
@@ -41,7 +44,7 @@ func (s *Preview) Version(ctx context.Context, project, version string) (Version
 	if project == "" {
 		return res, nil
 	}
-	proj, err := lookupActiveProject(ctx, s.projects, project)
+	proj, err := s.authz.Active(ctx, p, project, domain.ActRead)
 	if err != nil {
 		return res, err
 	}

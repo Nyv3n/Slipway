@@ -19,7 +19,7 @@ type GuideStore interface {
 // Guide implements the layered changelog guide (FR-040–FR-044).
 type Guide struct {
 	guides       GuideStore
-	projects     ProjectStore
+	authz        *Authorizer
 	checkpoints  CheckpointStore
 	defaultGuide string
 	now          func() time.Time
@@ -31,11 +31,11 @@ type CheckpointStore interface {
 }
 
 // NewGuide creates the guide service. now may be nil (time.Now).
-func NewGuide(guides GuideStore, projects ProjectStore, checkpoints CheckpointStore, defaultGuide string, now func() time.Time) *Guide {
+func NewGuide(guides GuideStore, authz *Authorizer, checkpoints CheckpointStore, defaultGuide string, now func() time.Time) *Guide {
 	if now == nil {
 		now = time.Now
 	}
-	return &Guide{guides: guides, projects: projects, checkpoints: checkpoints, defaultGuide: defaultGuide, now: now}
+	return &Guide{guides: guides, authz: authz, checkpoints: checkpoints, defaultGuide: defaultGuide, now: now}
 }
 
 // MergedGuide is the guide as an agent reads it, with the head revisions needed for edits.
@@ -52,15 +52,18 @@ type MergedGuide struct {
 }
 
 // Merged returns default + global (+ project, if given) rules.
-func (s *Guide) Merged(ctx context.Context, project string) (MergedGuide, error) {
+func (s *Guide) Merged(ctx context.Context, p Principal, project string) (MergedGuide, error) {
 	out := MergedGuide{Project: project}
+	if err := p.RequireSignedIn(); err != nil {
+		return out, err
+	}
 	global, _, err := s.guides.GuideHead(ctx, domain.GuideScopeGlobal)
 	if err != nil {
 		return out, err
 	}
 	var proj domain.GuideRevision
 	if project != "" {
-		p, err := lookupActiveProject(ctx, s.projects, project)
+		pr, err := s.authz.Active(ctx, p, project, domain.ActRead)
 		if err != nil {
 			return out, err
 		}
@@ -68,7 +71,7 @@ func (s *Guide) Merged(ctx context.Context, project string) (MergedGuide, error)
 			return out, err
 		}
 		if s.checkpoints != nil {
-			if out.Checkpoints, err = s.checkpoints.SourceCheckpoints(ctx, p.ID, domain.MaxCheckpoints); err != nil {
+			if out.Checkpoints, err = s.checkpoints.SourceCheckpoints(ctx, pr.ID, domain.MaxCheckpoints); err != nil {
 				return out, err
 			}
 		}
@@ -87,8 +90,8 @@ type GuidePage struct {
 }
 
 // Revisions lists a scope's revisions older than beforeRev (0 = newest).
-func (s *Guide) Revisions(ctx context.Context, scope string, beforeRev, limit int) (GuidePage, error) {
-	if err := s.checkScope(ctx, scope); err != nil {
+func (s *Guide) Revisions(ctx context.Context, p Principal, scope string, beforeRev, limit int) (GuidePage, error) {
+	if err := s.checkScope(ctx, p, scope); err != nil {
 		return GuidePage{}, err
 	}
 	n, err := pageLimit(limit)
@@ -117,8 +120,8 @@ type GuideRevisionDetail struct {
 
 // Revision returns one revision; diffFrom >= 0 also computes the diff from that revision (0 =
 // from the empty guide), diffFrom < 0 skips it.
-func (s *Guide) Revision(ctx context.Context, scope string, rev, diffFrom int) (GuideRevisionDetail, error) {
-	if err := s.checkScope(ctx, scope); err != nil {
+func (s *Guide) Revision(ctx context.Context, p Principal, scope string, rev, diffFrom int) (GuideRevisionDetail, error) {
+	if err := s.checkScope(ctx, p, scope); err != nil {
 		return GuideRevisionDetail{}, err
 	}
 	g, err := s.revision(ctx, scope, rev)
@@ -159,8 +162,8 @@ type GuideUpdate struct {
 	Note    string
 }
 
-// Update stores a new revision. A project token may edit its own project's rules and the global
-// rules (FR-042); the admin may edit any scope. A stale BaseRev is rejected (FR-044).
+// Update stores a new revision: project rules by the project's maintainers and their publish
+// agents, global rules by admins (FR-042). A stale BaseRev is rejected (FR-044).
 func (s *Guide) Update(ctx context.Context, p Principal, in GuideUpdate) (domain.GuideRevision, error) {
 	project, err := domain.ParseGuideScope(in.Scope)
 	if err != nil {
@@ -168,15 +171,13 @@ func (s *Guide) Update(ctx context.Context, p Principal, in GuideUpdate) (domain
 	}
 	switch {
 	case p.Kind == Anonymous:
-		return domain.GuideRevision{}, domain.Unauthorized(
-			"Editing guide rules requires the project token from .publisher/credentials or the admin token.")
+		return domain.GuideRevision{}, errSignIn
 	case project != "":
-		if err := p.RequireProjectWrite(project); err != nil {
+		if _, err := s.authz.Active(ctx, p, project, domain.ActConfigure); err != nil {
 			return domain.GuideRevision{}, err
 		}
-		if _, err := lookupActiveProject(ctx, s.projects, project); err != nil {
-			return domain.GuideRevision{}, err
-		}
+	case !p.Subject().CanEditGlobalGuide():
+		return domain.GuideRevision{}, domain.Forbidden("Only admins change the global changelog rules; edit this project's rules instead.")
 	}
 	if in.BaseRev < 0 {
 		return domain.GuideRevision{}, domain.Invalid(domain.ProblemInvalidInput, domain.RuleGuideBaseRev, "base_rev",
@@ -198,25 +199,16 @@ func (s *Guide) Update(ctx context.Context, p Principal, in GuideUpdate) (domain
 }
 
 // checkScope validates a scope for reading; project scopes must name an existing project.
-func (s *Guide) checkScope(ctx context.Context, scope string) error {
+func (s *Guide) checkScope(ctx context.Context, p Principal, scope string) error {
+	if err := p.RequireSignedIn(); err != nil {
+		return err
+	}
 	project, err := domain.ParseGuideScope(scope)
 	if err != nil || project == "" {
 		return err
 	}
-	_, err = lookupActiveProject(ctx, s.projects, project)
+	_, err = s.authz.Active(ctx, p, project, domain.ActRead)
 	return err
-}
-
-// lookupActiveProject returns an active project or a not-found error.
-func lookupActiveProject(ctx context.Context, projects ProjectStore, name string) (domain.Project, error) {
-	proj, ok, err := projects.ProjectByName(ctx, name)
-	if err != nil {
-		return proj, err
-	}
-	if !ok || proj.State != domain.ProjectActive {
-		return proj, domain.NotFound("Project " + name + " does not exist.")
-	}
-	return proj, nil
 }
 
 // pageLimit applies the default page size and validates an explicit one.

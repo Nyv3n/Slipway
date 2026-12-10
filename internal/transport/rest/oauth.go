@@ -25,7 +25,7 @@ const (
 	resourceMetaPath = "/.well-known/oauth-protected-resource"
 )
 
-func (a *API) base(r *http.Request) string { return RequestBaseURL(a.deps.LocalBaseURL, r) }
+func (a *API) base(r *http.Request) string { return RequestBaseURL(a.deps.PublicBaseURL, r) }
 
 // MCPResource is the canonical resource URI of the MCP endpoint behind r (RFC 8707).
 func (a *API) MCPResource(r *http.Request) string { return a.base(r) + mcpPath }
@@ -142,7 +142,7 @@ func errorDetail(err error) string {
 }
 
 // MCPAuth requires authorization on the MCP endpoint (FR-096): OAuth access tokens of approved
-// agents, or the admin or a project token. The caller is passed to tools in TokenInfo.Extra.
+// agents, or the break-glass admin token. The caller is passed to tools in TokenInfo.Extra.
 func (a *API) MCPAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		resource := a.MCPResource(r)
@@ -158,21 +158,24 @@ func (a *API) MCPAuth(next http.Handler) http.Handler {
 				return &mcpauth.TokenInfo{Scopes: []string{p.Scope},
 					UserID: "agent:" + strconv.FormatInt(p.GrantID, 10), Extra: map[string]any{PrincipalKey: p}}, nil
 			}
-			p, err := ResolvePrincipal(ctx, a.deps.Admin, a.deps.Projects, token)
-			if err != nil || p.Kind == service.Anonymous {
-				var de *domain.Error
-				if err == nil || errors.As(err, &de) {
-					return nil, mcpauth.ErrInvalidToken
+			ok := false
+			if a.deps.BreakGlass != nil {
+				var err error
+				if ok, err = a.deps.BreakGlass.Verify(ctx, token); err != nil {
+					return nil, err
 				}
-				return nil, err
 			}
+			if !ok {
+				return nil, mcpauth.ErrInvalidToken
+			}
+			p := service.Principal{Kind: service.AdminPrincipal}
 			return &mcpauth.TokenInfo{Scopes: []string{domain.ScopePublish},
 				UserID: p.Actor(), Extra: map[string]any{PrincipalKey: p}}, nil
 		}
 		mcpauth.RequireBearerToken(verify, &mcpauth.RequireBearerTokenOptions{
 			ResourceMetadataURL: a.base(r) + resourceMetaPath + mcpPath, // no required scope: read agents use the read tools
 			// Expiry is checked by the service against its own clock on every request (access tokens
-			// expire; admin and project tokens do not), so the SDK's wall-clock check is not used.
+			// expire; the break-glass token does not), so the SDK's wall-clock check is not used.
 			AllowMissingExpiration: true,
 		})(next).ServeHTTP(w, r)
 	})

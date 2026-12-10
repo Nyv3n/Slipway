@@ -83,8 +83,9 @@ func (t *tools) getRules(_ context.Context, _ *sdk.CallToolRequest, in getRulesI
 	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: tp.Text}}}, nil, nil
 }
 
-func (t *tools) validateVersion(ctx context.Context, _ *sdk.CallToolRequest, in validateVersionInput) (*sdk.CallToolResult, any, error) {
-	c, err := t.d.Preview.Version(ctx, in.Project, in.Version)
+func (t *tools) validateVersion(ctx context.Context, req *sdk.CallToolRequest, in validateVersionInput) (*sdk.CallToolResult, any, error) {
+	p, _ := t.principal(req)
+	c, err := t.d.Preview.Version(ctx, p, in.Project, in.Version)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}

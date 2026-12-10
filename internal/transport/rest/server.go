@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"mime"
+	"net"
 	"net/http"
 	"time"
 
@@ -18,24 +19,23 @@ const maxJSONBody = 256 << 10
 
 // Deps are the collaborators of the REST transport.
 type Deps struct {
-	Log            *slog.Logger
-	AllowedHost    func(hostport string) bool
-	Admin          AdminVerifier
-	Projects       ProjectTokenResolver
+	Log         *slog.Logger
+	AllowedHost func(hostport string) bool
+	// BreakGlass verifies the optional break-glass admin token (FR-109).
+	BreakGlass     AdminVerifier
 	RatePerSec     int // default 20
 	RateBurst      int // default 40
 	ReadinessCheck func(r *http.Request) error
 
 	// Services. A nil service leaves its routes unregistered (used by focused tests).
-	Handshake   *service.Projects
-	Publish     *service.Publish
-	Browse      *service.Browse
-	Preview     *service.Preview
-	Guide       *service.Guide
-	Listeners   *service.Listeners
-	Lifecycle   *service.Lifecycle
-	AdminTokens *service.AdminTokens
-	Settings    *service.Settings
+	Handshake *service.Projects
+	Publish   *service.Publish
+	Browse    *service.Browse
+	Preview   *service.Preview
+	Guide     *service.Guide
+	Listeners *service.Listeners
+	Lifecycle *service.Lifecycle
+	Settings  *service.Settings
 	// ReleasePolicies serves the project release policy (FR-094).
 	ReleasePolicies *service.ReleasePolicies
 	// ReleaseTriggers serves the release trigger catalog (FR-098).
@@ -46,16 +46,17 @@ type Deps struct {
 	Events EventFeed
 	// SSEHeartbeat is the interval of ": ping" comments on the event stream (default 15 s).
 	SSEHeartbeat time.Duration
-	// LocalBaseURL overrides the request-derived base of upload links (PUBLISHER_LOCAL_BASE_URL).
-	LocalBaseURL string
-
-	// Hosted service (FR-102-FR-111). SignIn nil leaves /auth/* unregistered.
+	// Hosted service (FR-102-FR-111). SignIn nil leaves /auth/* unregistered (focused tests).
 	SignIn   SignInProvider
 	Sealer   oidc.Sealer
 	Accounts *service.Accounts
 	Access   *service.Access
-	// PublicBaseURL is the service's public URL: sign-in redirects and cookie security.
+	Authz    *service.Authorizer
+	// PublicBaseURL is the service's public URL: the base of every link, sign-in redirects and
+	// cookie security.
 	PublicBaseURL string
+	// TrustedProxies are the proxies whose X-Forwarded-For is believed for the client address.
+	TrustedProxies []*net.IPNet
 }
 
 // API is the /api/v1 handler set.
@@ -77,6 +78,7 @@ func NewAPI(d Deps) *API {
 		d.RateBurst = 40
 	}
 	a := &API{deps: d, mux: http.NewServeMux(), limiter: newRateLimiter(d.RatePerSec, d.RateBurst)}
+	a.limiter.proxies = d.TrustedProxies
 	a.routes = append(a.routes, "GET /api/v1/healthz", "GET /api/v1/readyz")
 	a.mux.HandleFunc("GET /api/v1/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -91,7 +93,6 @@ func NewAPI(d Deps) *API {
 		}
 		WriteJSON(w, http.StatusOK, map[string]string{"status": "ready"})
 	})
-	a.HandleFunc("GET /api/v1/whoami", whoami)
 	a.registerOpenAPI()
 	a.registerRules()
 	if d.Preview != nil {
@@ -136,40 +137,29 @@ func NewAPI(d Deps) *API {
 	if d.Access != nil {
 		a.registerAccess()
 	}
-	if d.AdminTokens != nil {
-		a.HandleFunc("POST /api/v1/admin/token", func(w http.ResponseWriter, r *http.Request) error {
-			token, err := d.AdminTokens.Rotate(r.Context(), service.PrincipalFrom(r.Context()))
-			if err != nil {
-				return err
-			}
-			w.Header().Set("Cache-Control", "no-store") // carries a secret
-			WriteJSON(w, http.StatusOK, map[string]string{"token": token})
-			return nil
-		})
-	}
 	a.mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, r, d.Log, domain.NotFound("No API endpoint "+r.Method+" "+r.URL.Path+". See /api/v1/openapi.json."))
 	})
 	return a
 }
 
-// whoami reports who the bearer token authenticates as; the website uses it to verify a token
-// before keeping it.
-func whoami(w http.ResponseWriter, r *http.Request) error {
-	p := service.PrincipalFrom(r.Context())
-	body := map[string]string{"actor": p.Actor()}
-	if p.ProjectName != "" {
-		body["project"] = p.ProjectName
-	}
-	WriteJSON(w, http.StatusOK, body)
-	return nil
-}
-
 // HandleFunc registers an API route (Go 1.22+ pattern, e.g. "GET /api/v1/projects/{project}").
-// Handlers return an error, which is rendered as a problem document.
+// Handlers return an error, which is rendered as a problem document. Every route except the public
+// and upload-link ones answers anonymous callers with 401 before the handler runs (FR-104); the
+// services check the caller's rights again.
 func (a *API) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request) error) {
 	a.routes = append(a.routes, pattern)
+	open := false
+	if doc, ok := routeDocs[pattern]; ok {
+		open = doc.access == accessPublic || doc.access == accessUpload
+	}
 	a.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+		if !open {
+			if err := service.PrincipalFrom(r.Context()).RequireSignedIn(); err != nil {
+				WriteProblem(w, r, a.deps.Log, err)
+				return
+			}
+		}
 		if err := h(w, r); err != nil {
 			WriteProblem(w, r, a.deps.Log, err)
 		}

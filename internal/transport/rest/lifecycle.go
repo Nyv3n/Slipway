@@ -10,12 +10,6 @@ import (
 	"publishermcp/internal/service"
 )
 
-// ProjectTokenView is a project with a newly issued token (shown once).
-type ProjectTokenView struct {
-	Project ProjectView `json:"project"`
-	Token   string      `json:"token"`
-}
-
 // ProjectPatchInput is the body of PATCH /projects/{project}.
 type ProjectPatchInput struct {
 	DisplayName *string `json:"display_name"`
@@ -108,9 +102,6 @@ func (a *API) registerLifecycle() {
 			}
 		}
 		if in.Visibility != nil {
-			if a.deps.Access == nil {
-				return domain.Invalid(domain.ProblemInvalidInput, domain.RuleAccess, "visibility", *in.Visibility, "Visibility needs sign-in to be configured.")
-			}
 			if proj, err = a.deps.Access.SetVisibility(r.Context(), p, r.PathValue("project"), domain.Visibility(*in.Visibility)); err != nil {
 				return err
 			}
@@ -126,28 +117,8 @@ func (a *API) registerLifecycle() {
 		WriteJSON(w, http.StatusOK, ProjectViewOfProject(p))
 		return nil
 	})
-	tokenResponse := func(w http.ResponseWriter, res service.TokenResult) {
-		w.Header().Set("Cache-Control", "no-store") // carries a secret
-		WriteJSON(w, http.StatusOK, ProjectTokenView{Project: ProjectViewOfProject(res.Project), Token: res.Token})
-	}
 	a.HandleFunc("POST /api/v1/projects/{project}/restore", func(w http.ResponseWriter, r *http.Request) error {
-		res, err := svc.RestoreProject(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project"))
-		if err != nil {
-			return err
-		}
-		tokenResponse(w, res)
-		return nil
-	})
-	a.HandleFunc("POST /api/v1/projects/{project}/token", func(w http.ResponseWriter, r *http.Request) error {
-		res, err := svc.RotateToken(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project"))
-		if err != nil {
-			return err
-		}
-		tokenResponse(w, res)
-		return nil
-	})
-	a.HandleFunc("DELETE /api/v1/projects/{project}/token", func(w http.ResponseWriter, r *http.Request) error {
-		p, err := svc.RevokeToken(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project"))
+		p, err := svc.RestoreProject(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project"))
 		if err != nil {
 			return err
 		}

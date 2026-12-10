@@ -40,7 +40,7 @@ func NewServer(version string, log *slog.Logger) *Server {
 func (s *Server) SDK() *sdk.Server { return s.sdk }
 
 // Handler serves MCP over Streamable HTTP in stateless mode: every call is self-contained (the
-// project token travels in tool arguments), so no session affinity or server-side session state is
+// bearer token authorizes each request), so no session affinity or server-side session state is
 // needed. Responses are plain JSON rather than SSE streams.
 func (s *Server) Handler() http.Handler {
 	return sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return s.sdk }, &sdk.StreamableHTTPOptions{

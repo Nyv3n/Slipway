@@ -20,28 +20,25 @@ type Browse struct {
 	projects ProjectStore
 	versions VersionStore
 	blobs    BlobStore
+	authz    *Authorizer
 }
 
 // NewBrowse creates the browse service.
-func NewBrowse(projects ProjectStore, versions VersionStore, blobs BlobStore) *Browse {
-	return &Browse{projects: projects, versions: versions, blobs: blobs}
+func NewBrowse(projects ProjectStore, versions VersionStore, blobs BlobStore, authz *Authorizer) *Browse {
+	return &Browse{projects: projects, versions: versions, blobs: blobs, authz: authz}
 }
 
-// ListProjects lists projects; trashed ones only for the admin.
+// ListProjects lists the projects p may read; trashed ones only for admins.
 func (s *Browse) ListProjects(ctx context.Context, p Principal, includeTrashed bool) ([]domain.ProjectSummary, error) {
-	return s.projects.ListProjects(ctx, includeTrashed && p.IsAdmin())
+	if err := p.RequireSignedIn(); err != nil {
+		return nil, err
+	}
+	return s.projects.ListProjects(ctx, includeTrashed && p.IsAdmin(), p.ReadScope())
 }
 
-// GetProject returns one project; trashed projects are visible to the admin only.
+// GetProject returns one project p may read; trashed projects are visible to admins only.
 func (s *Browse) GetProject(ctx context.Context, p Principal, name string) (domain.Project, error) {
-	proj, ok, err := s.projects.ProjectByName(ctx, name)
-	if err != nil {
-		return proj, err
-	}
-	if !ok || proj.State == domain.ProjectTrashed && !p.IsAdmin() {
-		return domain.Project{}, domain.NotFound("Project " + name + " does not exist.")
-	}
-	return proj, nil
+	return s.authz.Project(ctx, p, name, domain.ActRead)
 }
 
 // ProjectSummary returns a visible project with its latest release and pre-releases (FR-061).

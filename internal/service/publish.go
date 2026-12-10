@@ -26,7 +26,7 @@ type BlobErrors struct {
 
 // PublishDeps are the collaborators of the publish service.
 type PublishDeps struct {
-	Projects ProjectStore
+	Authz    *Authorizer
 	Versions VersionStore // optional; used to suggest a free version on version-exists
 	Uploads  UploadStore
 	Blobs    BlobStore
@@ -80,10 +80,7 @@ type PrepareResult struct {
 // Prepare opens an upload session for a project after validating the declared files against the
 // effective size limit, so oversize files are rejected before any byte is sent.
 func (s *Publish) Prepare(ctx context.Context, p Principal, project string, files []PrepareFile, baseURL string) (PrepareResult, error) {
-	if err := p.RequireProjectWrite(project); err != nil {
-		return PrepareResult{}, err
-	}
-	proj, err := s.activeProject(ctx, project)
+	proj, err := s.d.Authz.Active(ctx, p, project, domain.ActPublish)
 	if err != nil {
 		return PrepareResult{}, err
 	}
@@ -246,24 +243,28 @@ func (s *Publish) Abort(ctx context.Context, p Principal, sessionID string) erro
 	return s.d.Uploads.AbortUploadSession(ctx, sessionID, s.d.Now().UTC())
 }
 
-// sessionFor loads a session and checks the principal may write to its project. A session of
-// another project is reported as not found, so tokens cannot probe other projects' sessions.
+// sessionFor loads a session and checks p may publish to its project. A session of a project p may
+// not publish to is reported as not found, so callers cannot probe other projects' sessions.
 func (s *Publish) sessionFor(ctx context.Context, p Principal, sessionID string) (domain.UploadSession, error) {
-	if p.Kind == Anonymous {
-		return domain.UploadSession{}, p.RequireProjectWrite("")
+	if err := p.RequireSignedIn(); err != nil {
+		return domain.UploadSession{}, err
 	}
 	sess, _, ok, err := s.d.Uploads.UploadSession(ctx, sessionID)
 	if err != nil {
 		return sess, err
 	}
-	if !ok || !p.CanWriteProject(sess.Project) {
-		return sess, domain.NotFound("Upload session " + sessionID + " does not exist for this project.")
+	notFound := domain.NotFound("Upload session " + sessionID + " does not exist for this project.")
+	if !ok {
+		return sess, notFound
+	}
+	if _, err := s.d.Authz.Active(ctx, p, sess.Project, domain.ActPublish); err != nil {
+		var de *domain.Error
+		if errors.As(err, &de) && de.Code == domain.ProblemNotFound {
+			return sess, notFound
+		}
+		return sess, err
 	}
 	return sess, nil
-}
-
-func (s *Publish) activeProject(ctx context.Context, name string) (domain.Project, error) {
-	return lookupActiveProject(ctx, s.d.Projects, name)
 }
 
 // suggestFree returns the first unused version after v in its line (a few steps at most).

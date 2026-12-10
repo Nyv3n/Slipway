@@ -41,6 +41,18 @@ type SettingsView struct {
 	Effective domain.SettingValues
 }
 
+// lookupActiveProject returns an active project or a not-found error (callers checked access).
+func lookupActiveProject(ctx context.Context, projects ProjectStore, name string) (domain.Project, error) {
+	proj, ok, err := projects.ProjectByName(ctx, name)
+	if err != nil {
+		return proj, err
+	}
+	if !ok || proj.State != domain.ProjectActive {
+		return proj, domain.NotFound("Project " + name + " does not exist.")
+	}
+	return proj, nil
+}
+
 func (s *Settings) scope(ctx context.Context, project string) (string, error) {
 	if project == "" {
 		return "global", nil

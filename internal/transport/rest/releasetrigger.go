@@ -46,7 +46,7 @@ func ReleaseTriggerViews(ts []domain.ReleaseTrigger) []ReleaseTriggerView {
 func (a *API) registerReleaseTriggers() {
 	svc := a.deps.ReleaseTriggers
 	a.HandleFunc("GET /api/v1/release-triggers", func(w http.ResponseWriter, r *http.Request) error {
-		ts, err := svc.List(r.Context())
+		ts, err := svc.List(r.Context(), service.PrincipalFrom(r.Context()))
 		if err != nil {
 			return err
 		}
@@ -79,7 +79,7 @@ func (a *API) registerReleaseTriggers() {
 		if err := svc.UpdateDescription(r.Context(), service.PrincipalFrom(r.Context()), name, in.Description); err != nil {
 			return err
 		}
-		ts, err := svc.List(r.Context())
+		ts, err := svc.List(r.Context(), service.PrincipalFrom(r.Context()))
 		if err != nil {
 			return err
 		}
