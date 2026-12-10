@@ -12,10 +12,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
 	"publishermcp/internal/auth"
+	"publishermcp/internal/auth/oidc"
 	"publishermcp/internal/config"
 	"publishermcp/internal/domain"
 	"publishermcp/internal/events"
@@ -129,6 +131,8 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	releasePolicies := service.NewReleasePolicies(db, db, opt.Now)
 	releaseTriggers := service.NewReleaseTriggers(db, opt.Now)
 	oauth := service.NewOAuth(db, opt.Now)
+	authz := service.NewAuthorizer(db)
+	access := service.NewAccess(db, authz, opt.Now)
 	deps := rest.Deps{
 		Log:             log,
 		AllowedHost:     cfg.IsAllowedHost,
@@ -151,7 +155,21 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		RateBurst:       cfg.RateBurst,
 		Events:          hub,
 		LocalBaseURL:    cfg.LocalBaseURL,
+		Access:          access,
+		PublicBaseURL:   cfg.PublicBaseURL,
 	}
+	if cfg.SignInEnabled() {
+		deps.SignIn = oidc.New(oidc.Config{
+			Issuer: cfg.OIDCIssuer, ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret,
+			RedirectURL: strings.TrimSuffix(cfg.PublicBaseURL, "/") + "/auth/callback", GroupsClaim: cfg.OIDCGroupsClaim, Now: opt.Now,
+		})
+		deps.Sealer = box
+	}
+	// Without an identity provider nobody can sign in, but the account endpoints still answer.
+	deps.Accounts = service.NewAccounts(db, service.AccountsConfig{
+		Allow:       domain.AllowList{Emails: cfg.AllowedEmails, Domains: cfg.AllowedDomains, Group: cfg.AllowedGroup},
+		AdminEmails: cfg.AdminEmails,
+	}, opt.Now)
 	api := rest.NewAPI(deps)
 	mcpServer := mcp.NewServer(opt.Version, log)
 	mcpDeps := mcp.Deps{

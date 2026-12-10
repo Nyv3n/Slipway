@@ -20,6 +20,8 @@ type ProjectTokenView struct {
 type ProjectPatchInput struct {
 	DisplayName *string `json:"display_name"`
 	Description *string `json:"description"`
+	// Visibility is set by maintainers (FR-105); the other fields by admins.
+	Visibility *string `json:"visibility"`
 }
 
 // TrashedVersionView is a version in the trash.
@@ -87,18 +89,33 @@ func (a *API) registerLifecycle() {
 	})
 
 	a.HandleFunc("PATCH /api/v1/projects/{project}", func(w http.ResponseWriter, r *http.Request) error {
-		if err := service.PrincipalFrom(r.Context()).RequireAdmin(); err != nil {
-			return err
-		}
 		var in ProjectPatchInput
 		if err := DecodeJSON(w, r, &in); err != nil {
 			return err
 		}
-		p, err := svc.UpdateProject(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project"), service.ProjectUpdate(in))
-		if err != nil {
-			return err
+		p := service.PrincipalFrom(r.Context())
+		var (
+			proj domain.Project
+			err  error
+		)
+		if in.DisplayName != nil || in.Description != nil || in.Visibility == nil {
+			if err := p.RequireAdmin(); err != nil {
+				return err
+			}
+			if proj, err = svc.UpdateProject(r.Context(), p, r.PathValue("project"),
+				service.ProjectUpdate{DisplayName: in.DisplayName, Description: in.Description}); err != nil {
+				return err
+			}
 		}
-		WriteJSON(w, http.StatusOK, ProjectViewOfProject(p))
+		if in.Visibility != nil {
+			if a.deps.Access == nil {
+				return domain.Invalid(domain.ProblemInvalidInput, domain.RuleAccess, "visibility", *in.Visibility, "Visibility needs sign-in to be configured.")
+			}
+			if proj, err = a.deps.Access.SetVisibility(r.Context(), p, r.PathValue("project"), domain.Visibility(*in.Visibility)); err != nil {
+				return err
+			}
+		}
+		WriteJSON(w, http.StatusOK, ProjectViewOfProject(proj))
 		return nil
 	})
 	a.HandleFunc("DELETE /api/v1/projects/{project}", func(w http.ResponseWriter, r *http.Request) error {

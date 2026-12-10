@@ -16,6 +16,7 @@ type ProjectView struct {
 	Name          string                     `json:"name"`
 	DisplayName   string                     `json:"display_name"`
 	Description   string                     `json:"description"`
+	Visibility    string                     `json:"visibility"`
 	State         string                     `json:"state"`
 	CreatedAt     time.Time                  `json:"created_at"`
 	UpdatedAt     time.Time                  `json:"updated_at"`
@@ -98,7 +99,7 @@ func ProjectViewOf(s domain.ProjectSummary) ProjectView {
 
 // ProjectViewOfProject converts a project without version information.
 func ProjectViewOfProject(p domain.Project) ProjectView {
-	return ProjectView{Name: p.Name, DisplayName: p.DisplayName, Description: p.Description, State: p.State,
+	return ProjectView{Name: p.Name, DisplayName: p.DisplayName, Description: p.Description, Visibility: string(p.Visibility), State: p.State,
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, TrashedAt: optTime(p.TrashedAt), PurgeAt: optTime(p.PurgeAt)}
 }
 

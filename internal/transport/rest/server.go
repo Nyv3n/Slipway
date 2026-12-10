@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"publishermcp/internal/auth/oidc"
 	"publishermcp/internal/domain"
 	"publishermcp/internal/service"
 )
@@ -47,6 +48,14 @@ type Deps struct {
 	SSEHeartbeat time.Duration
 	// LocalBaseURL overrides the request-derived base of upload links (PUBLISHER_LOCAL_BASE_URL).
 	LocalBaseURL string
+
+	// Hosted service (FR-102-FR-111). SignIn nil leaves /auth/* unregistered.
+	SignIn   SignInProvider
+	Sealer   oidc.Sealer
+	Accounts *service.Accounts
+	Access   *service.Access
+	// PublicBaseURL is the service's public URL: sign-in redirects and cookie security.
+	PublicBaseURL string
 }
 
 // API is the /api/v1 handler set.
@@ -121,6 +130,12 @@ func NewAPI(d Deps) *API {
 	if d.OAuth != nil {
 		a.registerOAuth()
 	}
+	if d.Accounts != nil {
+		a.registerAccounts()
+	}
+	if d.Access != nil {
+		a.registerAccess()
+	}
 	if d.AdminTokens != nil {
 		a.HandleFunc("POST /api/v1/admin/token", func(w http.ResponseWriter, r *http.Request) error {
 			token, err := d.AdminTokens.Rotate(r.Context(), service.PrincipalFrom(r.Context()))
@@ -163,7 +178,7 @@ func (a *API) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Reque
 
 // Handler returns the API handler with authentication and rate limiting applied.
 func (a *API) Handler() http.Handler {
-	return withRateLimit(a.limiter, a.deps.Log, withAuth(a.deps.Admin, a.deps.Projects, a.deps.Log, a.mux))
+	return withRateLimit(a.limiter, a.deps.Log, a.withAuth(a.mux))
 }
 
 // Root composes the API, the MCP endpoint and the website behind the global middleware: request
@@ -179,6 +194,9 @@ func Root(d Deps, api *API, mcp http.Handler, web http.Handler) http.Handler {
 		root.Handle("/oauth/", oauth)
 	}
 	root.Handle("/mcp", withRateLimit(api.limiter, d.Log, mcp))
+	if d.SignIn != nil {
+		root.Handle("/auth/", api.SignInHandler())
+	}
 	root.Handle("/", web)
 
 	cop := http.NewCrossOriginProtection()

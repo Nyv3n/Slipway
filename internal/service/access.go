@@ -84,16 +84,21 @@ func (s *Access) RemoveMember(ctx context.Context, p Principal, project string, 
 	return s.store.RemoveMember(ctx, proj.ID, memberID, s.audit(p, "member.remove", project))
 }
 
-// SetVisibility makes a project internal or private (maintainers).
-func (s *Access) SetVisibility(ctx context.Context, p Principal, project string, v domain.Visibility) error {
+// SetVisibility makes a project internal or private (maintainers) and returns it.
+func (s *Access) SetVisibility(ctx context.Context, p Principal, project string, v domain.Visibility) (domain.Project, error) {
 	proj, err := s.authz.Project(ctx, p, project, domain.ActManage)
 	if err != nil {
-		return err
+		return proj, err
 	}
 	if !domain.ValidVisibility(v) {
-		return domain.Invalid(domain.ProblemInvalidInput, domain.RuleAccess, "visibility", string(v), "Visibility must be 'internal' or 'private'.")
+		return proj, domain.Invalid(domain.ProblemInvalidInput, domain.RuleAccess, "visibility", string(v), "Visibility must be 'internal' or 'private'.")
 	}
-	return s.store.SetProjectVisibility(ctx, proj.ID, v, s.now().UTC(), s.audit(p, "project.visibility", project))
+	now := s.now().UTC()
+	if err := s.store.SetProjectVisibility(ctx, proj.ID, v, now, s.audit(p, "project.visibility", project)); err != nil {
+		return proj, err
+	}
+	proj.Visibility, proj.UpdatedAt = v, now
+	return proj, nil
 }
 
 // DeployTokens lists a project's active deploy tokens (maintainers).

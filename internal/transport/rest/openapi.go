@@ -16,6 +16,10 @@ const (
 	accessAdmin   = "admin"   // admin token
 	accessAgent   = "agent"   // any project token, an approved agent or the admin token
 	accessUpload  = "upload"  // upload token in the ?t= query parameter
+	// Hosted service (FR-105-FR-108).
+	accessSignedIn   = "signed-in"  // a signed-in person (session cookie)
+	accessReader     = "reader"     // anyone who may read the project
+	accessMaintainer = "maintainer" // a maintainer of the project or an admin
 )
 
 type routeDoc struct {
@@ -39,7 +43,7 @@ var routeDocs = map[string]routeDoc{
 	"GET /api/v1/projects":                                           {"List projects with latest release and pre-releases", accessPublic},
 	"POST /api/v1/projects":                                          {"Handshake: register a project and receive its token once", accessPublic},
 	"GET /api/v1/projects/{project}":                                 {"Project detail", accessPublic},
-	"PATCH /api/v1/projects/{project}":                               {"Change display name or description", accessAdmin},
+	"PATCH /api/v1/projects/{project}":                               {"Change display name or description (admin) or visibility (maintainer)", accessMaintainer},
 	"DELETE /api/v1/projects/{project}":                              {"Move a project to the trash and revoke its token", accessAdmin},
 	"POST /api/v1/projects/{project}/restore":                        {"Restore a trashed project with a new token", accessAdmin},
 	"POST /api/v1/projects/{project}/token":                          {"Rotate the project token (old token invalid at once)", accessAdmin},
@@ -59,11 +63,22 @@ var routeDocs = map[string]routeDoc{
 	"POST /api/v1/release-triggers":                                  {"Add a custom release trigger", accessAgent},
 	"PATCH /api/v1/release-triggers/{name}":                          {"Change a custom release trigger's description", accessAdmin},
 	"DELETE /api/v1/release-triggers/{name}":                         {"Delete an unused custom release trigger", accessAdmin},
-	"GET /api/v1/oauth/request":                                      {"Validate an agent authorization request (consent page)", accessAdmin},
-	"POST /api/v1/oauth/approve":                                     {"Approve an agent authorization request", accessAdmin},
-	"POST /api/v1/oauth/deny":                                        {"Deny an agent authorization request", accessAdmin},
-	"GET /api/v1/agents":                                             {"Approved agents", accessAdmin},
-	"DELETE /api/v1/agents/{id}":                                     {"Revoke an agent", accessAdmin},
+	"GET /api/v1/oauth/request":                                      {"Validate an agent authorization request (consent page)", accessSignedIn},
+	"POST /api/v1/oauth/approve":                                     {"Approve an agent authorization request", accessSignedIn},
+	"POST /api/v1/oauth/deny":                                        {"Deny an agent authorization request", accessSignedIn},
+	"GET /api/v1/agents":                                             {"Your approved agents (admins: all)", accessSignedIn},
+	"DELETE /api/v1/agents/{id}":                                     {"Revoke an agent (owner or admin)", accessSignedIn},
+	"GET /api/v1/me":                                                 {"The signed-in person with project roles", accessSignedIn},
+	"GET /api/v1/users":                                              {"Accounts", accessAdmin},
+	"PATCH /api/v1/users/{id}":                                       {"Grant or remove admin, disable or enable an account", accessAdmin},
+	"GET /api/v1/users/orphaned-projects":                            {"Projects without an active maintainer", accessAdmin},
+	"GET /api/v1/projects/{project}/members":                         {"Members and pending invitations", accessReader},
+	"POST /api/v1/projects/{project}/members":                        {"Add a member by email (pending until first sign-in)", accessMaintainer},
+	"PATCH /api/v1/projects/{project}/members/{member}":              {"Change a member's role", accessMaintainer},
+	"DELETE /api/v1/projects/{project}/members/{member}":             {"Remove a member or invitation", accessMaintainer},
+	"GET /api/v1/projects/{project}/deploy-tokens":                   {"Active deploy tokens", accessMaintainer},
+	"POST /api/v1/projects/{project}/deploy-tokens":                  {"Create a deploy token (shown once)", accessMaintainer},
+	"DELETE /api/v1/projects/{project}/deploy-tokens/{id}":           {"Revoke a deploy token", accessMaintainer},
 	"PUT /api/v1/projects/{project}/release-policy":                  {"Set the project release policy", accessProject},
 	"PUT /api/v1/projects/{project}/settings":                        {"Replace project setting overrides", accessAdmin},
 	"DELETE /api/v1/projects/{project}/settings":                     {"Remove all project setting overrides", accessAdmin},
@@ -128,6 +143,10 @@ func (a *API) openAPIDocument() []byte {
 					op["security"] = []any{}
 				case accessUpload:
 					op["security"] = []any{map[string]any{"uploadToken": []any{}}}
+				case accessSignedIn:
+					op["security"] = []any{map[string]any{"session": []any{}}}
+				case accessReader, accessMaintainer:
+					op["security"] = []any{map[string]any{"session": []any{}}, map[string]any{"bearer": []any{}}}
 				default:
 					op["security"] = []any{map[string]any{"bearer": []any{}}}
 				}
@@ -154,7 +173,8 @@ func (a *API) openAPIDocument() []byte {
 			"paths":   paths,
 			"components": map[string]any{
 				"securitySchemes": map[string]any{
-					"bearer":      map[string]any{"type": "http", "scheme": "bearer", "description": "Project token (pmp_) or admin token (pma_)."},
+					"bearer":      map[string]any{"type": "http", "scheme": "bearer", "description": "Deploy token (pmd_), project token (pmp_) or admin token (pma_)."},
+					"session":     map[string]any{"type": "apiKey", "in": "cookie", "name": sessionCookie, "description": "Session of a signed-in person (set by /auth/callback)."},
 					"uploadToken": map[string]any{"type": "apiKey", "in": "query", "name": "t", "description": "Upload token (pmu_) from the upload link."},
 				},
 				"responses": map[string]any{

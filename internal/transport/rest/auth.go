@@ -2,7 +2,6 @@ package rest
 
 import (
 	"context"
-	"log/slog"
 	"net/http"
 	"strings"
 
@@ -62,8 +61,10 @@ func ResolvePrincipal(ctx context.Context, admin AdminVerifier, projects Project
 	}
 }
 
-// withAuth resolves the bearer token into a Principal stored in the request context.
-func withAuth(admin AdminVerifier, projects ProjectTokenResolver, log *slog.Logger, next http.Handler) http.Handler {
+// withAuth resolves the caller into a Principal stored in the request context: a bearer token
+// (deploy, admin or project token) or, without one, the session cookie of a signed-in person.
+func (a *API) withAuth(next http.Handler) http.Handler {
+	log := a.deps.Log
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var token string
 		if h := r.Header.Get("Authorization"); h != "" {
@@ -74,11 +75,43 @@ func withAuth(admin AdminVerifier, projects ProjectTokenResolver, log *slog.Logg
 			}
 			token = strings.TrimSpace(value)
 		}
-		p, err := ResolvePrincipal(r.Context(), admin, projects, token)
+		p, err := a.resolve(r, token)
 		if err != nil {
 			WriteProblem(w, r, log, err)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(service.WithPrincipal(r.Context(), p)))
 	})
+}
+
+func (a *API) resolve(r *http.Request, token string) (service.Principal, error) {
+	ctx := r.Context()
+	if token == "" {
+		if a.deps.Accounts == nil {
+			return service.Principal{}, nil
+		}
+		st := a.sessionToken(r)
+		if st == "" {
+			return service.Principal{}, nil
+		}
+		p, ok, err := a.deps.Accounts.Session(ctx, st)
+		if err != nil || ok {
+			return p, err
+		}
+		return service.Principal{}, nil // expired or ended session: anonymous; the website signs in again
+	}
+	if kind, _ := auth.ParseToken(token); kind == auth.KindDeploy {
+		if a.deps.Access == nil {
+			return service.Principal{}, domain.Unauthorized("The token is invalid, revoked or expired.")
+		}
+		p, ok, err := a.deps.Access.ResolveDeployToken(ctx, token)
+		if err != nil {
+			return p, err
+		}
+		if !ok {
+			return p, domain.Unauthorized("The deploy token is invalid, revoked or expired.")
+		}
+		return p, nil
+	}
+	return ResolvePrincipal(ctx, a.deps.Admin, a.deps.Projects, token)
 }
