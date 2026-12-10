@@ -1,8 +1,17 @@
 <script lang="ts">
-  import { prereleases, relativeTime, type Project } from '../lib/browse';
+  import { roleIn } from '../lib/account';
+  import { coverAngle, highlightParts, prereleases, projectInitials, type Project } from '../lib/browse';
   import type { Page } from '../lib/guide';
   import { href } from '../lib/router';
-  import { api } from '../lib/session.svelte';
+  import { api, session } from '../lib/session.svelte';
+  import Badge from '../ui/Badge.svelte';
+  import Empty from '../ui/Empty.svelte';
+  import Field from '../ui/Field.svelte';
+  import PageHead from '../ui/PageHead.svelte';
+  import Skeleton from '../ui/Skeleton.svelte';
+  import Status from '../ui/Status.svelte';
+  import Tag from '../ui/Tag.svelte';
+  import Time from '../ui/Time.svelte';
 
   let projects = $state<Project[] | null>(null);
   let error = $state('');
@@ -24,95 +33,78 @@
   void load();
 </script>
 
-<div class="head">
-  <h1>Projects</h1>
-  {#if projects && projects.length > 5}
-    <input type="search" placeholder="Filter projects" aria-label="Filter projects" bind:value={query} />
-  {/if}
-</div>
+{#snippet marked(text: string)}{#each highlightParts(text, query) as part, i (i)}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/snippet}
+
+<PageHead title="Projects">
+  {#snippet lead()}Pick a project, or go <strong>straight to its newest build</strong> through the version badge.{/snippet}
+</PageHead>
 
 {#if error}
-  <p class="error" role="alert">{error}</p>
+  <Status>{error}</Status>
 {:else if projects === null}
-  <p class="muted">Loading…</p>
+  <Skeleton kind="cards" count={6} label="Loading projects…" />
 {:else if projects.length === 0}
-  <p class="muted">No projects yet. An agent registers one with the <code>handshake</code> tool.</p>
+  <Empty>No projects yet. An agent registers one with the <code>handshake</code> tool.</Empty>
 {:else}
-  <ul class="projects">
-    {#each shown as p (p.name)}
-      <li>
-        <a class="name" href={href('projects', p.name)}>{p.display_name}</a>
-        <code class="muted">{p.name}</code>
-        {#if p.description}<p class="desc">{p.description}</p>{/if}
-        <div class="latest">
-          {#if p.latest_release}
-            <a class="chan release" href={href('projects', p.name, 'versions', p.latest_release.version)}>
-              {p.latest_release.version}
-            </a>
-            <span class="muted">{relativeTime(p.latest_release.published_at)}</span>
-          {:else}
-            <span class="muted">No release yet</span>
+  {#if projects.length > 5}
+    <div class="filter">
+      <Field label="Filter projects">
+        {#snippet children({ id })}
+          <input {id} class="input" type="search" placeholder="Name or description" bind:value={query} />
+        {/snippet}
+      </Field>
+    </div>
+  {/if}
+  {#if shown.length === 0}
+    <Empty>No project matches “{query}”.</Empty>
+  {:else}
+    <ul class="card-grid">
+      {#each shown as p (p.name)}
+        {@const role = roleIn(session.me, p.name)}
+        <li class="card">
+          <div class="card-cover" style:--cover-angle="{coverAngle(p.name)}deg">
+            <span class="card-initials" aria-hidden="true">{projectInitials(p.display_name)}</span>
+          </div>
+          <div class="card-body">
+            <div>
+              <a class="card-link name" href={href('projects', p.name)}>{@render marked(p.display_name)}</a>
+              <div class="mono muted">{@render marked(p.name)}</div>
+            </div>
+            {#if p.description}<p class="clamp-2">{@render marked(p.description)}</p>{/if}
+            <div class="row latest">
+              {#if p.latest_release}
+                <Badge tone="release" icon="tag" href={href('projects', p.name, 'versions', p.latest_release.version)} title="Latest release"
+                  ><span class="mono">{p.latest_release.version}</span></Badge
+                >
+                <span class="muted"><Time iso={p.latest_release.published_at} /></span>
+              {:else}
+                <span class="muted">No release yet</span>
+              {/if}
+              {#each prereleases(p) as pre (pre.channel)}
+                <Badge tone={pre.channel} icon="tag" href={href('projects', p.name, 'versions', pre.ref.version)} title="Latest {pre.channel}"
+                  ><span class="mono">{pre.ref.version}</span></Badge
+                >
+              {/each}
+            </div>
+          </div>
+          {#if p.visibility || role}
+            <div class="card-footer">
+              {#if p.visibility === 'private'}<Tag icon="lock" title="Only members see this project.">Private</Tag>
+              {:else if p.visibility === 'internal'}<Tag icon="building-2" title="Everyone who can sign in sees this project.">Internal</Tag>{/if}
+              {#if role}<Tag icon="users" title="Your role in this project">{role}</Tag>{/if}
+            </div>
           {/if}
-          {#each prereleases(p) as pre (pre.channel)}
-            <a class="chan {pre.channel}" href={href('projects', p.name, 'versions', pre.ref.version)} title="Latest {pre.channel}">
-              {pre.ref.version}
-            </a>
-          {/each}
-        </div>
-      </li>
-    {:else}
-      <li class="muted">No project matches “{query}”.</li>
-    {/each}
-  </ul>
+        </li>
+      {/each}
+    </ul>
+  {/if}
 {/if}
 
 <style>
-  .head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
-  }
-  input {
-    font: inherit;
-    padding: 0.35rem 0.6rem;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--bg);
-    color: inherit;
-  }
-  .projects {
-    list-style: none;
-    padding: 0;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr));
-    gap: 1rem;
-  }
-  .projects li {
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 1rem;
-  }
-  .name {
-    font-weight: 600;
-    font-size: 1.1rem;
-    margin-right: 0.5rem;
-  }
-  .desc {
-    margin: 0.4rem 0;
+  .filter {
+    max-width: 24rem;
   }
   .latest {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    align-items: center;
-    margin-top: 0.5rem;
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .error {
-    color: var(--danger);
+    margin-top: auto;
   }
 </style>

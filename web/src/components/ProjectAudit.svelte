@@ -1,9 +1,14 @@
 <script lang="ts">
   // The project's audit entries (FR-105): who changed what, newest first.
   import { projectAuditPath, type AuditEntry } from '../lib/access';
-  import { relativeTime } from '../lib/browse';
+  import { actorLabel } from '../lib/browse';
   import type { Page } from '../lib/guide';
   import { api } from '../lib/session.svelte';
+  import Empty from '../ui/Empty.svelte';
+  import Pager from '../ui/Pager.svelte';
+  import Skeleton from '../ui/Skeleton.svelte';
+  import Status from '../ui/Status.svelte';
+  import Time from '../ui/Time.svelte';
 
   let { project }: { project: string } = $props();
 
@@ -32,48 +37,31 @@
   });
 </script>
 
-<section aria-labelledby="history-heading">
+<section class="stack" aria-labelledby="history-heading">
   <h2 id="history-heading">History</h2>
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<Status>{error}</Status>{/if}
   {#if loaded && entries.length === 0}
-    <p class="muted">Nothing recorded yet.</p>
-  {:else}
-    <ul>
-      {#each entries as e (e.id)}
-        <li>
-          <span class="when" title={new Date(e.at).toLocaleString()}>{relativeTime(e.at)}</span>
-          <code>{e.action}</code> <span>{e.target}</span> <span class="muted">by {e.actor}</span>
-        </li>
-      {/each}
-    </ul>
-    {#if cursor}<button onclick={() => load(true)} disabled={busy}>{busy ? 'Loading…' : 'Older entries'}</button>{/if}
+    <Empty>Nothing recorded yet.</Empty>
+  {:else if loaded}
+    <div class="table-wrap">
+      <table class="table table-stack">
+        <thead>
+          <tr><th scope="col">When</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">By</th></tr>
+        </thead>
+        <tbody>
+          {#each entries as e (e.id)}
+            <tr>
+              <td data-label="When" class="nowrap muted"><Time iso={e.at} /></td>
+              <td data-label="Action"><code>{e.action}</code></td>
+              <td data-label="Target" class="mono">{e.target}</td>
+              <td data-label="By" title={e.actor}>{actorLabel(e.actor)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+    {#if cursor}<Pager what="entries" {busy} onclick={() => load(true)} />{/if}
+  {:else if !error}
+    <Skeleton kind="rows" count={4} label="Loading history…" />
   {/if}
 </section>
-
-<style>
-  section {
-    margin-top: 2rem;
-  }
-  h2 {
-    font-size: 1.15rem;
-  }
-  ul {
-    list-style: none;
-    padding: 0;
-  }
-  li {
-    padding: 0.25rem 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .when {
-    display: inline-block;
-    min-width: 7rem;
-    color: var(--muted);
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .error {
-    color: var(--danger);
-  }
-</style>

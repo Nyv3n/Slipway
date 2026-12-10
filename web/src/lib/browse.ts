@@ -175,3 +175,59 @@ export const roleOrder: Record<FileInfo['role'], number> = { primary: 0, sources
 export function sortFiles(files: readonly FileInfo[]): FileInfo[] {
   return [...files].sort((a, b) => roleOrder[a.role] - roleOrder[b.role] || a.name.localeCompare(b.name));
 }
+
+const COVER_ANGLES = [105, 135, 165, 195] as const;
+
+/**
+ * coverAngle picks the gradient angle of a project's card cover from its name, so a project always
+ * has the same cover and neighbouring cards differ (design-guide.md section 3.4).
+ */
+export function coverAngle(name: string): number {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  return COVER_ANGLES[h % COVER_ANGLES.length] as number;
+}
+
+/** projectInitials are the two letters on a card cover ("Homes Plus" → "HP", "homes" → "HO"). */
+export function projectInitials(displayName: string): string {
+  const words = displayName.split(/[^\p{L}\p{N}]+/u).filter((w) => w !== '');
+  const first = words[0] ?? '';
+  const second = words[1];
+  const letters = second ? [...first][0]! + [...second][0]! : [...first].slice(0, 2).join('');
+  return letters.toUpperCase() || '?';
+}
+
+export interface TextPart {
+  text: string;
+  match: boolean;
+}
+
+/** highlightParts splits text around case-insensitive matches of the query, for <mark>. */
+export function highlightParts(text: string, query: string): TextPart[] {
+  const q = query.trim().toLowerCase();
+  if (q === '') return text === '' ? [] : [{ text, match: false }];
+  const lower = text.toLowerCase();
+  const parts: TextPart[] = [];
+  let from = 0;
+  for (let i = lower.indexOf(q); i >= 0; i = lower.indexOf(q, from)) {
+    if (i > from) parts.push({ text: text.slice(from, i), match: false });
+    parts.push({ text: text.slice(i, i + q.length), match: true });
+    from = i + q.length;
+  }
+  if (from < text.length) parts.push({ text: text.slice(from), match: false });
+  return parts;
+}
+
+/**
+ * actorLabel shows who did something in a friendlier form than the stored actor id:
+ * "user:a@x" → "a@x", "agent:Claude Code (user:a@x)" → "Claude Code for a@x",
+ * "deploy:homes/server" → "deploy token server". Other actors are shown as they are.
+ */
+export function actorLabel(actor: string): string {
+  const agent = /^agent:(.*) \(user:(.*)\)$/.exec(actor);
+  if (agent) return `${agent[1]} for ${agent[2]}`;
+  if (actor.startsWith('user:')) return actor.slice(5);
+  const deploy = /^deploy:[^/]*\/(.*)$/.exec(actor);
+  if (deploy) return `deploy token ${deploy[1]}`;
+  return actor;
+}

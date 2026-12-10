@@ -1,9 +1,9 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import CopyButton from '../components/CopyButton.svelte';
   import { openHelper } from '../lib/clipboard';
   import {
     absoluteURL,
+    actorLabel,
     downloadLinkPath,
     formatBytes,
     helperLink,
@@ -16,6 +16,15 @@
   } from '../lib/browse';
   import { href } from '../lib/router';
   import { api } from '../lib/session.svelte';
+  import Badge from '../ui/Badge.svelte';
+  import Breadcrumb from '../ui/Breadcrumb.svelte';
+  import Button from '../ui/Button.svelte';
+  import CopyButton from '../ui/CopyButton.svelte';
+  import Empty from '../ui/Empty.svelte';
+  import Icon from '../ui/Icon.svelte';
+  import Skeleton from '../ui/Skeleton.svelte';
+  import Status from '../ui/Status.svelte';
+  import Tag from '../ui/Tag.svelte';
 
   interface Props {
     project: string;
@@ -41,6 +50,7 @@
   }
 
   const files = $derived(sortFiles(v?.files ?? []));
+  const primary = $derived(files.find((f) => f.role === 'primary') ?? null);
 
   async function load() {
     error = '';
@@ -61,168 +71,152 @@
   const fileURL = (f: FileInfo) => absoluteURL(f.download_path, location.origin);
 </script>
 
-<p class="crumbs">
-  <a href={href()}>Projects</a> / <a href={href('projects', project)}>{project}</a> / <code>{version}</code>
-</p>
+<Breadcrumb
+  items={[{ label: 'Projects', href: href() }, { label: project, href: href('projects', project), mono: true }, { label: version, mono: true }]}
+/>
 
 {#if error}
-  <p class="error" role="alert">{error}</p>
+  <Status>{error}</Status>
+  <div class="row"><Button icon="boxes" href={href()}>Back to projects</Button></div>
 {:else if !v}
-  <p class="muted">Loading…</p>
+  <Skeleton kind="block" count={1} label="Loading version…" />
+  <Skeleton kind="text" count={5} label="Loading changelog…" />
 {:else}
-  <header class="title">
-    <h1>{v.version}</h1>
-    <span class="chan {v.channel}">{v.channel}</span>
-    {#if v.state === 'yanked'}<span class="tag" title="Hidden from listings by default">yanked</span>{/if}
-  </header>
-  <p class="muted">
-    Published <time datetime={v.published_at}>{new Date(v.published_at).toLocaleString()}</time> by {v.published_by}
-    {#if v.source}
-      · Built from <code title={v.source.commit}>{v.source.commit.slice(0, 7)}</code>
-      <CopyButton label="Copy commit" title="Copy the full commit id" text={v.source.commit} />
-      {#if v.source.dirty}<span class="tag" title="The build included changes that were not committed">with uncommitted changes</span>{/if}
+  <header class="band">
+    <div class="stack-sm grow">
+      <div class="row-lg">
+        <h1 class="mono">{v.version}</h1>
+        <Badge tone={v.channel} icon="tag">{v.channel}</Badge>
+        {#if v.state === 'yanked'}<Tag icon="eye-off" title="Hidden from listings by default">yanked</Tag>{/if}
+      </div>
+      <div class="bar" aria-hidden="true"></div>
+      <p class="muted meta">
+        Published <time datetime={v.published_at}>{new Date(v.published_at).toLocaleString()}</time> by
+        <strong title={v.published_by}>{actorLabel(v.published_by)}</strong>
+        {#if v.source}
+          <span class="nowrap">
+            · <Icon name="git-commit-horizontal" /> Built from <code title={v.source.commit}>{v.source.commit.slice(0, 7)}</code>
+          </span>
+          <CopyButton label="Copy commit" title="Copy the full commit id" text={v.source.commit} />
+          {#if v.source.dirty}<Tag icon="triangle-alert" title="The build included changes that were not committed">with uncommitted changes</Tag>{/if}
+        {/if}
+      </p>
+    </div>
+    {#if primary}
+      <div class="main-actions" role="group" aria-label="Main file">
+        <Button icon="download" variant="primary" href={primary.download_path} download={primary.name} title="Download {primary.name}">Download</Button>
+        <Button icon="clipboard-copy" title="Put {primary.name} itself on the clipboard (needs the clipboard helper)" onclick={() => copyFile(primary)}
+          >Copy file</Button
+        >
+      </div>
     {/if}
-  </p>
+  </header>
 
-  <section aria-labelledby="changelog-heading">
+  <section class="stack" aria-labelledby="changelog-heading">
     <div class="section-head">
       <h2 id="changelog-heading">Changelog</h2>
-      <div class="actions">
+      <div class="row">
         {#if v.changelog_markdown}<CopyButton label="Copy Markdown" title="Copy the changelog as Markdown" text={v.changelog_markdown} />{/if}
         {#if v.changelog_text}<CopyButton label="Copy text" title="Copy the changelog as plain text" text={v.changelog_text} />{/if}
       </div>
     </div>
-    <!-- Rendered and sanitized by the server (raw HTML escaped, only http/https/mailto links); the CSP blocks scripts. -->
-    <div class="changelog">{@html v.changelog_html ?? ''}</div>
+    {#if v.changelog_html}
+      <!-- Rendered and sanitized by the server (raw HTML escaped, only http/https/mailto links); the CSP blocks scripts. -->
+      <div class="changelog reading">{@html v.changelog_html}</div>
+    {:else}
+      <Empty>This version has no changelog.</Empty>
+    {/if}
   </section>
 
-  <section aria-labelledby="files-heading">
+  <section class="stack" aria-labelledby="files-heading">
     <h2 id="files-heading">Files</h2>
-    <table>
-      <thead>
-        <tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">SHA-256</th><th scope="col">Actions</th></tr>
-      </thead>
-      <tbody>
-        {#each files as f (f.name)}
-          <tr>
-            <td>
-              <span class="fname">{f.name}</span>
-              {#if f.role !== 'primary'}<span class="role">{f.role}</span>{/if}
-            </td>
-            <td class="num">{formatBytes(f.size)}</td>
-            <td>
-              <code title={f.sha256}>{shortHash(f.sha256)}</code>
-              <CopyButton label="Copy" title="Copy the SHA-256 of {f.name}" text={f.sha256} />
-            </td>
-            <td class="actions">
-              <a class="button primary" href={f.download_path} download={f.name}>Download</a>
-              <CopyButton label="Copy link" title="Copy the download link of {f.name}" text={() => fileURL(f)} />
-              <button type="button" class="button" onclick={() => copyFile(f)}
-                title="Put the file itself on the clipboard (needs the PublisherMCP clipboard helper)">Copy file</button>
-            </td>
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-    {#if copyError}<p class="error" role="alert">{copyError}</p>{/if}
-    <p class="note" class:highlight={showHelperNote}>
-      <strong>Copy file</strong> puts the file itself on the Windows clipboard, ready to paste into Explorer, Discord or a
-      server panel. It needs the clipboard helper: run <code>publisher-clip.exe install</code> once (no admin rights
-      needed). Without it, the button does nothing; use Download instead.
-    </p>
+    <div class="table-wrap">
+      <table class="table table-stack">
+        <thead>
+          <tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">SHA-256</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
+        </thead>
+        <tbody>
+          {#each files as f (f.name)}
+            <tr>
+              <td data-label="File">
+                <span class="fname mono">{f.name}</span>
+                {#if f.role !== 'primary'}<Tag>{f.role}</Tag>{/if}
+              </td>
+              <td data-label="Size" class="num">{formatBytes(f.size)}</td>
+              <td data-label="SHA-256">
+                <span class="row nowrap">
+                  <code title={f.sha256}>{shortHash(f.sha256)}</code>
+                  <CopyButton label="Copy SHA-256" title="Copy the SHA-256 of {f.name}" text={f.sha256} iconOnly />
+                </span>
+              </td>
+              <td class="actions">
+                <div class="row">
+                  <Button icon="download" size="sm" href={f.download_path} download={f.name}>Download</Button>
+                  <CopyButton label="Copy link" icon="link" title="Copy the download link of {f.name}" text={() => fileURL(f)} />
+                  <Button icon="clipboard-copy" size="sm" title="Put the file itself on the clipboard (needs the PublisherMCP clipboard helper)" onclick={() => copyFile(f)}
+                    >Copy file</Button
+                  >
+                </div>
+              </td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+    {#if copyError}<Status>{copyError}</Status>{/if}
+    <div class:notice={showHelperNote}>
+      <Status kind="info">
+        <strong>Copy file</strong> puts the file itself on the Windows clipboard, ready to paste into Explorer, Discord or a server
+        panel. It needs the clipboard helper: run <code>publisher-clip.exe install</code> once (no admin rights needed).
+        <strong>Without it, the button does nothing</strong>; use Download instead.
+      </Status>
+    </div>
   </section>
 {/if}
 
 <style>
-  .crumbs,
-  .muted {
-    color: var(--muted);
-  }
-  .title {
+  .band {
     display: flex;
-    align-items: center;
-    gap: 0.75rem;
     flex-wrap: wrap;
-  }
-  .title h1 {
-    margin: 0.5rem 0;
-    font-family: ui-monospace, monospace;
-  }
-  .section-head {
-    display: flex;
+    align-items: flex-end;
     justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
-    flex-wrap: wrap;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    border-radius: var(--radius-lg);
+    background: var(--sunken);
   }
-  .actions {
-    display: flex;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-  .changelog {
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 0 1rem;
-  }
-  .changelog :global(pre) {
-    overflow: auto;
-    padding: 0.5rem;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-  table {
-    width: 100%;
-    border-collapse: collapse;
-  }
-  th,
-  td {
-    text-align: left;
-    padding: 0.5rem 0.6rem;
-    border-bottom: 1px solid var(--border);
-    vertical-align: middle;
-  }
-  .fname {
-    font-family: ui-monospace, monospace;
+  h1 {
+    font-size: var(--text-3xl);
     overflow-wrap: anywhere;
   }
-  .role {
-    margin-left: 0.4rem;
-    font-size: 0.75rem;
-    color: var(--muted);
+  .bar {
+    width: 48px;
+    height: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--gradient-brand);
   }
-  .num {
-    white-space: nowrap;
+  .meta {
+    line-height: 2;
   }
-  .button {
-    font-size: 0.85rem;
-    padding: 0.2rem 0.6rem;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    text-decoration: none;
-    color: inherit;
-    white-space: nowrap;
+  .meta :global(.btn),
+  .meta :global(.tag) {
+    vertical-align: middle;
   }
-  .button.primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
+  .main-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
   }
-  .note {
-    font-size: 0.85rem;
-    color: var(--muted);
+  .fname {
+    overflow-wrap: anywhere;
   }
-  .note.highlight {
-    color: inherit;
-    border-left: 3px solid var(--accent);
-    padding-left: 0.6rem;
-  }
-  .tag {
-    font-size: 0.8rem;
-    color: var(--danger);
-  }
-  .error {
-    color: var(--danger);
+  @media (max-width: 639.98px) {
+    .band {
+      padding: var(--space-4);
+    }
+    .main-actions {
+      flex: 1 1 100%;
+      flex-direction: column;
+    }
   }
 </style>

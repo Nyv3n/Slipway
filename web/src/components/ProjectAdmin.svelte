@@ -1,8 +1,13 @@
 <script lang="ts">
-  import { type ProjectRef, type ProjectTokenView } from '../lib/admin';
-  import { href } from '../lib/router';
+  // Admin actions on a project: rename, project settings, delete (moves to the trash).
+  import { type ProjectRef } from '../lib/admin';
+  import { confirmAction } from '../lib/confirm.svelte';
+  import { href, hrefQuery } from '../lib/router';
   import { api } from '../lib/session.svelte';
-  import CopyButton from './CopyButton.svelte';
+  import { toast } from '../lib/toast.svelte';
+  import Button from '../ui/Button.svelte';
+  import Field from '../ui/Field.svelte';
+  import Status from '../ui/Status.svelte';
 
   interface Props {
     project: ProjectRef & { description?: string };
@@ -17,21 +22,14 @@
   let description = $state('');
   let error = $state('');
   let busy = $state(false);
-  let notice = $state('');
-  let issued = $state('');
-
-  function message(e: unknown): string {
-    return e instanceof Error ? e.message : String(e);
-  }
 
   async function run(fn: () => Promise<void>) {
     busy = true;
     error = '';
-    notice = '';
     try {
       await fn();
     } catch (e) {
-      error = message(e);
+      error = e instanceof Error ? e.message : String(e);
     } finally {
       busy = false;
     }
@@ -48,123 +46,56 @@
     void run(async () => {
       const p = await api.patch<ProjectRef & { description?: string }>(base, { display_name: displayName, description });
       editing = false;
+      toast('Project renamed.');
       onchange(p);
     });
   }
 
-  function rotate() {
-    if (!confirm(`Issue a new token for ${project.name}? The current token stops working immediately.`)) return;
-    void run(async () => {
-      issued = (await api.post<ProjectTokenView>(`${base}/token`)).token;
+  async function remove() {
+    const ok = await confirmAction({
+      title: 'Delete project',
+      question: 'Delete {}?',
+      object: project.name,
+      consequence: 'It moves to the trash with all versions.',
+      severity: 'danger',
+      confirm: 'Delete project',
+      icon: 'trash-2',
     });
-  }
-
-  function revoke() {
-    if (!confirm(`Revoke the token of ${project.name}? Publishing stops until a new token is issued.`)) return;
-    void run(async () => {
-      await api.del(`${base}/token`);
-      issued = '';
-      notice = 'Token revoked. Issue a new token to allow publishing again.';
-    });
-  }
-
-  function remove() {
-    if (!confirm(`Delete ${project.name}? It moves to the trash with all versions and its token is revoked.`)) return;
+    if (!ok) return;
     void run(async () => {
       await api.del(base);
+      toast(`${project.name} moved to the trash.`);
       onchange(null);
     });
   }
 </script>
 
-<section class="admin" aria-labelledby="admin-heading">
+<section class="stack" aria-labelledby="admin-heading">
   <h2 id="admin-heading">Admin</h2>
   {#if editing}
-    <form onsubmit={save}>
-      <label>Display name <input bind:value={displayName} required maxlength="100" /></label>
-      <label>Description <textarea bind:value={description} maxlength="1000" rows="3"></textarea></label>
-      <div class="actions">
-        <button type="button" onclick={() => (editing = false)} disabled={busy}>Cancel</button>
-        <button type="submit" disabled={busy}>Save</button>
+    <form class="panel stack" onsubmit={save}>
+      <Field label="Display name">
+        {#snippet children({ id })}<input {id} class="input" bind:value={displayName} required maxlength="100" />{/snippet}
+      </Field>
+      <Field label="Description">
+        {#snippet children({ id })}<textarea {id} class="input" bind:value={description} maxlength="1000" rows="3"></textarea>{/snippet}
+      </Field>
+      {#if error}<Status>{error}</Status>{/if}
+      <div class="form-actions">
+        <Button icon="x" onclick={() => (editing = false)} disabled={busy}>Cancel</Button>
+        <Button icon="check" variant="primary" type="submit" disabled={busy}>Save</Button>
       </div>
     </form>
   {:else}
-    <div class="actions">
-      <button onclick={startEdit} disabled={busy}>Rename</button>
-      <a class="button" href={href('settings')}>Settings</a>
-      <button onclick={rotate} disabled={busy}>New token</button>
-      <button onclick={revoke} disabled={busy}>Revoke token</button>
-      <button class="danger" onclick={remove} disabled={busy}>Delete project</button>
+    <div class="row">
+      <Button icon="pencil" onclick={startEdit} disabled={busy}>Rename</Button>
+      <Button icon="settings" href={hrefQuery(['settings'], { project: project.name })}>Settings</Button>
+      <Button icon="trash-2" variant="danger" onclick={remove} disabled={busy}>Delete project</Button>
     </div>
+    <p class="muted">
+      Settings opens the retention and size limits <strong>for this project</strong>. A deleted project can be restored from the
+      <a href={href('trash')}>trash</a> until its purge time.
+    </p>
+    {#if error}<Status>{error}</Status>{/if}
   {/if}
-  {#if issued}
-    <div class="secret" role="status">
-      <p>New token for <strong>{project.name}</strong>. Put it in the project's <code>.publisher/credentials</code>; it is not shown again.</p>
-      <code>{issued}</code>
-      <CopyButton text={issued} label="Copy token" title="New token of {project.name}" />
-    </div>
-  {/if}
-  {#if notice}<p role="status">{notice}</p>{/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
 </section>
-
-<style>
-  .admin {
-    margin: 1rem 0;
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-  h2 {
-    margin: 0 0 0.5rem;
-    font-size: 1rem;
-  }
-  .actions {
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-  form {
-    display: grid;
-    gap: 0.5rem;
-    max-width: 36rem;
-  }
-  label {
-    display: grid;
-    gap: 0.25rem;
-  }
-  input,
-  textarea {
-    font: inherit;
-    padding: 0.4rem;
-    color: inherit;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-  .danger,
-  .error {
-    color: var(--danger);
-  }
-  .button {
-    padding: 0.1rem 0.4rem;
-  }
-  .secret {
-    margin-top: 0.75rem;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--warning);
-    border-radius: 6px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    align-items: center;
-  }
-  .secret p {
-    flex-basis: 100%;
-    margin: 0;
-  }
-  code {
-    overflow-wrap: anywhere;
-  }
-</style>

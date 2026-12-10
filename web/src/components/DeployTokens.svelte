@@ -1,10 +1,19 @@
 <script lang="ts">
   // Deploy tokens of a project (FR-108), for maintainers: servers and CI read or publish with them.
   // A new token is shown once.
-  import CopyButton from './CopyButton.svelte';
   import { daysLeft, deployTokenPath, deployTokensPath, type DeployToken, type NewDeployToken, type TokenScope } from '../lib/access';
-  import { relativeTime } from '../lib/browse';
+  import { actorLabel } from '../lib/browse';
+  import { confirmAction } from '../lib/confirm.svelte';
   import { api } from '../lib/session.svelte';
+  import { toast } from '../lib/toast.svelte';
+  import Button from '../ui/Button.svelte';
+  import Empty from '../ui/Empty.svelte';
+  import Field from '../ui/Field.svelte';
+  import Secret from '../ui/Secret.svelte';
+  import Skeleton from '../ui/Skeleton.svelte';
+  import Status from '../ui/Status.svelte';
+  import Tag from '../ui/Tag.svelte';
+  import Time from '../ui/Time.svelte';
 
   let { project }: { project: string } = $props();
 
@@ -46,13 +55,23 @@
   }
 
   async function revoke(t: DeployToken) {
-    if (!confirm(`Revoke ${t.name}? Servers using it lose access immediately.`)) return;
+    const ok = await confirmAction({
+      title: 'Revoke deploy token',
+      question: 'Revoke {}?',
+      object: t.name,
+      consequence: 'Servers using it lose access immediately.',
+      severity: 'danger',
+      confirm: 'Revoke',
+      icon: 'ban',
+    });
+    if (!ok) return;
     busy = true;
     error = '';
     try {
       await api.del(deployTokenPath(project, t.id));
       if (created?.id === t.id) created = null;
       await load();
+      toast(`${t.name} revoked.`);
     } catch (err) {
       error = message(err);
     } finally {
@@ -61,106 +80,68 @@
   }
 </script>
 
-<section aria-labelledby="tokens-heading">
+<section class="stack" aria-labelledby="tokens-heading">
   <h2 id="tokens-heading">Deploy tokens</h2>
   <p class="muted">
-    For servers and CI: send <code>Authorization: Bearer pmd_…</code> to the REST API. <em>read</em> lists and downloads
-    this project's versions; <em>publish</em> also publishes.
+    For servers and CI: send <code>Authorization: Bearer pmd_…</code> to the REST API. <strong>read</strong> lists and downloads this
+    project's versions; <strong>publish</strong> also publishes.
   </p>
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  <form class="panel form-inline" onsubmit={create}>
+    <Field label="Name">
+      {#snippet children({ id })}
+        <input {id} class="input" bind:value={name} placeholder="e.g. game server" required maxlength="100" disabled={busy} />
+      {/snippet}
+    </Field>
+    <Field label="Scope">
+      {#snippet children({ id })}
+        <select {id} class="input" bind:value={scope} disabled={busy}>
+          <option value="read">read</option>
+          <option value="publish">publish</option>
+        </select>
+      {/snippet}
+    </Field>
+    <Field label="Expires in days">
+      {#snippet children({ id })}<input {id} class="input" type="number" min="1" max="365" bind:value={days} required disabled={busy} />{/snippet}
+    </Field>
+    <Button icon="plus" variant="primary" type="submit" disabled={busy}>Create token</Button>
+  </form>
+  {#if error}<Status>{error}</Status>{/if}
   {#if created}
-    <div class="secret" role="status">
-      <p>New token <strong>{created.name}</strong>, shown only now:</p>
-      <code>{created.token}</code>
-      <CopyButton text={created.token} label="Copy token" title="Deploy token {created.name}" />
-      <button onclick={() => (created = null)}>Done</button>
-    </div>
+    {@const c = created}
+    <Secret secret={c.token} copyLabel="Copy token" copyTitle="Deploy token {c.name}" ondone={() => (created = null)}>
+      New token <strong>{c.name}</strong>, shown only now:
+    </Secret>
   {/if}
   {#if tokens && tokens.length > 0}
-    <table>
-      <thead>
-        <tr><th scope="col">Name</th><th scope="col">Scope</th><th scope="col">Created</th><th scope="col">Last used</th><th scope="col">Expires</th><th></th></tr>
-      </thead>
-      <tbody>
-        {#each tokens as t (t.id)}
+    <div class="table-wrap">
+      <table class="table table-stack">
+        <thead>
           <tr>
-            <td>{t.name} <code class="muted">…{t.hint}</code></td>
-            <td>{t.scope}</td>
-            <td class="muted">{relativeTime(t.created_at)}{t.created_by ? ` by ${t.created_by}` : ''}</td>
-            <td class="muted">{t.last_used_at ? relativeTime(t.last_used_at) : 'never'}</td>
-            <td title={new Date(t.expires_at).toLocaleString()}>in {daysLeft(t.expires_at)} days</td>
-            <td><button class="danger" onclick={() => revoke(t)} disabled={busy}>Revoke</button></td>
+            <th scope="col">Name</th><th scope="col">Scope</th><th scope="col">Created</th><th scope="col">Last used</th>
+            <th scope="col">Expires</th>
+            <th scope="col"><span class="sr-only">Actions</span></th>
           </tr>
-        {/each}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {#each tokens as t (t.id)}
+            <tr>
+              <td data-label="Name"><strong>{t.name}</strong> <code class="muted">…{t.hint}</code></td>
+              <td data-label="Scope"><Tag>{t.scope}</Tag></td>
+              <td data-label="Created" class="muted">
+                <Time iso={t.created_at} />
+                {#if t.created_by}by <span title={t.created_by}>{actorLabel(t.created_by)}</span>{/if}
+              </td>
+              <td data-label="Last used" class="muted">{#if t.last_used_at}<Time iso={t.last_used_at} />{:else}never{/if}</td>
+              <td data-label="Expires" title={new Date(t.expires_at).toLocaleString()}>in {daysLeft(t.expires_at)} days</td>
+              <td class="actions"><Button icon="ban" size="sm" variant="danger" onclick={() => revoke(t)} disabled={busy}>Revoke</Button></td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
   {:else if tokens}
-    <p class="muted">No deploy tokens.</p>
+    <Empty>No deploy tokens.</Empty>
+  {:else if !error}
+    <Skeleton kind="rows" count={2} label="Loading deploy tokens…" />
   {/if}
-  <form class="add" onsubmit={create}>
-    <label>Name <input bind:value={name} placeholder="e.g. game server" required maxlength="100" disabled={busy} /></label>
-    <label>
-      Scope
-      <select bind:value={scope} disabled={busy}>
-        <option value="read">read</option>
-        <option value="publish">publish</option>
-      </select>
-    </label>
-    <label>Expires in days <input type="number" min="1" max="365" bind:value={days} required disabled={busy} /></label>
-    <button type="submit" disabled={busy}>Create token</button>
-  </form>
 </section>
-
-<style>
-  section {
-    margin-top: 2rem;
-  }
-  h2 {
-    font-size: 1.15rem;
-  }
-  table {
-    border-collapse: collapse;
-    width: 100%;
-  }
-  th,
-  td {
-    text-align: left;
-    padding: 0.35rem 0.5rem;
-    border-bottom: 1px solid var(--border);
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .add {
-    display: flex;
-    gap: 0.75rem;
-    align-items: end;
-    flex-wrap: wrap;
-    margin-top: 0.75rem;
-  }
-  .add label {
-    display: grid;
-    gap: 0.2rem;
-  }
-  .add input[type='number'] {
-    width: 6rem;
-  }
-  .secret {
-    margin: 0.75rem 0;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--warning);
-    border-radius: 6px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    align-items: center;
-  }
-  .secret p {
-    margin: 0;
-    width: 100%;
-  }
-  .error,
-  .danger {
-    color: var(--danger);
-  }
-</style>

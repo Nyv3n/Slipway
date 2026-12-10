@@ -1,6 +1,7 @@
 <script lang="ts">
-  // A project's release policy (FR-094): shown to everyone, editable when signed in.
+  // A project's release policy (FR-094): shown to everyone, editable by maintainers and admins.
   import { untrack } from 'svelte';
+  import { actorLabel } from '../lib/browse';
   import {
     defaultPolicy,
     policyBody,
@@ -13,6 +14,12 @@
     type TriggerView,
   } from '../lib/releasepolicy';
   import { api } from '../lib/session.svelte';
+  import { toast } from '../lib/toast.svelte';
+  import Button from '../ui/Button.svelte';
+  import Empty from '../ui/Empty.svelte';
+  import Field from '../ui/Field.svelte';
+  import Skeleton from '../ui/Skeleton.svelte';
+  import Status from '../ui/Status.svelte';
 
   let { project, canEdit }: { project: string; canEdit: boolean } = $props();
 
@@ -53,6 +60,7 @@
       view = await api.put<ReleasePolicyView>(releasePolicyPath(project), policyBody(draft));
       draft = null;
       error = '';
+      toast('Release policy saved.');
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -61,95 +69,59 @@
   }
 </script>
 
-<section class="policy" aria-labelledby="policy-heading">
-  <h2 id="policy-heading">Releases</h2>
+<section class="stack" aria-labelledby="policy-heading">
+  <div class="section-head">
+    <h2 id="policy-heading">Releases</h2>
+    {#if canEdit && !draft && view}
+      <Button icon={view.configured ? 'pencil' : 'settings'} onclick={edit}>{view.configured ? 'Change' : 'Configure'}</Button>
+    {/if}
+  </div>
   {#if view?.configured && view.policy}
-    <p>{policySummary(view.policy, catalog)}</p>
-    {#if view.policy.updated_by}<p class="muted">Set by {view.policy.updated_by}.</p>{/if}
+    <div class="panel stack-sm">
+      <p><strong>{policySummary(view.policy, catalog)}</strong></p>
+      {#if view.policy.updated_by}<p class="muted" title={view.policy.updated_by}>Set by {actorLabel(view.policy.updated_by)}.</p>{/if}
+    </div>
   {:else if view}
-    <p class="muted">Not configured: agents ask how to release on their next release and release only when asked until then.</p>
+    <Empty><strong>Not configured:</strong> agents ask how to release on their next release and release only when asked until then.</Empty>
+  {:else if !error}
+    <Skeleton kind="rows" count={1} label="Loading release policy…" />
   {/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<Status>{error}</Status>{/if}
 
-  {#if canEdit && !draft && view}
-    <button onclick={edit}>{view.configured ? 'Change' : 'Configure'}</button>
-  {/if}
   {#if draft}
-    <form onsubmit={save} aria-label="Release policy">
-      <label>
-        When to release
-        <select bind:value={draft.trigger}>
-          {#each catalog as t (t.name)}<option value={t.name}
-              >{t.name}: {t.description}{t.builtin ? '' : ` (added by ${t.created_by})`}</option
-            >{/each}
-        </select>
-      </label>
-      <label>
-        Channel
-        <select bind:value={draft.channel}>
-          {#each ['alpha', 'beta', 'rc', 'release'] as c (c)}<option value={c}>{c}</option>{/each}
-        </select>
-      </label>
-      <label>
-        Version
-        <select bind:value={draft.versioning}>
-          {#each VERSIONINGS as v (v.value)}<option value={v.value}>{v.label}</option>{/each}
-        </select>
-      </label>
+    {@const d = draft}
+    <form class="panel stack" onsubmit={save} aria-label="Release policy">
+      <Field label="When to release">
+        {#snippet children({ id })}
+          <select {id} class="input" bind:value={d.trigger}>
+            {#each catalog as t (t.name)}<option value={t.name}>{t.name}: {t.description}{t.builtin ? '' : ` (added by ${t.created_by})`}</option>{/each}
+          </select>
+        {/snippet}
+      </Field>
+      <div class="form-grid">
+        <Field label="Channel">
+          {#snippet children({ id })}
+            <select {id} class="input" bind:value={d.channel}>
+              {#each ['alpha', 'beta', 'rc', 'release'] as c (c)}<option value={c}>{c}</option>{/each}
+            </select>
+          {/snippet}
+        </Field>
+        <Field label="Version">
+          {#snippet children({ id })}
+            <select {id} class="input" bind:value={d.versioning}>
+              {#each VERSIONINGS as v (v.value)}<option value={v.value}>{v.label}</option>{/each}
+            </select>
+          {/snippet}
+        </Field>
+      </div>
       <label class="check">
-        <input type="checkbox" bind:checked={draft.review} />
-        Changelog waits for my approval
+        <input type="checkbox" bind:checked={d.review} />
+        Changelog waits for approval
       </label>
-      <div class="actions">
-        <button type="button" onclick={() => (draft = null)} disabled={saving}>Cancel</button>
-        <button type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
+      <div class="form-actions">
+        <Button icon="x" onclick={() => (draft = null)} disabled={saving}>Cancel</Button>
+        <Button icon="check" variant="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
       </div>
     </form>
   {/if}
 </section>
-
-<style>
-  .policy {
-    margin: 1rem 0;
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-  h2 {
-    margin: 0 0 0.5rem;
-    font-size: 1.1rem;
-  }
-  .muted {
-    color: var(--muted);
-  }
-  .error {
-    color: var(--danger);
-  }
-  form {
-    display: grid;
-    gap: 0.6rem;
-    max-width: 30rem;
-  }
-  label {
-    display: grid;
-    gap: 0.25rem;
-  }
-  label.check {
-    display: flex;
-    gap: 0.4rem;
-    align-items: center;
-  }
-  select {
-    font: inherit;
-    padding: 0.4rem;
-    color: inherit;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-  }
-  .actions {
-    display: flex;
-    gap: 0.5rem;
-    justify-content: flex-end;
-  }
-</style>
