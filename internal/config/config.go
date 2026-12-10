@@ -43,7 +43,20 @@ type Config struct {
 	// AdminToken / AdminTokenFile supply the admin credential (environment only, never the JSON file).
 	AdminToken     string `json:"-"`
 	AdminTokenFile string `json:"-"`
+
+	// Sign-in through an OpenID Connect provider (FR-102, FR-103; contracts/hosted-mode.md).
+	OIDCIssuer       string   `json:"oidc_issuer"`
+	OIDCClientID     string   `json:"oidc_client_id"`
+	OIDCClientSecret string   `json:"-"` // environment or secret file only
+	OIDCGroupsClaim  string   `json:"oidc_groups_claim"`
+	AllowedEmails    []string `json:"allowed_emails"`
+	AllowedDomains   []string `json:"allowed_domains"`
+	AllowedGroup     string   `json:"allowed_group"`
+	AdminEmails      []string `json:"admin_emails"`
 }
+
+// SignInEnabled reports whether an identity provider is configured.
+func (c Config) SignInEnabled() bool { return c.OIDCIssuer != "" }
 
 // Defaults.
 const (
@@ -109,13 +122,18 @@ func (c *Config) loadFile(path string, required bool) error {
 
 func (c *Config) applyEnv(getenv func(string) string) error {
 	str := map[string]*string{
-		"PUBLISHER_LISTEN_ADDR":      &c.ListenAddr,
-		"PUBLISHER_DATA_DIR":         &c.DataDir,
-		"PUBLISHER_PUBLIC_BASE_URL":  &c.PublicBaseURL,
-		"PUBLISHER_LOCAL_BASE_URL":   &c.LocalBaseURL,
-		"PUBLISHER_LOG_LEVEL":        &c.LogLevel,
-		"PUBLISHER_ADMIN_TOKEN":      &c.AdminToken,
-		"PUBLISHER_ADMIN_TOKEN_FILE": &c.AdminTokenFile,
+		"PUBLISHER_LISTEN_ADDR":        &c.ListenAddr,
+		"PUBLISHER_DATA_DIR":           &c.DataDir,
+		"PUBLISHER_PUBLIC_BASE_URL":    &c.PublicBaseURL,
+		"PUBLISHER_LOCAL_BASE_URL":     &c.LocalBaseURL,
+		"PUBLISHER_LOG_LEVEL":          &c.LogLevel,
+		"PUBLISHER_ADMIN_TOKEN":        &c.AdminToken,
+		"PUBLISHER_ADMIN_TOKEN_FILE":   &c.AdminTokenFile,
+		"PUBLISHER_OIDC_ISSUER":        &c.OIDCIssuer,
+		"PUBLISHER_OIDC_CLIENT_ID":     &c.OIDCClientID,
+		"PUBLISHER_OIDC_CLIENT_SECRET": &c.OIDCClientSecret,
+		"PUBLISHER_OIDC_GROUPS_CLAIM":  &c.OIDCGroupsClaim,
+		"PUBLISHER_ALLOWED_GROUP":      &c.AllowedGroup,
 	}
 	for k, p := range str {
 		if v := getenv(k); v != "" {
@@ -124,6 +142,19 @@ func (c *Config) applyEnv(getenv func(string) string) error {
 	}
 	if v := getenv("PUBLISHER_ALLOWED_HOSTS"); v != "" {
 		c.AllowedHosts = splitList(v)
+	}
+	for k, p := range map[string]*[]string{"PUBLISHER_ALLOWED_EMAILS": &c.AllowedEmails, "PUBLISHER_ALLOWED_DOMAINS": &c.AllowedDomains,
+		"PUBLISHER_ADMIN_EMAILS": &c.AdminEmails} {
+		if v := getenv(k); v != "" {
+			*p = splitList(v)
+		}
+	}
+	if f := getenv("PUBLISHER_OIDC_CLIENT_SECRET_FILE"); f != "" && c.OIDCClientSecret == "" {
+		b, err := os.ReadFile(f) //nolint:gosec // path comes from operator configuration
+		if err != nil {
+			return fmt.Errorf("config: PUBLISHER_OIDC_CLIENT_SECRET_FILE: %w", err)
+		}
+		c.OIDCClientSecret = strings.TrimSpace(string(b))
 	}
 	if v := getenv("PUBLISHER_MAX_FILE_SIZE"); v != "" {
 		n, err := strconv.ParseInt(v, 10, 64)
@@ -189,12 +220,59 @@ func (c Config) Validate() error {
 	if c.RateBurst < c.RateLimit || c.RateBurst > maxRate {
 		errs = append(errs, fmt.Errorf("rate_burst must be at least rate_limit and at most %d", maxRate))
 	}
+	errs = append(errs, c.validateSignIn()...)
 	switch c.LogLevel {
 	case "debug", "info", "warn", "error":
 	default:
 		errs = append(errs, fmt.Errorf("log_level %q must be debug, info, warn or error", c.LogLevel))
 	}
 	return errors.Join(errs...)
+}
+
+// validateSignIn checks the identity provider settings as a set: all required ones, an https
+// public base URL (http only on loopback) and a non-empty allow-list.
+func (c Config) validateSignIn() []error {
+	if !c.SignInEnabled() {
+		return nil
+	}
+	var errs []error
+	if u, err := url.Parse(c.OIDCIssuer); err != nil || u.Host == "" || (u.Scheme != "https" && !(u.Scheme == "http" && isLoopbackHost(u.Hostname()))) &&
+		!(u.Scheme == "http" && c.devIssuerAllowed()) {
+		errs = append(errs, fmt.Errorf("oidc_issuer %q must be an https URL (http only for a loopback or development provider)", c.OIDCIssuer))
+	}
+	if c.OIDCClientID == "" {
+		errs = append(errs, errors.New("PUBLISHER_OIDC_CLIENT_ID is required with PUBLISHER_OIDC_ISSUER"))
+	}
+	if c.OIDCClientSecret == "" {
+		errs = append(errs, errors.New("PUBLISHER_OIDC_CLIENT_SECRET (or _FILE) is required with PUBLISHER_OIDC_ISSUER"))
+	}
+	if c.PublicBaseURL == "" {
+		errs = append(errs, errors.New("PUBLISHER_PUBLIC_BASE_URL is required with PUBLISHER_OIDC_ISSUER (the sign-in redirect is built from it)"))
+	} else if u, err := url.Parse(c.PublicBaseURL); err == nil && u.Scheme == "http" && !isLoopbackHost(u.Hostname()) {
+		errs = append(errs, fmt.Errorf("public_base_url %q must use https; plain http is only allowed on loopback for development", c.PublicBaseURL))
+	}
+	if len(c.AllowedEmails) == 0 && len(c.AllowedDomains) == 0 && c.AllowedGroup == "" {
+		errs = append(errs, errors.New("set at least one of PUBLISHER_ALLOWED_EMAILS, PUBLISHER_ALLOWED_DOMAINS or PUBLISHER_ALLOWED_GROUP"))
+	}
+	if len(c.AdminEmails) == 0 {
+		errs = append(errs, errors.New("PUBLISHER_ADMIN_EMAILS is required with PUBLISHER_OIDC_ISSUER (at least one admin)"))
+	}
+	return errs
+}
+
+// devIssuerAllowed lets a development setup (loopback public base URL) use a plain-http provider
+// on another host, such as the development provider through host.docker.internal.
+func (c Config) devIssuerAllowed() bool {
+	u, err := url.Parse(c.PublicBaseURL)
+	return err == nil && u.Scheme == "http" && isLoopbackHost(u.Hostname())
+}
+
+func isLoopbackHost(h string) bool {
+	if strings.EqualFold(h, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(h)
+	return ip != nil && ip.IsLoopback()
 }
 
 // IsAllowedHost reports whether a Host header value (with or without port) is allowed.
