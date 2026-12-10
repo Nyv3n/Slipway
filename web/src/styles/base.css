@@ -73,7 +73,8 @@ code {
   padding: 0 var(--space-1);
   border-radius: var(--radius-sm);
   background: var(--sunken);
-  overflow-wrap: anywhere;
+  /* Break inside a word only when it would not fit otherwise; table columns then size to whole ids. */
+  overflow-wrap: break-word;
 }
 
 pre {
