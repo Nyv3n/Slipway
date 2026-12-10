@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -52,7 +53,9 @@ type OAuthCode struct {
 	Resource    string
 	Scope       string
 	ApprovedBy  string
-	ExpiresAt   time.Time
+	// AccountID is the approving person (0 for approvals by the break-glass admin token).
+	AccountID int64
+	ExpiresAt time.Time
 }
 
 // OAuthGrant is an approved agent: one client authorization with its current tokens.
@@ -68,6 +71,11 @@ type OAuthGrant struct {
 	RevokedAt  time.Time // zero = active
 	// AccessExpiresAt is the current access token's expiry.
 	AccessExpiresAt time.Time
+	// AccountID is the person the agent acts for (0: grant of the single-user version); Owner and
+	// OwnerAdmin are that person's email and admin flag.
+	AccountID  int64
+	Owner      string
+	OwnerAdmin bool
 }
 
 // ValidPKCEChallenge reports whether c is a S256 challenge: base64url of 32 bytes (RFC 7636).
@@ -95,12 +103,22 @@ func VerifyPKCE(verifier, challenge string) bool {
 }
 
 // ValidScope reports whether a requested scope string ("" = default) only asks for what the
-// service grants.
+// service grants: read and/or publish.
 func ValidScope(scope string) bool {
 	for _, s := range strings.Fields(scope) {
-		if s != ScopePublish {
+		if s != ScopePublish && s != ScopeRead {
 			return false
 		}
 	}
 	return true
+}
+
+// GrantedScope is the scope granted for a valid request: publish unless only read was asked for
+// (publish includes read; FR-107).
+func GrantedScope(scope string) string {
+	f := strings.Fields(scope)
+	if len(f) > 0 && !slices.Contains(f, ScopePublish) {
+		return ScopeRead
+	}
+	return ScopePublish
 }

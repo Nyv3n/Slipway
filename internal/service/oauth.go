@@ -32,8 +32,8 @@ type OAuthStore interface {
 	RotateOAuthGrant(ctx context.Context, refresh [32]byte, now time.Time, t domain.OAuthTokens) (domain.OAuthGrant, bool, error)
 	OAuthGrantByAccess(ctx context.Context, access [32]byte, now time.Time) (domain.OAuthGrant, bool, error)
 	TouchOAuthGrant(ctx context.Context, id int64, now time.Time) error
-	ListOAuthGrants(ctx context.Context) ([]domain.OAuthGrant, error)
-	RevokeOAuthGrant(ctx context.Context, id int64, now time.Time, audit domain.AuditEntry) (bool, error)
+	ListOAuthGrants(ctx context.Context, owner int64) ([]domain.OAuthGrant, error)
+	RevokeOAuthGrant(ctx context.Context, id, owner int64, now time.Time, audit domain.AuditEntry) (bool, error)
 }
 
 // OAuth is the authorization server for the MCP endpoint (FR-096, FR-097).
@@ -166,7 +166,7 @@ func (s *OAuth) Validate(ctx context.Context, r AuthRequest, resource string) (V
 	case r.ChallengeMethod != "S256" || !domain.ValidPKCEChallenge(r.Challenge):
 		v.Problem = oauthErr("invalid_request", "PKCE is required: code_challenge with code_challenge_method S256.")
 	case !domain.ValidScope(r.Scope):
-		v.Problem = oauthErr("invalid_scope", "The only scope is publish.")
+		v.Problem = oauthErr("invalid_scope", "Scopes are read and publish.")
 	case r.Resource != "" && r.Resource != resource:
 		v.Problem = oauthErr("invalid_target", "resource must be "+resource+".")
 	}
@@ -186,10 +186,22 @@ func redirect(r AuthRequest, issuer string, params url.Values) string {
 	return r.RedirectURI + sep + params.Encode()
 }
 
-// Approve issues an authorization code for a request the admin approved, and returns where to send
-// the browser.
+// RequireApprover allows signed-in people (FR-107) and the break-glass admin token.
+func RequireApprover(p Principal) error {
+	switch p.Kind {
+	case PersonPrincipal, AdminPrincipal:
+		return nil
+	case Anonymous:
+		return domain.Unauthorized("Sign in to approve or deny an agent.")
+	default:
+		return domain.Forbidden("Only a signed-in person can approve or deny an agent.")
+	}
+}
+
+// Approve issues an authorization code for a request the signed-in person approved, and returns
+// where to send the browser. The agent will act with that person's rights (FR-107).
 func (s *OAuth) Approve(ctx context.Context, p Principal, r AuthRequest, resource, issuer string) (string, error) {
-	if err := p.RequireAdmin(); err != nil {
+	if err := RequireApprover(p); err != nil {
 		return "", err
 	}
 	v, err := s.Validate(ctx, r, resource)
@@ -206,16 +218,17 @@ func (s *OAuth) Approve(ctx context.Context, p Principal, r AuthRequest, resourc
 	}
 	now := s.now().UTC()
 	err = s.store.CreateOAuthCode(ctx, domain.OAuthCode{Hash: hash, ClientID: v.Client.ID, RedirectURI: v.Request.RedirectURI,
-		Challenge: r.Challenge, Resource: resource, Scope: domain.ScopePublish, ApprovedBy: p.Actor(), ExpiresAt: now.Add(OAuthCodeTTL)}, now)
+		Challenge: r.Challenge, Resource: resource, Scope: domain.GrantedScope(r.Scope), ApprovedBy: p.Actor(), AccountID: p.AccountID,
+		ExpiresAt: now.Add(OAuthCodeTTL)}, now)
 	if err != nil {
 		return "", err
 	}
 	return redirect(v.Request, issuer, url.Values{"code": {code}}), nil
 }
 
-// Deny returns where to send the browser after the admin refused a request.
+// Deny returns where to send the browser after the person refused a request.
 func (s *OAuth) Deny(ctx context.Context, p Principal, r AuthRequest, resource, issuer string) (string, error) {
-	if err := p.RequireAdmin(); err != nil {
+	if err := RequireApprover(p); err != nil {
 		return "", err
 	}
 	v, err := s.Validate(ctx, r, resource)
@@ -238,7 +251,7 @@ type TokenResponse struct {
 	Scope        string
 }
 
-func (s *OAuth) newTokens(now time.Time) (TokenResponse, domain.OAuthTokens, error) {
+func (s *OAuth) newTokens(now time.Time, scope string) (TokenResponse, domain.OAuthTokens, error) {
 	access, ah, err := auth.NewToken(auth.KindAccess)
 	if err != nil {
 		return TokenResponse{}, domain.OAuthTokens{}, err
@@ -247,7 +260,7 @@ func (s *OAuth) newTokens(now time.Time) (TokenResponse, domain.OAuthTokens, err
 	if err != nil {
 		return TokenResponse{}, domain.OAuthTokens{}, err
 	}
-	return TokenResponse{AccessToken: access, RefreshToken: refresh, ExpiresIn: int(OAuthAccessTTL / time.Second), Scope: domain.ScopePublish},
+	return TokenResponse{AccessToken: access, RefreshToken: refresh, ExpiresIn: int(OAuthAccessTTL / time.Second), Scope: scope},
 		domain.OAuthTokens{Access: ah, Refresh: rh, AccessExpires: now.Add(OAuthAccessTTL), RefreshExpires: now.Add(OAuthRefreshTTL)}, nil
 }
 
@@ -258,7 +271,7 @@ func (s *OAuth) Token(ctx context.Context, r TokenRequest, resource string) (Tok
 		return TokenResponse{}, oauthErr("invalid_target", "resource must be "+resource+".")
 	}
 	if !domain.ValidScope(r.Scope) {
-		return TokenResponse{}, oauthErr("invalid_scope", "The only scope is publish.")
+		return TokenResponse{}, oauthErr("invalid_scope", "Scopes are read and publish.")
 	}
 	switch r.GrantType {
 	case "authorization_code":
@@ -280,14 +293,14 @@ func (s *OAuth) Token(ctx context.Context, r TokenRequest, resource string) (Tok
 		if err != nil || !ok {
 			return TokenResponse{}, errors.Join(err, oauthErr("invalid_client", "The client no longer exists."))
 		}
-		out, toks, err := s.newTokens(now)
+		out, toks, err := s.newTokens(now, c.Scope)
 		if err != nil {
 			return TokenResponse{}, err
 		}
 		g := domain.OAuthGrant{ClientID: client.ID, ClientName: client.Name, Resource: c.Resource, Scope: c.Scope,
-			ApprovedBy: c.ApprovedBy, CreatedAt: now}
+			ApprovedBy: c.ApprovedBy, CreatedAt: now, AccountID: c.AccountID}
 		audit := domain.AuditEntry{At: now, Actor: c.ApprovedBy, Action: "agent.approve",
-			Details: map[string]any{"client": client.Name, "client_id": client.ID}}
+			Details: map[string]any{"client": client.Name, "client_id": client.ID, "scope": c.Scope}}
 		if _, err := s.store.CreateOAuthGrant(ctx, g, toks, audit); err != nil {
 			return TokenResponse{}, err
 		}
@@ -297,7 +310,7 @@ func (s *OAuth) Token(ctx context.Context, r TokenRequest, resource string) (Tok
 		if err != nil {
 			return TokenResponse{}, oauthErr("invalid_grant", "The refresh token is invalid.")
 		}
-		out, toks, err := s.newTokens(now)
+		out, toks, err := s.newTokens(now, "")
 		if err != nil {
 			return TokenResponse{}, err
 		}
@@ -311,6 +324,7 @@ func (s *OAuth) Token(ctx context.Context, r TokenRequest, resource string) (Tok
 		if !ok || (r.ClientID != "" && r.ClientID != g.ClientID) {
 			return TokenResponse{}, oauthErr("invalid_grant", "The refresh token is invalid, expired or revoked.")
 		}
+		out.Scope = g.Scope
 		return out, nil
 	}
 	return TokenResponse{}, oauthErr("unsupported_grant_type", "grant_type must be authorization_code or refresh_token.")
@@ -333,24 +347,43 @@ func (s *OAuth) Authenticate(ctx context.Context, token, resource string) (Princ
 			return Principal{}, time.Time{}, false, err
 		}
 	}
-	return Principal{Kind: AgentPrincipal, AgentName: g.ClientName, GrantID: g.ID}, g.AccessExpiresAt, true, nil
+	p := Principal{Kind: AgentPrincipal, AgentName: g.ClientName, GrantID: g.ID, AccountID: g.AccountID, Login: g.Owner,
+		Admin: g.OwnerAdmin, Scope: domain.GrantedScope(g.Scope)}
+	return p, g.AccessExpiresAt, true, nil
 }
 
-// Agents lists approved agents (admin).
+// agentOwner returns whose agents p may see and revoke: 0 for everyone's (admins), the person's
+// own account otherwise.
+func agentOwner(p Principal) (int64, error) {
+	switch {
+	case p.IsAdmin():
+		return 0, nil
+	case p.Kind == PersonPrincipal:
+		return p.AccountID, nil
+	case p.Kind == Anonymous:
+		return 0, domain.Unauthorized("Sign in to see your agents.")
+	default:
+		return 0, domain.Forbidden("Only a signed-in person can manage agents.")
+	}
+}
+
+// Agents lists the caller's approved agents (admins: everyone's).
 func (s *OAuth) Agents(ctx context.Context, p Principal) ([]domain.OAuthGrant, error) {
-	if err := p.RequireAdmin(); err != nil {
+	owner, err := agentOwner(p)
+	if err != nil {
 		return nil, err
 	}
-	return s.store.ListOAuthGrants(ctx)
+	return s.store.ListOAuthGrants(ctx, owner)
 }
 
-// Revoke ends an agent's access immediately (admin).
+// Revoke ends an agent's access immediately (its owner or an admin).
 func (s *OAuth) Revoke(ctx context.Context, p Principal, id int64) error {
-	if err := p.RequireAdmin(); err != nil {
+	owner, err := agentOwner(p)
+	if err != nil {
 		return err
 	}
 	now := s.now().UTC()
-	ok, err := s.store.RevokeOAuthGrant(ctx, id, now, domain.AuditEntry{At: now, Actor: p.Actor(), Action: "agent.revoke",
+	ok, err := s.store.RevokeOAuthGrant(ctx, id, owner, now, domain.AuditEntry{At: now, Actor: p.Actor(), Action: "agent.revoke",
 		Target: "agent:" + strconv.FormatInt(id, 10)})
 	if err == nil && !ok {
 		err = domain.NotFound("Agent " + strconv.FormatInt(id, 10) + " is not approved.")

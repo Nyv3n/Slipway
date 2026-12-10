@@ -54,7 +54,7 @@ func (a *API) OAuthHandler() http.Handler {
 	svc := a.deps.OAuth
 	resourceMeta := func(w http.ResponseWriter, r *http.Request) {
 		writeOAuthJSON(w, http.StatusOK, map[string]any{
-			"resource": a.MCPResource(r), "authorization_servers": []string{a.base(r)}, "scopes_supported": []string{domain.ScopePublish},
+			"resource": a.MCPResource(r), "authorization_servers": []string{a.base(r)}, "scopes_supported": []string{domain.ScopeRead, domain.ScopePublish},
 			"bearer_methods_supported": []string{"header"}, "resource_name": "PublisherMCP",
 		})
 	}
@@ -64,7 +64,7 @@ func (a *API) OAuthHandler() http.Handler {
 		b := a.base(r)
 		writeOAuthJSON(w, http.StatusOK, map[string]any{
 			"issuer": b, "authorization_endpoint": b + "/oauth/authorize", "token_endpoint": b + "/oauth/token",
-			"registration_endpoint": b + "/oauth/register", "scopes_supported": []string{domain.ScopePublish},
+			"registration_endpoint": b + "/oauth/register", "scopes_supported": []string{domain.ScopeRead, domain.ScopePublish},
 			"response_types_supported": []string{"code"}, "grant_types_supported": []string{"authorization_code", "refresh_token"},
 			"code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": []string{"none"},
 			"authorization_response_iss_parameter_supported": true,
@@ -155,7 +155,7 @@ func (a *API) MCPAuth(next http.Handler) http.Handler {
 				if !ok {
 					return nil, mcpauth.ErrInvalidToken
 				}
-				return &mcpauth.TokenInfo{Scopes: []string{domain.ScopePublish},
+				return &mcpauth.TokenInfo{Scopes: []string{p.Scope},
 					UserID: "agent:" + strconv.FormatInt(p.GrantID, 10), Extra: map[string]any{PrincipalKey: p}}, nil
 			}
 			p, err := ResolvePrincipal(ctx, a.deps.Admin, a.deps.Projects, token)
@@ -170,7 +170,7 @@ func (a *API) MCPAuth(next http.Handler) http.Handler {
 				UserID: p.Actor(), Extra: map[string]any{PrincipalKey: p}}, nil
 		}
 		mcpauth.RequireBearerToken(verify, &mcpauth.RequireBearerTokenOptions{
-			ResourceMetadataURL: a.base(r) + resourceMetaPath + mcpPath, Scopes: []string{domain.ScopePublish},
+			ResourceMetadataURL: a.base(r) + resourceMetaPath + mcpPath, // no required scope: read agents use the read tools
 			// Expiry is checked by the service against its own clock on every request (access tokens
 			// expire; admin and project tokens do not), so the SDK's wall-clock check is not used.
 			AllowMissingExpiration: true,
@@ -189,10 +189,13 @@ func PrincipalOf(info *mcpauth.TokenInfo) (service.Principal, bool) {
 
 // AgentView is an approved agent (FR-097).
 type AgentView struct {
-	ID         int64     `json:"id"`
-	ClientName string    `json:"client_name"`
-	ClientID   string    `json:"client_id"`
-	ApprovedBy string    `json:"approved_by"`
+	ID         int64  `json:"id"`
+	ClientName string `json:"client_name"`
+	ClientID   string `json:"client_id"`
+	ApprovedBy string `json:"approved_by"`
+	// Owner is the email of the person the agent acts for ("" for grants of the single-user version).
+	Owner      string    `json:"owner"`
+	Scope      string    `json:"scope"`
 	CreatedAt  time.Time `json:"created_at"`
 	LastUsedAt time.Time `json:"last_used_at"`
 }
@@ -210,14 +213,14 @@ func (a *API) registerOAuth() {
 		return service.AuthRequestOf(q), nil
 	}
 	a.HandleFunc("GET /api/v1/oauth/request", func(w http.ResponseWriter, r *http.Request) error {
-		if err := service.PrincipalFrom(r.Context()).RequireAdmin(); err != nil {
+		if err := service.RequireApprover(service.PrincipalFrom(r.Context())); err != nil {
 			return err
 		}
 		v, err := svc.Validate(r.Context(), service.AuthRequestOf(r.URL.Query()), a.MCPResource(r))
 		if err != nil {
 			return err
 		}
-		out := map[string]any{"client_name": v.Client.Name, "redirect_host": v.RedirectHost, "scope": domain.ScopePublish}
+		out := map[string]any{"client_name": v.Client.Name, "redirect_host": v.RedirectHost, "scope": domain.GrantedScope(v.Request.Scope)}
 		if v.Problem != nil {
 			out["error"] = v.Problem.Description
 		}
@@ -257,7 +260,7 @@ func (a *API) registerOAuth() {
 		items := make([]AgentView, len(gs))
 		for i, g := range gs {
 			items[i] = AgentView{ID: g.ID, ClientName: g.ClientName, ClientID: g.ClientID, ApprovedBy: g.ApprovedBy,
-				CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt}
+				Owner: g.Owner, Scope: domain.GrantedScope(g.Scope), CreatedAt: g.CreatedAt, LastUsedAt: g.LastUsedAt}
 		}
 		WriteJSON(w, http.StatusOK, ListView[AgentView]{Items: items})
 		return nil
