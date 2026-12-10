@@ -27,7 +27,6 @@ export class ApiError extends Error {
 export interface ClientOptions {
   fetch?: typeof fetch;
   base?: string;
-  getToken: () => string | null;
   /** Called with the server's explanation when a request is rejected with 401. */
   onUnauthorized: (reason: string) => void;
 }
@@ -46,9 +45,9 @@ export function createClient(opts: ClientOptions): Client {
 
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const headers = new Headers({ Accept: 'application/json' });
-    const token = opts.getToken();
-    if (token) headers.set('Authorization', `Bearer ${token}`);
-    const init: RequestInit = { method, headers, credentials: 'omit' };
+    // The session cookie (HttpOnly, SameSite=Lax) authenticates; the server rejects cross-origin
+    // unsafe requests, so no CSRF token is needed.
+    const init: RequestInit = { method, headers, credentials: 'same-origin' };
     if (body !== undefined) {
       headers.set('Content-Type', 'application/json');
       init.body = JSON.stringify(body);

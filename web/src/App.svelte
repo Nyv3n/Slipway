@@ -1,94 +1,92 @@
 <script lang="ts">
   import SignIn from './components/SignIn.svelte';
+  import Account from './routes/Account.svelte';
   import Guide from './routes/Guide.svelte';
   import Listeners from './routes/Listeners.svelte';
   import Audit from './routes/Audit.svelte';
   import Authorize from './routes/Authorize.svelte';
   import Settings from './routes/Settings.svelte';
   import Trash from './routes/Trash.svelte';
+  import Users from './routes/Users.svelte';
   import Project from './routes/Project.svelte';
   import Projects from './routes/Projects.svelte';
   import Version from './routes/Version.svelte';
+  import { initials } from './lib/account';
   import { current } from './lib/location.svelte';
   import { href } from './lib/router';
-  import { auth, session } from './lib/session.svelte';
+  import { loadSession, session, signOut } from './lib/session.svelte';
 
   type NavItem = { label: string; link: string; route: string; admin?: boolean };
   const nav: NavItem[] = [
     { label: 'Projects', link: href(), route: 'projects' },
     { label: 'Changelog guide', link: href('guide'), route: 'guide' },
     { label: 'Listeners', link: href('listeners'), route: 'listeners', admin: true },
+    { label: 'Users', link: href('users'), route: 'users', admin: true },
     { label: 'Settings', link: href('settings'), route: 'settings', admin: true },
     { label: 'Trash', link: href('trash'), route: 'trash', admin: true },
     { label: 'Audit log', link: href('audit'), route: 'audit', admin: true },
   ];
-  const adminRoutes = new Set([...nav.filter((n) => n.admin).map((n) => n.route), 'authorize']);
+  const adminRoutes = new Set(nav.filter((n) => n.admin).map((n) => n.route));
 
-  let showSignIn = $state(false);
   const route = $derived(current.route);
-  const visibleNav = $derived(nav.filter((n) => !n.admin || session.signedIn));
+  const visibleNav = $derived(nav.filter((n) => !n.admin || session.admin));
+
+  void loadSession();
 </script>
 
-<header>
-  <a class="brand" href={href()}>PublisherMCP</a>
-  <nav aria-label="Main">
-    {#each visibleNav as item (item.route)}
-      <a href={item.link} aria-current={route.name === item.route ? 'page' : undefined}>{item.label}</a>
-    {/each}
-  </nav>
-  <div class="account">
-    {#if session.signedIn}
-      <span class="badge" title="Admin actions are enabled">Admin</span>
-      <button onclick={() => auth.signOut()}>Sign out</button>
+{#if session.loading && !session.signedIn}
+  <p class="loading">Loading…</p>
+{:else if !session.signedIn || !session.me}
+  <SignIn />
+{:else}
+  <header>
+    <a class="brand" href={href()}>PublisherMCP</a>
+    <nav aria-label="Main">
+      {#each visibleNav as item (item.route)}
+        <a href={item.link} aria-current={route.name === item.route ? 'page' : undefined}>{item.label}</a>
+      {/each}
+    </nav>
+    <div class="account">
+      <a class="who" href={href('account')} title={session.me.email} aria-current={route.name === 'account' ? 'page' : undefined}>
+        <span class="avatar" aria-hidden="true">{initials(session.me)}</span>
+        {session.me.name || session.me.email}
+      </a>
+      {#if session.admin}<span class="badge">Admin</span>{/if}
+      <button onclick={() => signOut()}>Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    {#if adminRoutes.has(route.name) && !session.admin}
+      <h1>Admins only</h1>
+      <p>This page is for administrators of PublisherMCP.</p>
+    {:else if route.name === 'projects'}
+      <Projects />
+    {:else if route.name === 'project'}
+      <Project name={route.params.project ?? ''} />
+    {:else if route.name === 'version'}
+      <Version project={route.params.project ?? ''} version={route.params.version ?? ''} />
+    {:else if route.name === 'guide'}
+      <Guide />
+    {:else if route.name === 'listeners'}
+      <Listeners />
+    {:else if route.name === 'users'}
+      <Users />
+    {:else if route.name === 'settings'}
+      <Settings />
+    {:else if route.name === 'trash'}
+      <Trash />
+    {:else if route.name === 'audit'}
+      <Audit />
+    {:else if route.name === 'authorize'}
+      <Authorize />
+    {:else if route.name === 'account'}
+      <Account />
     {:else}
-      <button onclick={() => (showSignIn = true)}>Admin sign-in</button>
+      <h1>Page not found</h1>
+      <p><a href={href()}>Back to projects</a></p>
     {/if}
-  </div>
-</header>
-
-{#if session.reason && !session.signedIn}
-  <p class="notice" role="status">Signed out: {session.reason}</p>
-{/if}
-
-<main>
-  {#if adminRoutes.has(route.name) && !session.signedIn}
-    {#if route.name === 'authorize'}
-      <h1>Connect an agent</h1>
-      <p>An agent asks for access to PublisherMCP. Sign in with the admin token to approve or deny it.</p>
-    {:else}
-      <h1>Admin only</h1>
-      <p>Sign in with the admin token to open this page.</p>
-    {/if}
-  {:else if route.name === 'projects'}
-    <Projects />
-  {:else if route.name === 'project'}
-    <Project name={route.params.project ?? ''} />
-  {:else if route.name === 'version'}
-    <Version project={route.params.project ?? ''} version={route.params.version ?? ''} />
-  {:else if route.name === 'guide'}
-    <Guide />
-  {:else if route.name === 'listeners'}
-    <Listeners />
-  {:else if route.name === 'settings'}
-    <Settings />
-  {:else if route.name === 'trash'}
-    <Trash />
-  {:else if route.name === 'audit'}
-    <Audit />
-  {:else if route.name === 'authorize'}
-    <Authorize />
-  {:else if route.name === 'not-found'}
-    <h1>Page not found</h1>
-    <p><a href={href()}>Back to projects</a></p>
-  {:else}
-    <h1>{nav.find((n) => n.route === route.name)?.label ?? route.name}</h1>
-    {#if route.params.project}<p>Project: <code>{route.params.project}</code></p>{/if}
-    {#if route.params.version}<p>Version: <code>{route.params.version}</code></p>{/if}
-  {/if}
-</main>
-
-{#if showSignIn}
-  <SignIn onclose={() => (showSignIn = false)} />
+  </main>
 {/if}
 
 <style>
@@ -189,11 +187,9 @@
     border-radius: 999px;
     color: var(--accent);
   }
-  .notice {
-    margin: 0;
-    padding: 0.5rem 1.5rem;
-    border-bottom: 1px solid var(--border);
-    color: var(--danger);
+  .loading {
+    padding: 2rem;
+    color: var(--muted);
   }
   main {
     padding: 1.5rem;

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import Agents from '../components/Agents.svelte';
   import ReleaseTriggers from '../components/ReleaseTriggers.svelte';
   import {
     bodyOf,
@@ -10,9 +9,8 @@
     type SettingsForm,
     type SettingsView,
   } from '../lib/admin';
-  import CopyButton from '../components/CopyButton.svelte';
   import type { Page } from '../lib/guide';
-  import { api, auth } from '../lib/session.svelte';
+  import { api } from '../lib/session.svelte';
 
   type ProjectItem = { name: string; display_name: string };
 
@@ -72,21 +70,6 @@
       projects = (await api.get<Page<ProjectItem>>('/projects')).items;
     } catch (e) {
       error = message(e);
-    }
-  }
-
-  let adminToken = $state('');
-  let adminError = $state('');
-
-  async function rotateAdmin() {
-    if (!confirm('Issue a new admin token? The current one stops working immediately, also in other browsers.')) return;
-    adminError = '';
-    try {
-      const res = await api.post<{ token: string }>('/admin/token');
-      adminToken = res.token;
-      await auth.signIn(res.token); // keep this browser signed in with the new token
-    } catch (e) {
-      adminError = message(e);
     }
   }
 
@@ -161,51 +144,9 @@
   </form>
 {/if}
 
-<Agents />
-
 <ReleaseTriggers />
 
-<section class="admin-token" aria-labelledby="admin-token-heading">
-  <h2 id="admin-token-heading">Admin token</h2>
-  <p class="muted">
-    Rotating issues a new admin token and invalidates the current one. A token set with
-    <code>PUBLISHER_ADMIN_TOKEN</code> or <code>PUBLISHER_ADMIN_TOKEN_FILE</code> must be changed there instead.
-  </p>
-  <button onclick={rotateAdmin}>Rotate admin token</button>
-  {#if adminToken}
-    <div class="secret" role="status">
-      <p>New admin token (shown once; this browser already uses it):</p>
-      <code>{adminToken}</code>
-      <CopyButton text={adminToken} label="Copy token" title="New admin token" />
-    </div>
-  {/if}
-  {#if adminError}<p class="error" role="alert">{adminError}</p>{/if}
-</section>
-
 <style>
-  .admin-token {
-    margin-top: 2rem;
-  }
-  h2 {
-    font-size: 1.15rem;
-  }
-  .secret {
-    margin-top: 0.75rem;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--warning);
-    border-radius: 6px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    align-items: center;
-  }
-  .secret p {
-    flex-basis: 100%;
-    margin: 0;
-  }
-  code {
-    overflow-wrap: anywhere;
-  }
   .lead,
   .muted {
     color: var(--muted);

@@ -1,39 +1,59 @@
-// App-wide sign-in state and API client, wired together: a 401 from any request signs out.
+// App-wide session: the website signs in through the identity provider (the server sets an HttpOnly
+// session cookie), so the page never sees a token. A 401 from any request means the session ended.
 import { ApiError, createClient } from './api/client';
-import { createAuth, sessionTokenStore } from './auth';
+import { type Me, signInURL } from './account';
 
-type WhoAmI = { actor: string; project?: string };
+const state = $state<{ me: Me | null; loading: boolean; reason: string }>({ me: null, loading: true, reason: '' });
 
-// Verifies a candidate admin token before it is kept: it must authenticate as the admin.
-async function verifyAdmin(token: string): Promise<boolean> {
-  const probe = createClient({ getToken: () => token, onUnauthorized: () => {} });
+export const api = createClient({
+  onUnauthorized: (reason) => {
+    if (state.me !== null) state.reason = reason;
+    state.me = null;
+  },
+});
+
+/** load asks the server who is signed in; without a session the sign-in screen is shown. */
+export async function loadSession(): Promise<void> {
+  state.loading = true;
   try {
-    const me = await probe.get<WhoAmI>('/whoami');
-    return me.actor === 'admin';
+    state.me = await api.get<Me>('/me');
   } catch (e) {
-    if (e instanceof ApiError && e.status === 401) return false;
-    throw e;
+    state.me = null;
+    if (!(e instanceof ApiError && e.status === 401)) state.reason = e instanceof Error ? e.message : String(e);
+  } finally {
+    state.loading = false;
   }
 }
 
-export const auth = createAuth(sessionTokenStore(), verifyAdmin);
+/** signIn leaves for the identity provider and returns to the current page. */
+export function signIn(): void {
+  window.location.assign(signInURL(window.location.hash));
+}
 
-export const api = createClient({
-  getToken: () => auth.token(),
-  onUnauthorized: (reason) => auth.expire(reason),
-});
-
-const state = $state({ signedIn: auth.signedIn(), reason: '' });
-auth.subscribe((signedIn) => {
-  state.signedIn = signedIn;
-  state.reason = auth.lastReason();
-});
+/** signOut ends the session on the server, then shows the sign-in screen. */
+export async function signOut(): Promise<void> {
+  try {
+    await fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' });
+  } finally {
+    state.me = null;
+    state.reason = '';
+  }
+}
 
 export const session = {
-  get signedIn(): boolean {
-    return state.signedIn;
+  get me(): Me | null {
+    return state.me;
   },
-  /** Why the user was signed out automatically (empty after a manual sign-out). */
+  get signedIn(): boolean {
+    return state.me !== null;
+  },
+  get admin(): boolean {
+    return state.me?.admin ?? false;
+  },
+  get loading(): boolean {
+    return state.loading;
+  },
+  /** Why the session ended or could not be loaded (empty after a manual sign-out). */
   get reason(): string {
     return state.reason;
   },

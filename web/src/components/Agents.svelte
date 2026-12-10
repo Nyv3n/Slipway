@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Approved agents with revoke (FR-097).
+  // The person's approved agents with revoke (FR-097, FR-107); admins see everyone's.
   import type { AgentView } from '../lib/agents';
   import { relativeTime } from '../lib/browse';
   import { api } from '../lib/session.svelte';
@@ -34,8 +34,8 @@
 <section aria-labelledby="agents-heading">
   <h2 id="agents-heading">Connected agents</h2>
   <p class="muted">
-    Agents connect once with your approval (OAuth) and then publish without handling tokens. Revoking ends their access
-    immediately.
+    Agents connect once with your approval and then act with your rights, limited to the scope you granted. Revoking
+    ends their access immediately.
   </p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if agents && agents.length === 0}
@@ -46,7 +46,7 @@
         <li>
           <strong>{a.client_name}</strong>
           <span class="muted"
-            >approved {relativeTime(a.created_at)} by {a.approved_by} · last used {relativeTime(a.last_used_at)}</span
+            >{a.scope} · for {a.owner} · approved {relativeTime(a.created_at)} · last used {relativeTime(a.last_used_at)}</span
           >
           <button class="danger" onclick={() => revoke(a)} disabled={busy === a.id}>Revoke</button>
         </li>

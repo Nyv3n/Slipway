@@ -12,6 +12,8 @@ export interface Project {
   name: string;
   display_name: string;
   description: string;
+  /** internal: every signed-in person reads it; private: members and admins only (FR-105). */
+  visibility: 'internal' | 'private';
   state: string;
   created_at: string;
   updated_at: string;

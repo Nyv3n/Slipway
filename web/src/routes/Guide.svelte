@@ -12,6 +12,7 @@
     type Page,
     type Scope,
   } from '../lib/guide';
+  import { canMaintain } from '../lib/account';
   import { api, session } from '../lib/session.svelte';
 
   type ProjectItem = { name: string; display_name: string };
@@ -202,7 +203,7 @@
       {:else}
         <p class="muted">No rules set.</p>
       {/if}
-      {#if session.signedIn && guide}
+      {#if guide && (scope === 'global' ? session.admin : canMaintain(session.me, project))}
         <button onclick={startEdit}>Edit rules</button>
       {/if}
     {/if}

@@ -5,6 +5,10 @@
   import { href } from '../lib/router';
   import ProjectAdmin from '../components/ProjectAdmin.svelte';
   import ReleasePolicy from '../components/ReleasePolicy.svelte';
+  import DeployTokens from '../components/DeployTokens.svelte';
+  import Members from '../components/Members.svelte';
+  import ProjectAudit from '../components/ProjectAudit.svelte';
+  import { canMaintain } from '../lib/account';
   import { api, session } from '../lib/session.svelte';
 
   interface Props {
@@ -62,6 +66,22 @@
     untrack(() => void load());
   });
 
+  const maintainer = $derived(canMaintain(session.me, name));
+
+  let visibilityError = $state('');
+  async function toggleVisibility() {
+    if (!project) return;
+    const next = project.visibility === 'private' ? 'internal' : 'private';
+    const what = next === 'private' ? 'Only members and admins will see it, its versions and events.' : 'Everyone who can sign in will see it.';
+    if (!confirm(`Make ${project.display_name} ${next}? ${what}`)) return;
+    visibilityError = '';
+    try {
+      project = await api.patch<Project>(projectPath(name), { visibility: next });
+    } catch (e) {
+      visibilityError = message(e);
+    }
+  }
+
   function toggle(ch: Channel, on: boolean) {
     channels = on ? [...channels, ch] : channels.filter((c) => c !== ch);
     void loadVersions(false);
@@ -77,7 +97,15 @@
 {#if project}
   <h1>{project.display_name}</h1>
   {#if project.description}<p class="desc">{project.description}</p>{/if}
-  {#if session.signedIn}
+  <p class="visibility">
+    {#if project.visibility === 'private'}<span class="badge">Private</span> Only members see this project.
+    {:else}<span class="badge">Internal</span> Everyone who can sign in sees this project.{/if}
+    {#if maintainer}
+      <button class="link" onclick={toggleVisibility}>Make {project.visibility === 'private' ? 'internal' : 'private'}</button>
+    {/if}
+  </p>
+  {#if visibilityError}<p class="error" role="alert">{visibilityError}</p>{/if}
+  {#if session.admin}
     <ProjectAdmin
       {project}
       onchange={(p) => {
@@ -86,7 +114,7 @@
       }}
     />
   {/if}
-  <ReleasePolicy project={project.name} canEdit={session.signedIn} />
+  <ReleasePolicy project={project.name} canEdit={maintainer} />
   <p class="muted">
     Latest release:
     {#if project.latest_release}
@@ -131,11 +159,33 @@
       <button onclick={() => loadVersions(true)} disabled={loading}>{loading ? 'Loading…' : 'Older versions'}</button>
     {/if}
   {/if}
+
+  <Members project={project.name} canEdit={maintainer} />
+  {#if maintainer}<DeployTokens project={project.name} />{/if}
+  <ProjectAudit project={project.name} />
 {:else if !error}
   <p class="muted">Loading…</p>
 {/if}
 
 <style>
+  .visibility {
+    color: var(--muted);
+  }
+  .badge {
+    font-size: 0.8rem;
+    padding: 0.05rem 0.45rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--fg);
+  }
+  .link {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
+    cursor: pointer;
+    font: inherit;
+  }
   .crumbs,
   .muted {
     color: var(--muted);

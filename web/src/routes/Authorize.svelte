@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Consent page of the OAuth flow (FR-097): the signed-in admin approves or denies an agent.
+  // Consent page of the OAuth flow (FR-097, FR-107): the signed-in person approves or denies an agent,
+  // which then acts with their rights within the requested scope.
   import { consentQuery, isLocalRedirect, type ConsentRequest } from '../lib/agents';
   import { api } from '../lib/session.svelte';
 
@@ -39,8 +40,20 @@
   <p class="error" role="alert">{error}</p>
 {:else if request}
   <div class="card">
-    <p class="ask"><strong>{request.client_name}</strong> wants to publish with PublisherMCP.</p>
-    <p>If you allow it, the agent can register projects, publish versions with changelogs, change release policies and changelog rules, and yank or delete versions. It cannot change settings, listeners or tokens. You can revoke it any time under Settings.</p>
+    <p class="ask">
+      <strong>{request.client_name}</strong> wants to {request.scope === 'read' ? 'read' : 'publish with'} PublisherMCP as
+      you.
+    </p>
+    {#if request.scope === 'read'}
+      <p>If you allow it, the agent can read the projects, versions and changelogs you can read. It cannot change anything.</p>
+    {:else}
+      <p>
+        If you allow it, the agent acts with your rights: it reads what you can read, registers projects, and publishes,
+        yanks or deletes versions and changes release policies and changelog rules in projects you maintain. It cannot
+        change members, deploy tokens, settings or listeners.
+      </p>
+    {/if}
+    <p>You can revoke it any time under your account.</p>
     <p class="muted">
       You return to <code>{request.redirect_host}</code> afterwards{isLocalRedirect(request.redirect_host)
         ? ' (an app on this computer)'

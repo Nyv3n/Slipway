@@ -13,6 +13,10 @@ export interface AgentView {
   client_name: string;
   client_id: string;
   approved_by: string;
+  /** Email of the person the agent acts for. */
+  owner: string;
+  /** read or publish. */
+  scope: string;
   created_at: string;
   last_used_at: string;
 }
