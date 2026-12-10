@@ -26,6 +26,8 @@ const (
 	// FR-108).
 	KindSession TokenKind = "pms_"
 	KindDeploy  TokenKind = "pmd_"
+	// KindDownload is a single-use download link for the clipboard helper (FR-065).
+	KindDownload TokenKind = "pml_"
 )
 
 const (
@@ -63,7 +65,7 @@ func ParseToken(plain string) (TokenKind, error) {
 	}
 	kind := TokenKind(plain[:4])
 	switch kind {
-	case KindProject, KindAdmin, KindUpload, KindAccess, KindRefresh, KindSession, KindDeploy:
+	case KindProject, KindAdmin, KindUpload, KindAccess, KindRefresh, KindSession, KindDeploy, KindDownload:
 	default:
 		return "", ErrMalformedToken
 	}
