@@ -28,3 +28,6 @@ coverage.out
 
 # Local runtime data
 /data/
+
+# Compose secrets (compose.yaml)
+/secrets/

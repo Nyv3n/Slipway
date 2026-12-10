@@ -1,0 +1,16 @@
+# TLS-terminating reverse proxy for PublisherMCP (compose.yaml). Caddy obtains and renews the
+# certificate for PUBLISHER_HOST automatically (port 80 must be reachable for the HTTP challenge, or
+# configure a DNS challenge) and sets X-Forwarded-For and X-Forwarded-Proto, which the publisher
+# trusts from the Docker network (PUBLISHER_TRUSTED_PROXIES).
+{
+	admin off
+}
+
+{$PUBLISHER_HOST} {
+	header Strict-Transport-Security "max-age=31536000"
+	encode zstd gzip
+	reverse_proxy publisher:8484 {
+		# Server-Sent Events (/api/v1/events/stream) and the MCP endpoint stream: no buffering.
+		flush_interval -1
+	}
+}

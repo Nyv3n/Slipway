@@ -1,0 +1,61 @@
+# PublisherMCP for a small team: the publisher behind Caddy, which terminates TLS
+# (README "Hosting for a team"). Copy .env.example to .env, fill it in, put the OIDC client secret
+# into secrets/oidc_client_secret, then: docker compose up -d
+name: publisher
+services:
+  publisher:
+    image: publisher-mcp:dev # built offline with scripts/dev.ps1 docker
+    restart: unless-stopped
+    environment:
+      PUBLISHER_PUBLIC_BASE_URL: https://${PUBLISHER_HOST:?set PUBLISHER_HOST in .env}
+      PUBLISHER_OIDC_ISSUER: ${PUBLISHER_OIDC_ISSUER:?set PUBLISHER_OIDC_ISSUER in .env}
+      PUBLISHER_OIDC_CLIENT_ID: ${PUBLISHER_OIDC_CLIENT_ID:?set PUBLISHER_OIDC_CLIENT_ID in .env}
+      PUBLISHER_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+      PUBLISHER_ALLOWED_EMAILS: ${PUBLISHER_ALLOWED_EMAILS:-}
+      PUBLISHER_ALLOWED_DOMAINS: ${PUBLISHER_ALLOWED_DOMAINS:-}
+      PUBLISHER_ALLOWED_GROUP: ${PUBLISHER_ALLOWED_GROUP:-}
+      PUBLISHER_ADMIN_EMAILS: ${PUBLISHER_ADMIN_EMAILS:?set PUBLISHER_ADMIN_EMAILS in .env}
+    secrets:
+      - oidc_client_secret
+    volumes:
+      - data:/data
+    tmpfs:
+      - /tmp
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [internal]
+    # No published port: only Caddy reaches the publisher.
+
+  caddy:
+    # Caddy 2.11.9 (2026-11-05; fixes CVE-2026-27585..27590, -45692, -77281, -55458). Pin the digest
+    # after pulling: docker image inspect --format "{{index .RepoDigests 0}}" caddy:2.11.9-alpine
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    depends_on: [publisher]
+    environment:
+      PUBLISHER_HOST: ${PUBLISHER_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    networks: [internal]
+
+networks:
+  internal:
+
+secrets:
+  oidc_client_secret:
+    file: ./secrets/oidc_client_secret
+
+volumes:
+  data:
+  caddy-data:
+  caddy-config:
