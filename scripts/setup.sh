@@ -234,24 +234,64 @@ step_settings() {
     ask mode "Mode (local/local-oidc/team)" local v_mode
   fi
   if [ "$(state_get mode)" != local ]; then
-    echo "    Register PublisherMCP at your identity provider first (SETUP.md, \"Before you start\")."
+    local redirect="http://localhost:8484/auth/callback" admin
     if [ "$(state_get mode)" = team ]; then
-      ask host "Public host name (DNS points to this server)" "" v_host
-      echo "    Redirect URI to register at the provider: https://$ANSWER/auth/callback"
-    else
-      echo "    Redirect URI to register at the provider: http://localhost:8484/auth/callback"
+      echo
+      echo "    The address people will open, without https://. Its DNS entry must point at this server."
+      ask host "Public host name, for example publisher.example.com" "" v_host
+      redirect="https://$ANSWER/auth/callback"
     fi
+    cat <<EOF
+
+    Sign-in needs an OAuth client at your identity provider. With Google (free):
+      1. Open https://console.cloud.google.com/apis/credentials and pick or create a project.
+      2. If Google asks for it, set up the consent screen first: audience "Internal" for a
+         Google Workspace, otherwise "External" with your own address as test user.
+      3. Create credentials > OAuth client ID > application type "Web application".
+      4. Under "Authorised redirect URIs" add exactly:
+             $redirect
+      5. Create. Google then shows the Client ID and the Client secret; you need both below.
+    Other providers (Microsoft Entra ID, Keycloak, Authentik, ...): register a confidential web
+    client with the same redirect URI and the scopes: openid email profile
+
+    Issuer: the provider's base address. For Google keep the default (press Enter).
+EOF
     ask issuer "OpenID Connect issuer URL" "https://accounts.google.com" v_issuer
+    echo
+    echo "    Client ID: shown at the provider after step 5. Google's ends in .apps.googleusercontent.com"
     ask client_id "Client ID" "" v_required
+    if [[ "$(state_get issuer)" == *accounts.google.com* && "$ANSWER" != *.apps.googleusercontent.com ]]; then
+      warn "Google client IDs normally end in .apps.googleusercontent.com; keeping what you entered."
+    fi
+    cat <<'EOF'
+
+    Who may sign in? Fill in at least one of the next three; Enter skips one.
+      emails:  exact addresses, for example you@gmail.com,colleague@gmail.com
+      domains: everyone with an address at that domain, for example yourcompany.com
+               (not gmail.com: that would let every Gmail user in)
+      group:   one group name; only works if the provider sends a "groups" claim (Google does not)
+EOF
     while :; do
-      ask allowed_emails "Allowed emails (comma-separated, optional)" "" v_emails
-      ask allowed_domains "Allowed email domains (comma-separated, optional)" "" v_domains
-      ask allowed_group "Allowed provider group (optional)" ""
+      ask allowed_emails "Allowed emails (comma-separated)" "" v_emails
+      ask allowed_domains "Allowed email domains (comma-separated)" "" v_domains
+      ask allowed_group "Allowed provider group" ""
       [ -z "$(state_get allowed_emails)$(state_get allowed_domains)$(state_get allowed_group)" ] || break
       [ "$YES" = 0 ] || die "Nobody is allowed to sign in. Run again without --yes."
       warn "Allow at least one email, domain or group, otherwise nobody can sign in."
     done
-    ask admin_emails "Administrator emails (comma-separated; must be allowed to sign in)" "" v_emails_required
+    echo
+    echo "    Administrators manage users, settings and all projects. Use your own address; it must"
+    echo "    also be allowed to sign in by the answers above."
+    ask admin_emails "Administrator emails (comma-separated)" "" v_emails_required
+    if [ -z "$(state_get allowed_group)" ]; then
+      for admin in ${ANSWER//,/ }; do
+        if [[ ",$(state_get allowed_emails)," != *",$admin,"* && ",$(state_get allowed_domains)," != *",${admin#*@},"* ]]; then
+          warn "$admin is not on the allow-list above and will not be able to sign in. Fix it with --redo settings."
+        fi
+      done
+    fi
+    echo
+    echo "    The client secret is asked for in step 5 and stored only in secrets/oidc_client_secret."
   fi
   state_set settings_mode "$(state_get mode)"
   state_set settings_complete 1
@@ -384,7 +424,9 @@ step_config() {
     ok "Client secret: present ($secret_file)"
   else
     [ "$YES" = 0 ] || die "The client secret is missing. Run again without --yes, or write it into $secret_file (one line)."
-    read -r -s -p "    Client secret of the identity provider (not shown, not saved in the state file): " secret || die "No input."
+    echo "    The client secret is shown next to the client ID at the provider (Google: on the client's"
+    echo "    page under \"Client secrets\"). Paste it and press Enter; nothing is shown while you type."
+    read -r -s -p "    Client secret: " secret || die "No input."
     echo
     [ -n "$secret" ] || die "The client secret is required."
     mkdir -p secrets

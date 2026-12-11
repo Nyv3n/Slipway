@@ -220,24 +220,62 @@ $StepSettings = {
     $null = Read-Answer 'mode' 'Mode (local/local-oidc/team)' 'local' $CheckMode
   }
   if ((Get-Saved 'mode') -ne 'local') {
-    Write-Host '    Register PublisherMCP at your identity provider first (SETUP.md, "Before you start").'
+    $redirect = 'http://localhost:8484/auth/callback'
     if ((Get-Saved 'mode') -eq 'team') {
-      $hostName = Read-Answer 'host' 'Public host name (DNS points to this server)' '' $CheckHost
-      Write-Host "    Redirect URI to register at the provider: https://$hostName/auth/callback"
-    } else {
-      Write-Host '    Redirect URI to register at the provider: http://localhost:8484/auth/callback'
+      Write-Host ''
+      Write-Host '    The address people will open, without https://. Its DNS entry must point at this server.'
+      $hostName = Read-Answer 'host' 'Public host name, for example publisher.example.com' '' $CheckHost
+      $redirect = "https://$hostName/auth/callback"
     }
-    $null = Read-Answer 'issuer' 'OpenID Connect issuer URL' 'https://accounts.google.com' $CheckIssuer
-    $null = Read-Answer 'client_id' 'Client ID' '' $CheckRequired
+    Write-Host ''
+    Write-Host '    Sign-in needs an OAuth client at your identity provider. With Google (free):'
+    Write-Host '      1. Open https://console.cloud.google.com/apis/credentials and pick or create a project.'
+    Write-Host '      2. If Google asks for it, set up the consent screen first: audience "Internal" for a'
+    Write-Host '         Google Workspace, otherwise "External" with your own address as test user.'
+    Write-Host '      3. Create credentials > OAuth client ID > application type "Web application".'
+    Write-Host '      4. Under "Authorised redirect URIs" add exactly:'
+    Write-Host "             $redirect" -ForegroundColor White
+    Write-Host '      5. Create. Google then shows the Client ID and the Client secret; you need both below.'
+    Write-Host '    Other providers (Microsoft Entra ID, Keycloak, Authentik, ...): register a confidential web'
+    Write-Host '    client with the same redirect URI and the scopes: openid email profile'
+    Write-Host ''
+    Write-Host "    Issuer: the provider's base address. For Google keep the default (press Enter)."
+    $issuer = Read-Answer 'issuer' 'OpenID Connect issuer URL' 'https://accounts.google.com' $CheckIssuer
+    Write-Host ''
+    Write-Host "    Client ID: shown at the provider after step 5. Google's ends in .apps.googleusercontent.com"
+    $clientId = Read-Answer 'client_id' 'Client ID' '' $CheckRequired
+    if ($issuer -match 'accounts\.google\.com' -and $clientId -notmatch '\.apps\.googleusercontent\.com$') {
+      Write-Warn 'Google client IDs normally end in .apps.googleusercontent.com; keeping what you entered.'
+    }
+    Write-Host ''
+    Write-Host '    Who may sign in? Fill in at least one of the next three; Enter skips one.'
+    Write-Host '      emails:  exact addresses, for example you@gmail.com,colleague@gmail.com'
+    Write-Host '      domains: everyone with an address at that domain, for example yourcompany.com'
+    Write-Host '               (not gmail.com: that would let every Gmail user in)'
+    Write-Host '      group:   one group name; only works if the provider sends a "groups" claim (Google does not)'
     while ($true) {
-      $null = Read-Answer 'allowed_emails' 'Allowed emails (comma-separated, optional)' '' $CheckEmails
-      $null = Read-Answer 'allowed_domains' 'Allowed email domains (comma-separated, optional)' '' $CheckDomains
-      $null = Read-Answer 'allowed_group' 'Allowed provider group (optional)' ''
+      $null = Read-Answer 'allowed_emails' 'Allowed emails (comma-separated)' '' $CheckEmails
+      $null = Read-Answer 'allowed_domains' 'Allowed email domains (comma-separated)' '' $CheckDomains
+      $null = Read-Answer 'allowed_group' 'Allowed provider group' ''
       if ((Get-Saved 'allowed_emails') + (Get-Saved 'allowed_domains') + (Get-Saved 'allowed_group')) { break }
       if ($Yes) { throw 'Nobody is allowed to sign in. Run again without -Yes.' }
       Write-Warn 'Allow at least one email, domain or group, otherwise nobody can sign in.'
     }
-    $null = Read-Answer 'admin_emails' 'Administrator emails (comma-separated; must be allowed to sign in)' '' $CheckEmailsRequired
+    Write-Host ''
+    Write-Host '    Administrators manage users, settings and all projects. Use your own address; it must'
+    Write-Host '    also be allowed to sign in by the answers above.'
+    $admins = Read-Answer 'admin_emails' 'Administrator emails (comma-separated)' '' $CheckEmailsRequired
+    if (-not (Get-Saved 'allowed_group')) {
+      $allowedEmails = @((Get-Saved 'allowed_emails') -split ',')
+      $allowedDomains = @((Get-Saved 'allowed_domains') -split ',')
+      foreach ($admin in ($admins -split ',')) {
+        if ($allowedEmails -notcontains $admin -and $allowedDomains -notcontains ($admin -replace '^.*@', '')) {
+          Write-Warn "$admin is not on the allow-list above and will not be able to sign in. Fix it with -Redo settings."
+        }
+      }
+    }
+    Write-Host ''
+    Write-Host '    The client secret is asked for in step 5 and stored only in secrets\oidc_client_secret.'
   }
   Set-Saved 'settings_mode' (Get-Saved 'mode')
   Set-Saved 'settings_complete' '1'
@@ -392,7 +430,9 @@ $StepConfig = {
     Write-Ok 'Client secret: present (secrets\oidc_client_secret)'
   } else {
     if ($Yes) { throw 'The client secret is missing. Run again without -Yes, or write it into secrets\oidc_client_secret (one line).' }
-    $secure = Read-Host '    Client secret of the identity provider (not shown, not saved in the state file)' -AsSecureString
+    Write-Host "    The client secret is shown next to the client ID at the provider (Google: on the client's"
+    Write-Host '    page under "Client secrets"). Paste it and press Enter; nothing is shown while you type.'
+    $secure = Read-Host '    Client secret' -AsSecureString
     $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
     try { $secret = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
     finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
