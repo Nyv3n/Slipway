@@ -6,8 +6,10 @@
   .cache/setup/state (never the client secret), so a run that failed or was interrupted continues
   where it stopped. Linux: scripts/setup.sh does the same steps.
 .PARAMETER Mode
-  local: test instance on http://127.0.0.1:8484 with test people.
-  team:  real instance behind Caddy with your identity provider.
+  local:      test instance on http://127.0.0.1:8484 with test people.
+  local-oidc: this machine only (http://localhost:8484), sign-in through your real identity
+              provider, for example Google.
+  team:       real instance behind Caddy with your identity provider.
 .PARAMETER Yes
   Do not ask; use the saved answers and the defaults.
 .PARAMETER Redo
@@ -24,7 +26,7 @@
   scripts\setup.cmd -Redo settings
 #>
 param(
-  [ValidateSet('', 'local', 'team')][string]$Mode = '',
+  [ValidateSet('', 'local', 'local-oidc', 'team')][string]$Mode = '',
   [switch]$Yes,
   [ValidateSet('', 'docker', 'settings', 'inputs', 'images', 'config', 'start', 'all')][string]$Redo = '',
   [switch]$Reset,
@@ -123,7 +125,7 @@ function Confirm-Step([string]$Question, [bool]$Default) {
 }
 
 $EmailList = '^[^@,\s]+@[^@,\s]+(,[^@,\s]+@[^@,\s]+)*$'
-$CheckMode = { param($v) if ($v -notin 'local', 'team') { 'Answer local or team.' } }
+$CheckMode = { param($v) if ($v -notin 'local', 'local-oidc', 'team') { 'Answer local, local-oidc or team.' } }
 $CheckHost = { param($v) if ($v -notmatch '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$') { 'A host name like publisher.example.com, without https://.' } }
 $CheckIssuer = { param($v) if ($v -notmatch '^https://\S+$') { 'The issuer URL starts with https://.' } }
 $CheckRequired = { param($v) if (-not $v) { 'This value is required.' } }
@@ -149,9 +151,10 @@ function Invoke-SetupStep([string]$Name, [string]$Title, [string]$Stamp, [script
   if ($Stamp) { Set-Saved "done_$Name" $Stamp }
 }
 
-function Invoke-Compose {
-  if ((Get-Saved 'mode') -eq 'local') { docker compose -f compose.dev.yaml @args } else { docker compose @args }
+function Get-ComposeFile([string]$ForMode) {
+  switch ($ForMode) { 'local' { 'compose.dev.yaml' } 'local-oidc' { 'compose.local.yaml' } default { 'compose.yaml' } }
 }
+function Invoke-Compose { docker compose -f (Get-ComposeFile (Get-Saved 'mode')) @args }
 
 $StepDocker = {
   if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
@@ -191,8 +194,8 @@ $StepDocker = {
 
 function Show-Settings {
   Write-Host "      mode:            $(Get-Saved 'mode')"
-  if ((Get-Saved 'mode') -ne 'team') { return }
-  Write-Host "      host name:       $(Get-Saved 'host')"
+  if ((Get-Saved 'mode') -eq 'local') { return }
+  if ((Get-Saved 'mode') -eq 'team') { Write-Host "      host name:       $(Get-Saved 'host')" }
   Write-Host "      issuer:          $(Get-Saved 'issuer')"
   Write-Host "      client ID:       $(Get-Saved 'client_id')"
   Write-Host "      allowed emails:  $(Get-Saved 'allowed_emails')"
@@ -211,14 +214,19 @@ $StepSettings = {
   Set-Saved 'settings_complete' '0'
   Write-Host '    Enter keeps the value in [brackets]; a single - clears an optional value.'
   if (-not $Mode) {
-    Write-Host '    local = test instance on this machine with test people (Alice, Bob, Carol)'
-    Write-Host '    team  = real instance behind Caddy (TLS) with your identity provider'
-    $null = Read-Answer 'mode' 'Mode (local/team)' 'local' $CheckMode
+    Write-Host '    local      = test instance on this machine with test people (Alice, Bob, Carol)'
+    Write-Host '    local-oidc = this machine only, sign-in through your real provider (for example Google)'
+    Write-Host '    team       = real instance behind Caddy (TLS) with your identity provider'
+    $null = Read-Answer 'mode' 'Mode (local/local-oidc/team)' 'local' $CheckMode
   }
-  if ((Get-Saved 'mode') -eq 'team') {
+  if ((Get-Saved 'mode') -ne 'local') {
     Write-Host '    Register PublisherMCP at your identity provider first (SETUP.md, "Before you start").'
-    $hostName = Read-Answer 'host' 'Public host name (DNS points to this server)' '' $CheckHost
-    Write-Host "    Redirect URI to register at the provider: https://$hostName/auth/callback"
+    if ((Get-Saved 'mode') -eq 'team') {
+      $hostName = Read-Answer 'host' 'Public host name (DNS points to this server)' '' $CheckHost
+      Write-Host "    Redirect URI to register at the provider: https://$hostName/auth/callback"
+    } else {
+      Write-Host '    Redirect URI to register at the provider: http://localhost:8484/auth/callback'
+    }
     $null = Read-Answer 'issuer' 'OpenID Connect issuer URL' 'https://accounts.google.com' $CheckIssuer
     $null = Read-Answer 'client_id' 'Client ID' '' $CheckRequired
     while ($true) {
@@ -358,9 +366,10 @@ $StepConfig = {
     return
   }
   $envFile = Join-Path $Root '.env'
+  $hostLine = if ((Get-Saved 'mode') -eq 'team') { "PUBLISHER_HOST=$(Get-Saved 'host')" } else { '' }
   $content = @(
     '# Written by scripts/setup.ps1; change values by running it with -Redo settings.'
-    "PUBLISHER_HOST=$(Get-Saved 'host')"
+    $hostLine
     "PUBLISHER_OIDC_ISSUER=$(Get-Saved 'issuer')"
     "PUBLISHER_OIDC_CLIENT_ID=$(Get-Saved 'client_id')"
     "PUBLISHER_ALLOWED_EMAILS=$(Get-Saved 'allowed_emails')"
@@ -415,6 +424,12 @@ $StepStart = {
     Write-Ok 'Not starting (-NoStart). Start later by running the script again.'
     return
   }
+  # The two local setups share port 8484: stop the other one (its data is kept).
+  $other = switch (Get-Saved 'mode') { 'local' { 'compose.local.yaml' } 'local-oidc' { 'compose.dev.yaml' } default { '' } }
+  if ($other -and "$(cmd /c "docker compose -f $other ps -q 2>nul")".Trim()) {
+    Write-Ok "Stopping the other local setup ($other); its data is kept"
+    Invoke-Native 'docker compose down' { docker compose -f $other down }
+  }
   Invoke-Native 'docker compose up' { Invoke-Compose up -d }
   Write-Ok 'Waiting for the service to report healthy'
   if (-not (Wait-Healthy)) {
@@ -453,6 +468,11 @@ try {
     Write-Ok 'PublisherMCP runs at http://127.0.0.1:8484'
     Write-Host '    Sign in as Alice (admin), Bob or Carol on the test sign-in page. Never expose this instance.'
     Write-Host '    Logs: docker compose -f compose.dev.yaml logs -f     Stop: docker compose -f compose.dev.yaml down'
+  } elseif ($modeNow -eq 'local-oidc') {
+    Write-Ok 'PublisherMCP runs at http://localhost:8484'
+    Write-Host '    The provider must list this redirect URI: http://localhost:8484/auth/callback'
+    Write-Host "    Sign in with one of: $(Get-Saved 'admin_emails')"
+    Write-Host '    Logs: docker compose -f compose.local.yaml logs -f     Stop: docker compose -f compose.local.yaml down'
   } else {
     Write-Ok "PublisherMCP runs at https://$(Get-Saved 'host')/"
     Write-Host '    Caddy needs ports 80 and 443 reachable to get the certificate; the first request can take a minute.'

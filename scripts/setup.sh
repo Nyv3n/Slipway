@@ -2,7 +2,7 @@
 # Interactive, resumable Docker setup of PublisherMCP on Linux (see SETUP.md).
 # Windows: scripts/setup.ps1 does the same steps.
 #
-#   bash scripts/setup.sh [--mode local|team] [--yes] [--redo STEP|all] [--reset]
+#   bash scripts/setup.sh [--mode local|local-oidc|team] [--yes] [--redo STEP|all] [--reset]
 #                         [--no-start] [--container-inputs]
 #
 # Answers and finished steps are kept in .cache/setup/state (never the client secret), so a run
@@ -26,8 +26,10 @@ usage() {
   cat <<'EOF'
 Sets up PublisherMCP with Docker. Steps: docker, settings, inputs, images, config, start.
 
-  --mode local|team    local: test instance on http://127.0.0.1:8484 with test people
-                       team:  real instance behind Caddy with your identity provider
+  --mode MODE          local:      test instance on http://127.0.0.1:8484 with test people
+                       local-oidc: this machine only (http://localhost:8484), sign-in through
+                                   your real identity provider, for example Google
+                       team:       real instance behind Caddy with your identity provider
   --yes                do not ask; use the saved answers and the defaults
   --redo STEP|all      run a finished step again (settings: ask everything again)
   --reset              forget saved answers and finished steps, then start over
@@ -48,7 +50,7 @@ while [ $# -gt 0 ]; do
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
-case "$MODE" in "" | local | team) ;; *) echo "--mode must be local or team" >&2; exit 2 ;; esac
+case "$MODE" in "" | local | local-oidc | team) ;; *) echo "--mode must be local, local-oidc or team" >&2; exit 2 ;; esac
 case " $STEPS all " in *" ${REDO:-all} "*) ;; *) echo "--redo must be one of: $STEPS all" >&2; exit 2 ;; esac
 
 # --- Output -------------------------------------------------------------------------------------
@@ -112,7 +114,7 @@ confirm() {
   case "${answer:-$2}" in y | Y | yes | Yes) return 0 ;; *) return 1 ;; esac
 }
 
-v_mode() { case "$1" in local | team) return 0 ;; esac; warn "Answer local or team."; return 1; }
+v_mode() { case "$1" in local | local-oidc | team) return 0 ;; esac; warn "Answer local, local-oidc or team."; return 1; }
 v_host() { [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$ ]] || { warn "A host name like publisher.example.com, without https://."; return 1; }; }
 v_issuer() { [[ "$1" =~ ^https://[^[:space:]]+$ ]] || { warn "The issuer URL starts with https://."; return 1; }; }
 v_required() { [ -n "$1" ] || { warn "This value is required."; return 1; }; }
@@ -140,7 +142,8 @@ step() {
 
 DOCKER=(docker)
 d() { "${DOCKER[@]}" "$@"; }
-dc() { if [ "$(state_get mode)" = local ]; then d compose -f compose.dev.yaml "$@"; else d compose "$@"; fi; }
+compose_file() { case "$1" in local) echo compose.dev.yaml ;; local-oidc) echo compose.local.yaml ;; *) echo compose.yaml ;; esac; }
+dc() { d compose -f "$(compose_file "$(state_get mode)")" "$@"; }
 # A tool of this machine counts only when it is a Linux one (under WSL, Windows tools are on PATH too).
 host_tool() {
   [ "$CONTAINER_INPUTS" = 0 ] || return 1
@@ -204,8 +207,8 @@ step_docker() {
 
 settings_summary() {
   echo "      mode:            $(state_get mode)"
-  [ "$(state_get mode)" = team ] || return 0
-  echo "      host name:       $(state_get host)"
+  [ "$(state_get mode)" != local ] || return 0
+  [ "$(state_get mode)" != team ] || echo "      host name:       $(state_get host)"
   echo "      issuer:          $(state_get issuer)"
   echo "      client ID:       $(state_get client_id)"
   echo "      allowed emails:  $(state_get allowed_emails)"
@@ -225,14 +228,19 @@ step_settings() {
   state_set settings_complete 0
   echo "    Enter keeps the value in [brackets]; a single - clears an optional value."
   if [ -z "$MODE" ]; then
-    echo "    local = test instance on this machine with test people (Alice, Bob, Carol)"
-    echo "    team  = real instance behind Caddy (TLS) with your identity provider"
-    ask mode "Mode (local/team)" local v_mode
+    echo "    local      = test instance on this machine with test people (Alice, Bob, Carol)"
+    echo "    local-oidc = this machine only, sign-in through your real provider (for example Google)"
+    echo "    team       = real instance behind Caddy (TLS) with your identity provider"
+    ask mode "Mode (local/local-oidc/team)" local v_mode
   fi
-  if [ "$(state_get mode)" = team ]; then
+  if [ "$(state_get mode)" != local ]; then
     echo "    Register PublisherMCP at your identity provider first (SETUP.md, \"Before you start\")."
-    ask host "Public host name (DNS points to this server)" "" v_host
-    echo "    Redirect URI to register at the provider: https://$ANSWER/auth/callback"
+    if [ "$(state_get mode)" = team ]; then
+      ask host "Public host name (DNS points to this server)" "" v_host
+      echo "    Redirect URI to register at the provider: https://$ANSWER/auth/callback"
+    else
+      echo "    Redirect URI to register at the provider: http://localhost:8484/auth/callback"
+    fi
     ask issuer "OpenID Connect issuer URL" "https://accounts.google.com" v_issuer
     ask client_id "Client ID" "" v_required
     while :; do
@@ -348,7 +356,7 @@ step_images() {
 env_content() {
   cat <<EOF
 # Written by scripts/setup.sh; change values by running it with --redo settings.
-PUBLISHER_HOST=$(state_get host)
+$([ "$(state_get mode)" != team ] || echo "PUBLISHER_HOST=$(state_get host)")
 PUBLISHER_OIDC_ISSUER=$(state_get issuer)
 PUBLISHER_OIDC_CLIENT_ID=$(state_get client_id)
 PUBLISHER_ALLOWED_EMAILS=$(state_get allowed_emails)
@@ -408,6 +416,13 @@ step_start() {
     ok "Not starting (--no-start). Start later by running the script again."
     return 0
   fi
+  # The two local setups share port 8484: stop the other one (its data is kept).
+  local other=""
+  case "$(state_get mode)" in local) other=compose.local.yaml ;; local-oidc) other=compose.dev.yaml ;; esac
+  if [ -n "$other" ] && [ -n "$(d compose -f "$other" ps -q 2>/dev/null || true)" ]; then
+    ok "Stopping the other local setup ($other); its data is kept"
+    d compose -f "$other" down
+  fi
   dc up -d
   ok "Waiting for the service to report healthy"
   if ! wait_healthy; then
@@ -445,6 +460,11 @@ elif [ "$MODE_NOW" = local ]; then
   ok "PublisherMCP runs at http://127.0.0.1:8484"
   echo "    Sign in as Alice (admin), Bob or Carol on the test sign-in page. Never expose this instance."
   echo "    Logs: docker compose -f compose.dev.yaml logs -f     Stop: docker compose -f compose.dev.yaml down"
+elif [ "$MODE_NOW" = local-oidc ]; then
+  ok "PublisherMCP runs at http://localhost:8484"
+  echo "    The provider must list this redirect URI: http://localhost:8484/auth/callback"
+  echo "    Sign in with one of: $(state_get admin_emails)"
+  echo "    Logs: docker compose -f compose.local.yaml logs -f     Stop: docker compose -f compose.local.yaml down"
 else
   ok "PublisherMCP runs at https://$(state_get host)/"
   echo "    Caddy needs ports 80 and 443 reachable to get the certificate; the first request can take a minute."
