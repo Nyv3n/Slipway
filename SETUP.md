@@ -5,8 +5,11 @@ point and run it again, it continues where it stopped.
 
 | | Windows | Linux |
 |---|---|---|
-| Script | `scripts\setup.ps1` | `scripts/setup.sh` |
-| Run it | `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1` | `bash scripts/setup.sh` |
+| Script | `scripts\setup.ps1`, started by `scripts\setup.cmd` | `scripts/setup.sh` |
+| Run it | `scripts\setup.cmd` | `bash scripts/setup.sh` |
+
+On Windows the `.cmd` file starts the PowerShell script, also where running scripts is disabled; it
+passes every option on (`scripts\setup.cmd -Redo settings`).
 
 Run it from the repository folder. It asks which of two setups you want:
 

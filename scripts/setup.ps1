@@ -19,7 +19,9 @@
 .PARAMETER ContainerInputs
   Prepare the build inputs in containers even if Go, npm or pnpm exist on this machine.
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+  scripts\setup.cmd            (starts this script; works with script execution disabled)
+.EXAMPLE
+  scripts\setup.cmd -Redo settings
 #>
 param(
   [ValidateSet('', 'local', 'team')][string]$Mode = '',
