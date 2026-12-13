@@ -31,3 +31,6 @@ coverage.out
 
 # Compose secrets (compose.yaml)
 /secrets/
+
+# Local admin tokens and other one-off secrets written during manual testing
+*-token.txt
