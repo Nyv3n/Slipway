@@ -136,7 +136,7 @@ func (a *API) DownloadLinkHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		dl, err := a.deps.DownloadLinks.Redeem(r.Context(), r.PathValue("token"))
 		if err != nil {
-			WriteProblem(w, r, a.deps.Log, err)
+			WriteProblem(w, r, a.deps.Log, a.deps.PublicBaseURL, err)
 			return
 		}
 		serveFile(w, r, dl, "no-store")

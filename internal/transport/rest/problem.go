@@ -12,10 +12,9 @@ import (
 	"slipway/internal/domain"
 )
 
-const problemTypeBase = "https://slipway.local/problems/"
-
 // Problem is an RFC 9457 problem document extended with the rule/value/suggestion fields that let
-// agents correct their input.
+// agents correct their input: the kit's problem shape, plus docs naming the rules document of a
+// rule (the kit's httpx.Error has no docs field, so Slipway writes its own domain errors).
 type Problem struct {
 	Type       string `json:"type"`
 	Title      string `json:"title"`
@@ -57,28 +56,24 @@ var problems = map[string]problemInfo{
 	domain.ProblemInternal:           {http.StatusInternalServerError, "Internal error"},
 }
 
-// ProblemFor converts an error into a problem document. Non-domain errors become a generic 500 so
-// internals never leak to clients.
-func ProblemFor(err error) Problem {
+// ProblemFor converts an error into a problem document whose type is <public URL>/problems/<code>,
+// as the kit's own answers. Non-domain errors become a bare 500 (type, title, status) so internals
+// never leak to clients.
+func ProblemFor(base string, err error) Problem {
 	var de *domain.Error
 	if !errors.As(err, &de) {
-		de = &domain.Error{Code: domain.ProblemInternal, Detail: "An internal error occurred. See the server log for the request id."}
+		de = &domain.Error{Code: domain.ProblemInternal}
 	}
 	info, ok := problems[de.Code]
 	if !ok {
-		info = problems[domain.ProblemInternal]
+		de, info = &domain.Error{Code: domain.ProblemInternal}, problems[domain.ProblemInternal]
 	}
-	return Problem{
-		Type:       problemTypeBase + de.Code,
-		Title:      info.title,
-		Status:     info.status,
-		Detail:     de.Detail,
-		Field:      de.Field,
-		Rule:       de.Rule,
-		Value:      de.Value,
-		Suggestion: de.Suggestion,
-		Docs:       docsFor(de.Rule),
+	p := Problem{Type: strings.TrimSuffix(base, "/") + "/problems/" + de.Code, Title: info.title, Status: info.status}
+	if p.Status >= 500 {
+		return p
 	}
+	p.Detail, p.Field, p.Rule, p.Value, p.Suggestion, p.Docs = de.Detail, de.Field, de.Rule, de.Value, de.Suggestion, docsFor(de.Rule)
+	return p
 }
 
 func docsFor(rule string) string {
@@ -91,9 +86,10 @@ func docsFor(rule string) string {
 	return ""
 }
 
-// WriteProblem writes err as application/problem+json and logs server-side failures.
-func WriteProblem(w http.ResponseWriter, r *http.Request, log *slog.Logger, err error) {
-	p := ProblemFor(err)
+// WriteProblem writes err as application/problem+json with the kit's request id and logs server-side
+// failures.
+func WriteProblem(w http.ResponseWriter, r *http.Request, log *slog.Logger, base string, err error) {
+	p := ProblemFor(base, err)
 	p.RequestID = httpx.RequestID(r.Context())
 	if p.Status >= 500 {
 		log.ErrorContext(r.Context(), "request failed", "error", err, "request_id", p.RequestID)

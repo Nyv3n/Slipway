@@ -143,7 +143,7 @@ func NewAPI(d Deps) *API {
 		a.routes = append(a.routes, kitAPIRoutes...)
 	}
 	a.mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
-		WriteProblem(w, r, d.Log, domain.NotFound("No API endpoint "+r.Method+" "+r.URL.Path+". See /api/v1/openapi.json."))
+		WriteProblem(w, r, d.Log, d.PublicBaseURL, domain.NotFound("No API endpoint "+r.Method+" "+r.URL.Path+". See /api/v1/openapi.json."))
 	})
 	return a
 }
@@ -166,7 +166,7 @@ func (a *API) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Reque
 	a.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		r = r.WithContext(service.WithPrincipal(r.Context(), a.principal(r)))
 		if err := h(w, r); err != nil {
-			WriteProblem(w, r, a.deps.Log, err)
+			WriteProblem(w, r, a.deps.Log, a.deps.PublicBaseURL, err)
 		}
 	})
 }

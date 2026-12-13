@@ -89,7 +89,7 @@ func (t *tools) validateVersion(ctx context.Context, req *sdk.CallToolRequest, i
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
-	return result(rest.VersionCheckViewOf(c))
+	return result(rest.VersionCheckViewOf(t.d.BaseURL, c))
 }
 
 func (t *tools) previewChangelog(_ context.Context, _ *sdk.CallToolRequest, in previewChangelogInput) (*sdk.CallToolResult, any, error) {
