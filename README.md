@@ -238,8 +238,8 @@ period) and of content orphaned by a crash (at start and every 6 hours).
 
 ## Building from source
 
-Toolchains are installed by you from their official sources; the exact versions, download links and
-checksums are in [research.md → Pinned versions](specs/001-artifact-publisher/research.md#pinned-versions-to-be-installed-by-the-user):
+Toolchains are installed by you from their official sources (download links and checksums are on each
+project's release page):
 
 | Tool | Version |
 |---|---|
@@ -288,8 +288,7 @@ Targets of `scripts/dev.ps1`: `all`, `build`, `test`, `bench`, `lint`, `fmt`, `w
 Layout: `cmd/` (server, demo, development identity provider, clipboard helper), `internal/domain` (pure rules), `internal/service`
 (use cases), `internal/storage` (SQLite, blob store), `internal/transport` (REST, MCP, website),
 `internal/events` (outbox dispatcher, Discord, webhooks, SSE), `internal/sweeper` (background jobs),
-`web/` (Svelte 5 website), `tests/` (contract and integration tests), `specs/` (specification, plan,
-contracts, tasks).
+`web/` (Svelte 5 website), `tests/` (contract and integration tests).
 
 Vulnerability scans query online databases, so they are run by hand before a release:
 `govulncheck ./...` and `pnpm --dir web audit`.
