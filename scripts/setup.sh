@@ -266,7 +266,7 @@ EOF
     cat <<'EOF'
 
     Who may sign in? Fill in at least one of the next three; Enter skips one.
-      emails:  exact addresses, for example you@gmail.com,colleague@gmail.com
+      emails:  exact addresses, for example you@example.com,colleague@example.com
       domains: everyone with an address at that domain, for example yourcompany.com
                (not gmail.com: that would let every Gmail user in)
       group:   one group name; only works if the provider sends a "groups" claim (Google does not)

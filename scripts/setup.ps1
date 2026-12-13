@@ -249,7 +249,7 @@ $StepSettings = {
     }
     Write-Host ''
     Write-Host '    Who may sign in? Fill in at least one of the next three; Enter skips one.'
-    Write-Host '      emails:  exact addresses, for example you@gmail.com,colleague@gmail.com'
+    Write-Host '      emails:  exact addresses, for example you@example.com,colleague@example.com'
     Write-Host '      domains: everyone with an address at that domain, for example yourcompany.com'
     Write-Host '               (not gmail.com: that would let every Gmail user in)'
     Write-Host '      group:   one group name; only works if the provider sends a "groups" claim (Google does not)'
