@@ -27,8 +27,6 @@ type Config struct {
 	ClientSecret string
 	// RedirectURL is <public base URL>/auth/callback.
 	RedirectURL string
-	// GroupsClaim is the ID token claim holding group names (default "groups").
-	GroupsClaim string
 	// HTTPClient talks to the provider (default: 10 s timeout).
 	HTTPClient *http.Client
 	Now        func() time.Time
@@ -41,7 +39,6 @@ type Identity struct {
 	Email         string
 	EmailVerified bool
 	Name          string
-	Groups        []string
 }
 
 // LoginState travels in a sealed, short-lived cookie between Begin and Finish.
@@ -79,9 +76,6 @@ type RP struct {
 
 // New returns a relying party; it does not contact the provider.
 func New(cfg Config) *RP {
-	if cfg.GroupsClaim == "" {
-		cfg.GroupsClaim = "groups"
-	}
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 10 * time.Second}
 	}
@@ -170,9 +164,6 @@ func (r *RP) Finish(ctx context.Context, st LoginState, state, code string) (Ide
 		if err := json.Unmarshal(v, &id.EmailVerified); err != nil {
 			id.EmailVerified = false // e.g. "false" as a string: treat anything unclear as unverified
 		}
-	}
-	if v, ok := claims[r.cfg.GroupsClaim]; ok {
-		_ = json.Unmarshal(v, &id.Groups)
 	}
 	if id.Name == "" {
 		id.Name, _, _ = strings.Cut(id.Email, "@")

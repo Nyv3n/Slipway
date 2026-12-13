@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -79,11 +78,11 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	if err != nil {
 		return nil, err
 	}
-	box, err := auth.OpenSecretBox(filepath.Join(cfg.DataDir, "secret.key"))
+	box, err := auth.OpenSecretBox(cfg.SecretKeyFile)
 	if err != nil {
 		return nil, err
 	}
-	breakGlass, err := auth.NewBreakGlass(cfg.AdminToken, cfg.AdminTokenFile, cfg.AdminTokenDisabled)
+	breakGlass, err := auth.NewBreakGlass(cfg.AdminToken, "", cfg.AdminTokenDisabled)
 	if err != nil {
 		return nil, err
 	}
@@ -92,11 +91,7 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	}
 	proxies := make([]*net.IPNet, 0, len(cfg.TrustedProxies))
 	for _, p := range cfg.TrustedProxies {
-		n, err := config.ParseProxy(p)
-		if err != nil {
-			return nil, err
-		}
-		proxies = append(proxies, n)
+		proxies = append(proxies, &net.IPNet{IP: p.Addr().AsSlice(), Mask: net.CIDRMask(p.Bits(), p.Addr().BitLen())})
 	}
 
 	now := opt.Now
@@ -128,7 +123,7 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		Limits:    settings,
 		Notifier:  signal,
 		Now:       opt.Now,
-		UploadTTL: time.Duration(cfg.UploadTTL),
+		UploadTTL: cfg.UploadTTL,
 	})
 	browse := service.NewBrowse(db, db, blobs, authz)
 	preview := service.NewPreview(authz, db)
@@ -139,9 +134,8 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	oauth := service.NewOAuth(db, opt.Now)
 	access := service.NewAccess(db, authz, opt.Now)
 	accounts := service.NewAccounts(db, service.AccountsConfig{
-		Allow:       domain.AllowList{Emails: cfg.AllowedEmails, Domains: cfg.AllowedDomains, Group: cfg.AllowedGroup},
 		AdminEmails: cfg.AdminEmails,
-		SessionIdle: time.Duration(cfg.SessionIdle), SessionMax: time.Duration(cfg.SessionMax),
+		SessionIdle: cfg.SessionIdle, SessionMax: cfg.SessionMax,
 	}, opt.Now)
 	deps := rest.Deps{
 		Log:             log,
@@ -166,12 +160,12 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		Access:          access,
 		Authz:           authz,
 		Accounts:        accounts,
-		PublicBaseURL:   cfg.PublicBaseURL,
+		PublicBaseURL:   cfg.PublicBaseURL(),
 		TrustedProxies:  proxies,
 		Sealer:          box,
 		SignIn: oidc.New(oidc.Config{
-			Issuer: cfg.OIDCIssuer, ClientID: cfg.OIDCClientID, ClientSecret: cfg.OIDCClientSecret,
-			RedirectURL: strings.TrimSuffix(cfg.PublicBaseURL, "/") + "/auth/callback", GroupsClaim: cfg.OIDCGroupsClaim, Now: opt.Now,
+			Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
+			RedirectURL: cfg.PublicBaseURL() + "/auth/callback", Now: opt.Now,
 		}),
 	}
 	api := rest.NewAPI(deps)
@@ -179,7 +173,7 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	mcpDeps := mcp.Deps{
 		Handshake: projects, Publish: publish, Browse: browse, Preview: preview, Guide: guide, Lifecycle: lifecycle,
 		ReleasePolicies: releasePolicies, ReleaseTriggers: releaseTriggers,
-		BaseURL: cfg.PublicBaseURL,
+		BaseURL: cfg.PublicBaseURL(),
 	}
 	mcp.RegisterPublishTools(mcpServer, mcpDeps)
 	mcp.RegisterRulesTools(mcpServer, mcpDeps)

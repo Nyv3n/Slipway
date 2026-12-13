@@ -155,30 +155,34 @@ cached in `%LOCALAPPDATA%\Slipway\clip-cache`, the log is `%LOCALAPPDATA%\Slipwa
 
 ## Configuration
 
-Precedence: environment variable > JSON file > default. The JSON file is `SLIPWAY_CONFIG` or
-`<data dir>/slipway.json` (optional; unknown keys are rejected; secrets are environment or file
-only). The first five rows are required.
+Settings come from environment variables only; a secret can also come from a file named by the same
+variable with `_FILE` appended (Docker secrets). There is no configuration file. Unknown `SLIPWAY_*`
+variables refuse start, and every problem is reported at once. `slipway check-config` checks the
+settings and the data directory the same way without starting the server. The first five rows are
+required.
 
-| Environment variable | JSON key | Default | Meaning |
-|---|---|---|---|
-| `SLIPWAY_PUBLIC_BASE_URL` | `public_base_url` | — | the service's URL, `https://...` (`http://` only on loopback for development); base of every link and the only accepted `Host` besides loopback names |
-| `SLIPWAY_OIDC_ISSUER` | `oidc_issuer` | — | OpenID Connect issuer URL |
-| `SLIPWAY_OIDC_CLIENT_ID` | `oidc_client_id` | — | client ID at the provider |
-| `SLIPWAY_OIDC_CLIENT_SECRET` / `_FILE` | — | — | client secret, or a file containing it (Docker secrets) |
-| `SLIPWAY_ALLOWED_EMAILS` / `_DOMAINS` / `_GROUP` | `allowed_emails` / `allowed_domains` / `allowed_group` | — | who may sign in (at least one; comma-separated) |
-| `SLIPWAY_ADMIN_EMAILS` | `admin_emails` | — | initial admins (at least one) |
-| `SLIPWAY_OIDC_GROUPS_CLAIM` | `oidc_groups_claim` | `groups` | ID token claim checked against the allowed group |
-| `SLIPWAY_TRUSTED_PROXIES` | `trusted_proxies` | loopback, `172.16.0.0/12` | addresses/CIDRs whose `X-Forwarded-For`/`-Proto` are believed |
-| `SLIPWAY_SESSION_IDLE` / `_MAX` | `session_idle` / `session_max` | `12h` / `168h` | website session lifetimes |
-| `SLIPWAY_LISTEN_ADDR` | `listen_addr` | `0.0.0.0:8484` | listen address inside the container |
-| `SLIPWAY_DATA_DIR` | `data_dir` | `/data` | database, files, key |
-| `SLIPWAY_MAX_FILE_SIZE` | `max_file_size` | `536870912` (512 MiB) | default size limit per file; overridable in settings |
-| `SLIPWAY_UPLOAD_TTL` | `upload_ttl` | `1h` | how long an upload session stays open (≥ 1m) |
-| `SLIPWAY_RATE_LIMIT` | `rate_limit` | `20` | requests per second per client address (uploads not counted) |
-| `SLIPWAY_RATE_BURST` | `rate_burst` | `40` | burst size, ≥ rate limit |
-| `SLIPWAY_LOG_LEVEL` | `log_level` | `info` | `debug`, `info`, `warn`, `error` (JSON logs on stdout) |
-| `SLIPWAY_ADMIN_TOKEN` / `_FILE` | — | unset | optional break-glass admin token (≥ 32 characters) |
-| `SLIPWAY_ADMIN_TOKEN_DISABLED` | — | `false` | ignore a configured break-glass token |
+| Environment variable | Default | Meaning |
+|---|---|---|
+| `SLIPWAY_PUBLIC_URL` | — | the service's URL, `https://...` (`http://` only on loopback for development); base of every link and the only accepted `Host` besides loopback names |
+| `SLIPWAY_OIDC_ISSUER` | `https://accounts.google.com` | OpenID Connect issuer URL |
+| `SLIPWAY_OIDC_CLIENT_ID` | — | client ID at the provider |
+| `SLIPWAY_OIDC_CLIENT_SECRET` / `_FILE` | — | client secret, or a file containing it |
+| `SLIPWAY_ADMIN_EMAILS` | — | initial admins (full addresses, comma-separated); they may sign in from the start, everyone else is added on the People screen |
+| `SLIPWAY_TRUSTED_PROXIES` | — (required unless the public URL is loopback) | addresses/CIDRs of the TLS proxy whose `X-Forwarded-For`/`-Proto` are believed |
+| `SLIPWAY_SESSION_IDLE` / `_MAX` | `8h` / `168h` | website session lifetimes (idle ≥ 1m, max ≥ idle, at most 90 days) |
+| `SLIPWAY_LISTEN_ADDR` | `0.0.0.0:8484` | listen address inside the container |
+| `SLIPWAY_DATA_DIR` | `/data` | database, files, key |
+| `SLIPWAY_SECRET_KEY_FILE` | `<data dir>/secret.key` | key that encrypts stored secrets; created on first start |
+| `SLIPWAY_MAX_FILE_SIZE` | `536870912` (512 MiB) | default size limit per file; overridable in settings |
+| `SLIPWAY_UPLOAD_TTL` | `1h` | how long an upload session stays open (≥ 1m) |
+| `SLIPWAY_RATE_LIMIT` | `20` | requests per second per client address (uploads not counted) |
+| `SLIPWAY_RATE_LIMIT_BURST` | `40` | burst size, ≥ rate limit |
+| `SLIPWAY_RATE_LIMIT_STRICT` | `10` | requests per minute per client address on sign-in and token endpoints |
+| `SLIPWAY_AUDIT_RETENTION_DAYS` | `365` | how long audit entries are kept |
+| `SLIPWAY_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` (JSON logs on stdout) |
+| `SLIPWAY_LOG_EMAILS` | `true` | whether log lines may name people by email |
+| `SLIPWAY_ADMIN_TOKEN` / `_FILE` | unset | optional break-glass admin token (≥ 32 characters) |
+| `SLIPWAY_ADMIN_TOKEN_DISABLED` | `false` | ignore a configured break-glass token |
 
 Runtime settings are changed on the website (Settings, admins) or via `PUT /api/v1/settings`,
 globally and per project (a project value wins over the global one, which wins over the default):

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -29,12 +30,10 @@ type Identity struct {
 	Email         string
 	EmailVerified bool
 	Name          string
-	Groups        []string
 }
 
 // AccountsConfig is the sign-in policy.
 type AccountsConfig struct {
-	Allow       domain.AllowList
 	AdminEmails []string
 	// SessionIdle and SessionMax default to domain.SessionIdle and domain.SessionMax.
 	SessionIdle, SessionMax time.Duration
@@ -70,12 +69,15 @@ func NewAccounts(store AccountStore, cfg AccountsConfig, now func() time.Time) *
 // the session token for the cookie.
 func (s *Accounts) SignIn(ctx context.Context, id Identity) (string, domain.Account, error) {
 	email := domain.NormalizeEmail(id.Email)
-	if !s.cfg.Allow.Allows(email, id.EmailVerified, id.Groups) {
-		return "", domain.Account{}, domain.Forbidden("This account may not sign in. Ask an admin to add it to the sign-in allow-list.")
+	if email == "" || !id.EmailVerified {
+		return "", domain.Account{}, domain.Forbidden("This account may not sign in: the identity provider did not confirm its email address.")
 	}
 	now := s.now().UTC()
-	makeAdmin := id.EmailVerified && slices.Contains(s.admins, email)
+	makeAdmin := slices.Contains(s.admins, email)
 	a, _, err := s.store.SignIn(ctx, domain.Account{Subject: id.Subject, Email: email, Name: id.Name}, makeAdmin, now)
+	if errors.Is(err, domain.ErrNotAllowListed) {
+		return "", a, domain.Forbidden("This account may not sign in. Ask an admin to add it to the sign-in allow-list.")
+	}
 	if err != nil {
 		return "", a, err
 	}

@@ -12,12 +12,17 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"syscall"
 	"time"
 
+	kitconfig "github.com/Nyv3n/webmcp-kit/config"
+	"github.com/Nyv3n/webmcp-kit/sqlitex"
+
 	"slipway/internal/app"
 	"slipway/internal/config"
+	"slipway/internal/storage/sqlite"
 	webui "slipway/web"
 )
 
@@ -33,13 +38,16 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		os.Exit(healthcheck(os.Getenv))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "check-config" {
+		os.Exit(checkConfig(config.OSEnv(), os.Stdout))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "version" {
 		fmt.Println(version)
 		return
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, os.Getenv, os.Stderr, nil); err != nil {
+	if err := run(ctx, config.OSEnv(), os.Stderr, nil); err != nil {
 		fmt.Fprintln(os.Stderr, "slipway:", err)
 		os.Exit(1)
 	}
@@ -47,13 +55,16 @@ func main() {
 
 // run starts the service and blocks until ctx is cancelled. ready, if non-nil, receives the bound
 // address once the server accepts connections (used by tests).
-func run(ctx context.Context, getenv func(string) string, logOut io.Writer, ready chan<- net.Addr) error {
-	cfg, err := config.Load(getenv)
+func run(ctx context.Context, env config.Env, logOut io.Writer, ready chan<- net.Addr) error {
+	cfg, err := config.Load(env)
 	if err != nil {
 		return err
 	}
+	if err := checkData(ctx, cfg); err != nil {
+		return err
+	}
 	log := newLogger(logOut, cfg.LogLevel)
-	if getenv("GOMEMLIMIT") == "" {
+	if v, _ := env.Lookup("GOMEMLIMIT"); v == "" {
 		debug.SetMemoryLimit(defaultMemoryLimit)
 	}
 	a, err := app.New(ctx, cfg, log, app.Options{Version: version, WebFS: webui.FS()})
@@ -109,20 +120,50 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer, read
 	return nil
 }
 
-func newLogger(w io.Writer, level string) *slog.Logger {
-	var l slog.Level
-	_ = l.UnmarshalText([]byte(level))
-	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: l}))
+func newLogger(w io.Writer, level slog.Level) *slog.Logger {
+	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level}))
+}
+
+// checkConfig is "slipway check-config": it loads the configuration exactly as the server does and
+// checks the data directory read-only, without opening a listener or creating the database. It
+// prints the effective non-secret settings and "ok", or every problem one per line.
+func checkConfig(env config.Env, w io.Writer) int {
+	var cfg config.Config
+	return kitconfig.RunCheck(w, func() error {
+		var err error
+		cfg, err = config.Load(env)
+		if err == nil {
+			kitconfig.WriteSettings(w, cfg.Effective())
+		}
+		return err
+	}, func() error {
+		if cfg.DataDir == "" {
+			return nil
+		}
+		return checkData(context.Background(), cfg)
+	})
+}
+
+// checkData refuses a data directory that holds another application's or Slipway 2.x's database.
+func checkData(ctx context.Context, cfg config.Config) error {
+	switch st, err := sqlite.Check(ctx, filepath.Join(cfg.DataDir, "slipway.db")); {
+	case err != nil:
+		return fmt.Errorf("%s: cannot read the database: %w", config.Prefix+"_DATA_DIR", err)
+	case st == sqlitex.StateForeign:
+		return fmt.Errorf("%s=%s: %w; run the setup script for a new data volume", config.Prefix+"_DATA_DIR", cfg.DataDir, sqlite.ErrNeedsFreshVolume)
+	case st == sqlitex.StateNewer:
+		return fmt.Errorf("%s=%s: the database was written by a newer Slipway; run that version or restore a backup", config.Prefix+"_DATA_DIR", cfg.DataDir)
+	}
+	return nil
 }
 
 // healthcheck is the container HEALTHCHECK (distroless has no shell or curl).
 func healthcheck(getenv func(string) string) int {
-	cfg, err := config.Load(getenv)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+	addr := getenv(config.Prefix + "_LISTEN_ADDR")
+	if addr == "" {
+		addr = config.DefaultListenAddr
 	}
-	_, port, err := net.SplitHostPort(cfg.ListenAddr)
+	_, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return 1
 	}

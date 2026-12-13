@@ -39,6 +39,21 @@ func scanAccount(r rowScanner) (domain.Account, error) {
 func (d *DB) SignIn(ctx context.Context, in domain.Account, makeAdmin bool, now time.Time) (a domain.Account, created bool, err error) {
 	iss, sub := splitSubject(in.Subject)
 	err = d.WithTx(ctx, func(tx Tx) error {
+		// Only allow-listed people sign in; a configured admin email is put on the list at its first
+		// sign-in (source bootstrap).
+		var listed int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM allowlist_entry WHERE email = ?", in.Email).Scan(&listed); err != nil {
+			return err
+		}
+		switch {
+		case listed == 0 && !makeAdmin:
+			return domain.ErrNotAllowListed
+		case listed == 0:
+			if _, err := tx.ExecContext(ctx, `INSERT INTO allowlist_entry (email, source, added_by, added_at) VALUES (?, 'bootstrap', 'system', ?)`,
+				in.Email, ms(now)); err != nil {
+				return err
+			}
+		}
 		cur, err := scanAccount(tx.QueryRowContext(ctx, "SELECT "+accountCols+" FROM account WHERE issuer = ? AND subject = ?", iss, sub))
 		switch {
 		case errors.Is(err, sql.ErrNoRows):

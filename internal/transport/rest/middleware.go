@@ -87,7 +87,7 @@ func withHostCheck(allowed func(string) bool, log *slog.Logger, next http.Handle
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !allowed(r.Host) {
 			WriteProblem(w, r, log, domain.Forbidden(
-				"Host '"+r.Host+"' is not allowed. Add it to SLIPWAY_ALLOWED_HOSTS to enable access under this name."))
+				"Host '"+r.Host+"' is not allowed. Open Slipway at its public URL (SLIPWAY_PUBLIC_URL)."))
 			return
 		}
 		next.ServeHTTP(w, r)
