@@ -229,6 +229,8 @@ func Root(d Deps, api *API, mcpServer *sdk.Server, web http.Handler) (http.Handl
 	exempt := o.Rate.Exempt
 	o.Rate.Exempt = func(r *http.Request) bool { return isUpload(r) || exempt != nil && exempt(r) }
 	o.BearerChallenge = k.OAuth.Challenge
+	// GET /device is a browser link from a script: anonymous people sign in first, then come back.
+	o.SignInRedirect = []httpx.Route{{Method: http.MethodGet, Pattern: "/device"}}
 	o.CacheShell = func(r *http.Request) bool { return r.URL.Path == "/" }
 	o.CacheAssets = func(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/assets/") }
 	return httpx.Chain(o, mux), httpx.Routes(mux)

@@ -13,18 +13,34 @@ import (
 // CreateDeployToken stores a deploy token (by hash) with its audit entry.
 func (d *DB) CreateDeployToken(ctx context.Context, t domain.DeployToken, hash [32]byte, audit domain.AuditEntry) (domain.DeployToken, error) {
 	err := d.WithTx(ctx, func(tx Tx) error {
-		err := tx.QueryRowContext(ctx, `INSERT INTO deploy_token (project_id, name, hash, hint, scope, created_by, created_at, expires_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, t.ProjectID, t.Name, hash[:], t.Hint, t.Scope, t.CreatedBy,
-			ms(t.CreatedAt), ms(t.ExpiresAt)).Scan(&t.ID)
-		if err != nil {
-			return err
-		}
-		audit.ProjectID = t.ProjectID
-		audit.Target = "deploy-token:" + strconv.FormatInt(t.ID, 10)
-		audit.Details = map[string]any{"kind": "deploy", "name": t.Name, "scope": t.Scope, "expires_at": t.ExpiresAt}
-		return AppendAudit(ctx, tx, audit)
+		var err error
+		t, err = insertDeployToken(ctx, tx, t, hash, audit)
+		return err
 	})
 	return t, err
+}
+
+// CreateDeployTokenIn creates a deploy token inside tx, a transaction of the same database (the kit's
+// device grant issues the token in the transaction that marks the request as used).
+func (d *DB) CreateDeployTokenIn(ctx context.Context, tx *sql.Tx, t domain.DeployToken, hash [32]byte, audit domain.AuditEntry) (domain.DeployToken, error) {
+	return insertDeployToken(ctx, tx, t, hash, audit)
+}
+
+func insertDeployToken(ctx context.Context, tx Tx, t domain.DeployToken, hash [32]byte, audit domain.AuditEntry) (domain.DeployToken, error) {
+	err := tx.QueryRowContext(ctx, `INSERT INTO deploy_token (project_id, name, hash, hint, scope, created_by, created_at, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, t.ProjectID, t.Name, hash[:], t.Hint, t.Scope, t.CreatedBy,
+		ms(t.CreatedAt), ms(t.ExpiresAt)).Scan(&t.ID)
+	if err != nil {
+		return t, err
+	}
+	details := map[string]any{"kind": "deploy", "name": t.Name, "scope": t.Scope, "expires_at": t.ExpiresAt}
+	for k, v := range audit.Details {
+		details[k] = v
+	}
+	audit.ProjectID = t.ProjectID
+	audit.Target = "deploy-token:" + strconv.FormatInt(t.ID, 10)
+	audit.Details = details
+	return t, AppendAudit(ctx, tx, audit)
 }
 
 //nolint:gosec // G101 false positive: a column list, no credential (tokens are stored as hashes)

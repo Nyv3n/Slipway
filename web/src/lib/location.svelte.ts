@@ -13,6 +13,7 @@ export const routes: readonly RouteDef[] = [
   { name: 'people', pattern: '/people' },
   { name: 'account', pattern: '/account' },
   { name: 'authorize', pattern: '/authorize' }, // OAuth consent (query after '?')
+  { name: 'device', pattern: '/device' }, // device approval for scripts (?code=)
 ];
 
 const state = $state<{ route: Route; query: URLSearchParams }>({

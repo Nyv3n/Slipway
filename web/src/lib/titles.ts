@@ -11,6 +11,7 @@ const TITLES: Record<string, string> = {
   people: 'People',
   account: 'Account',
   authorize: 'Connect an agent',
+  device: 'Sign in a script',
   'not-found': 'Page not found',
 };
 

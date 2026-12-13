@@ -152,7 +152,7 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	releaseTriggers := service.NewReleaseTriggers(db, opt.Now)
 	access := service.NewAccess(db, authz, opt.Now)
 
-	kit, err := buildKit(cfg, log, db, box, bg, now)
+	kit, err := buildKit(cfg, log, db, box, bg, access, now)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +212,8 @@ type kitStack struct {
 }
 
 // buildKit wires the kit packages in the order the kit documents.
-func buildKit(cfg config.Config, log *slog.Logger, db *sqlite.DB, box *secretbox.Box, bg *breakglass.Token, now func() time.Time) (kitStack, error) {
+func buildKit(cfg config.Config, log *slog.Logger, db *sqlite.DB, box *secretbox.Box, bg *breakglass.Token, access *service.Access,
+	now func() time.Time) (kitStack, error) {
 	base := cfg.PublicBaseURL()
 	st := db.KitStores()
 	auditLog := audit.New(st.Audit, log)
@@ -222,17 +223,30 @@ func buildKit(cfg config.Config, log *slog.Logger, db *sqlite.DB, box *secretbox
 	if err != nil {
 		return kitStack{}, err
 	}
+	var allow *allowlist.Service // set below; the device grant resolves approvers through it
+	approver := func(ctx context.Context, id int64) (service.Principal, error) {
+		a, err := allow.Account(ctx, id)
+		if err != nil {
+			return service.Principal{}, err
+		}
+		if a.DisabledAt != nil {
+			return service.Principal{}, domain.Forbidden("The person who approved this request can no longer sign in.")
+		}
+		return service.Principal{Kind: service.PersonPrincipal, AccountID: a.ID, Login: a.Email, Admin: a.Admin}, nil
+	}
 	oauth, err := oauthas.New(st.OAuth, oauthas.Options{
-		Issuer:    base,
-		Resources: []oauthas.Resource{{Path: "/mcp", Name: "Slipway MCP", Scopes: []string{domain.ScopeRead, domain.ScopePublish}}},
-		Tokens:    auth.Tokens, Box: box, Audit: auditLog, Now: now,
+		Issuer:        base,
+		Resources:     []oauthas.Resource{{Path: "/mcp", Name: "Slipway MCP", Scopes: []string{domain.ScopeRead, domain.ScopePublish}}},
+		StaticClients: []oauthas.StaticClient{DeviceClient},
+		Device:        device(access, approver, pages.DeviceResult),
+		Tokens:        auth.Tokens, Box: box, Audit: auditLog, Now: now,
 	})
 	if err != nil {
 		return kitStack{}, err
 	}
 	hooks := append([]allowlist.RevokeHook{sessions.RevokeHook()}, oauth.RevokeHooks()...)
 	hooks = append(hooks, db.DeployTokenHook(now))
-	allow := allowlist.New(st.AllowList, allowlist.Options{AdminEmails: cfg.AdminEmails, Sources: []string{"member"}, Audit: auditLog, Now: now}, hooks...)
+	allow = allowlist.New(st.AllowList, allowlist.Options{AdminEmails: cfg.AdminEmails, Sources: []string{"member"}, Audit: auditLog, Now: now}, hooks...)
 	guard := handlers.CSRFGuard(base, box)
 	hd := handlers.Deps{
 		RP: oidc.New(oidc.Config{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,

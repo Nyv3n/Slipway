@@ -138,6 +138,30 @@ curl.exe -OJ -H "Authorization: Bearer $env:SLIPWAY_TOKEN" https://slipway.examp
 
 Tokens work only for their project and only on REST; revoke them on the project page.
 
+### A script asks for its own token (device sign-in)
+
+A script on a machine without a browser can ask for a deploy token instead of being given one
+(OAuth 2.0 device authorization, RFC 8628). It starts with the `slipway-cli` client, optionally
+naming the project and the access it needs:
+
+```powershell
+curl.exe -d client_id=slipway-cli -d scope=publish -d project=my-plugin https://slipway.example.com/oauth/device/authorize
+```
+
+The answer holds a `device_code` (keep it), a `user_code` such as `WDJB-MJHT` and a link
+(`https://slipway.example.com/device?code=WDJB-MJHT`). A maintainer of the project opens the link,
+signs in, picks the project, the access (no more than the script asked for), a token name and a
+lifetime, and approves. Meanwhile the script asks every `interval` seconds (5):
+
+```powershell
+curl.exe -d grant_type=urn:ietf:params:oauth:grant-type:device_code -d client_id=slipway-cli -d device_code=$env:DEVICE_CODE https://slipway.example.com/oauth/token
+```
+
+Until the approval it gets `authorization_pending` (or `slow_down` when it asks too often); then,
+once, `{"access_token": "swd_...", "token_type": "Bearer", "scope": "publish", "project": "my-plugin", ...}`.
+A denied request answers `access_denied`, an expired one (after 10 minutes) `expired_token`. The token is a
+normal deploy token: listed on the project page, revoked there, audited as `credential.issue` with `via: device`.
+
 ## Clipboard helper (Windows)
 
 Optional. With it, "Copy file" on a version page puts the file itself on the clipboard, so it can be

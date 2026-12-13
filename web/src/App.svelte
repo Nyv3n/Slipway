@@ -6,6 +6,7 @@
   import Account from './routes/Account.svelte';
   import Audit from './routes/Audit.svelte';
   import Authorize from './routes/Authorize.svelte';
+  import Device from './routes/Device.svelte';
   import Guide from './routes/Guide.svelte';
   import Listeners from './routes/Listeners.svelte';
   import People from './routes/People.svelte';
@@ -95,6 +96,8 @@
       <Audit />
     {:else if route.name === 'authorize'}
       <Authorize />
+    {:else if route.name === 'device'}
+      <Device />
     {:else if route.name === 'account'}
       <Account />
     {:else}

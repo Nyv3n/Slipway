@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"slipway/internal/auth"
@@ -18,6 +19,8 @@ type AccessManagementStore interface {
 	RemoveMember(ctx context.Context, projectID, memberID int64, audit domain.AuditEntry) error
 	SetProjectVisibility(ctx context.Context, projectID int64, v domain.Visibility, now time.Time, audit domain.AuditEntry) error
 	CreateDeployToken(ctx context.Context, t domain.DeployToken, hash [32]byte, audit domain.AuditEntry) (domain.DeployToken, error)
+	// CreateDeployTokenIn is CreateDeployToken inside tx, a transaction of the same database.
+	CreateDeployTokenIn(ctx context.Context, tx *sql.Tx, t domain.DeployToken, hash [32]byte, audit domain.AuditEntry) (domain.DeployToken, error)
 	DeployTokens(ctx context.Context, projectID int64) ([]domain.DeployToken, error)
 	RevokeDeployToken(ctx context.Context, projectID, id int64, now time.Time, audit domain.AuditEntry) (bool, error)
 	DeployTokenByHash(ctx context.Context, hash [32]byte, now time.Time) (domain.DeployToken, bool, error)
