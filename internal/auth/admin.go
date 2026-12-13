@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"fmt"
 	"os"
@@ -35,7 +36,7 @@ func NewBreakGlass(token, file string, disabled bool) (*BreakGlass, error) {
 	if len(token) < minBreakGlassLen {
 		return nil, fmt.Errorf("the break-glass admin token must be at least %d characters", minBreakGlassLen)
 	}
-	return &BreakGlass{hash: HashToken(token), set: true}, nil
+	return &BreakGlass{hash: sha256.Sum256([]byte(token)), set: true}, nil
 }
 
 // Enabled reports whether a break-glass token is configured.
@@ -46,6 +47,6 @@ func (b *BreakGlass) Verify(_ context.Context, plain string) (bool, error) {
 	if !b.Enabled() {
 		return false, nil
 	}
-	got := HashToken(plain)
+	got := sha256.Sum256([]byte(plain))
 	return subtle.ConstantTimeCompare(got[:], b.hash[:]) == 1, nil
 }

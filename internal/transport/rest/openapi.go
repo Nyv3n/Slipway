@@ -171,9 +171,9 @@ func (a *API) openAPIDocument() []byte {
 			"paths":   paths,
 			"components": map[string]any{
 				"securitySchemes": map[string]any{
-					"bearer":      map[string]any{"type": "http", "scheme": "bearer", "description": "Deploy token (pmd_) or the break-glass admin token."},
+					"bearer":      map[string]any{"type": "http", "scheme": "bearer", "description": "Deploy token (swd_) or the break-glass admin token."},
 					"session":     map[string]any{"type": "apiKey", "in": "cookie", "name": sessionCookie, "description": "Session of a signed-in person (set by /auth/callback)."},
-					"uploadToken": map[string]any{"type": "apiKey", "in": "query", "name": "t", "description": "Upload token (pmu_) from the upload link."},
+					"uploadToken": map[string]any{"type": "apiKey", "in": "query", "name": "t", "description": "Upload token (swu_) from the upload link."},
 				},
 				"responses": map[string]any{
 					"Problem": map[string]any{"description": "Problem document (application/problem+json)",

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/Nyv3n/webmcp-kit/auth/token"
+
 	"slipway/internal/auth"
 	"slipway/internal/domain"
 )
@@ -84,7 +86,7 @@ func (s *Accounts) SignIn(ctx context.Context, id Identity) (string, domain.Acco
 	if a.Disabled() {
 		return "", a, domain.Forbidden("This account is disabled. Ask an admin to enable it.")
 	}
-	token, hash, err := auth.NewToken(auth.KindSession)
+	token, hash, err := auth.Tokens.New(token.KindSession)
 	if err != nil {
 		return "", a, err
 	}
@@ -94,8 +96,8 @@ func (s *Accounts) SignIn(ctx context.Context, id Identity) (string, domain.Acco
 }
 
 // Session resolves a session cookie to its person; ok is false for unknown, expired or disabled.
-func (s *Accounts) Session(ctx context.Context, token string) (Principal, bool, error) {
-	hash, ok := tokenHash(token, auth.KindSession)
+func (s *Accounts) Session(ctx context.Context, plain string) (Principal, bool, error) {
+	hash, ok := tokenHash(plain, token.KindSession)
 	if !ok {
 		return Principal{}, false, nil
 	}
@@ -114,8 +116,8 @@ func (s *Accounts) Session(ctx context.Context, token string) (Principal, bool, 
 }
 
 // SignOut ends a session; unknown tokens are ignored.
-func (s *Accounts) SignOut(ctx context.Context, token string) error {
-	hash, ok := tokenHash(token, auth.KindSession)
+func (s *Accounts) SignOut(ctx context.Context, plain string) error {
+	hash, ok := tokenHash(plain, token.KindSession)
 	if !ok {
 		return nil
 	}
@@ -181,8 +183,8 @@ func (s *Accounts) Orphaned(ctx context.Context, p Principal) ([]domain.ProjectR
 }
 
 // tokenHash returns the hash of a well-formed token of the wanted kind.
-func tokenHash(plain string, kind auth.TokenKind) ([32]byte, bool) {
-	h, err := auth.RequireKind(plain, kind)
+func tokenHash(plain string, kind token.Kind) ([32]byte, bool) {
+	h, err := auth.Tokens.Require(plain, kind)
 	return h, err == nil
 }
 

@@ -86,7 +86,7 @@
 <section class="stack" aria-labelledby="tokens-heading">
   <h2 id="tokens-heading">Deploy tokens</h2>
   <p class="muted">
-    For servers and CI: send <code>Authorization: Bearer pmd_…</code> to the REST API. <strong>read</strong> lists and downloads this
+    For servers and CI: send <code>Authorization: Bearer swd_…</code> to the REST API. <strong>read</strong> lists and downloads this
     project's versions; <strong>publish</strong> also publishes.
   </p>
   <div><Button icon="plus" variant="primary" onclick={startCreate}>New deploy token</Button></div>

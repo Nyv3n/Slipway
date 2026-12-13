@@ -10,6 +10,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Nyv3n/webmcp-kit/auth/token"
+
 	"slipway/internal/auth"
 	"slipway/internal/domain"
 )
@@ -213,7 +215,7 @@ func (s *OAuth) Approve(ctx context.Context, p Principal, r AuthRequest, resourc
 		// The problem goes back to the client in the redirect, as RFC 6749 §4.1.2.1 requires.
 		return redirect(v.Request, issuer, url.Values{"error": {v.Problem.Code}, "error_description": {v.Problem.Description}}), nil //nolint:nilerr // reported by redirect
 	}
-	code, hash, err := auth.NewToken(auth.KindUpload) // random 256-bit value; only its hash is stored
+	code, hash, err := auth.Tokens.New(token.KindOAuthCode) // random 256-bit value; only its hash is stored
 	if err != nil {
 		return "", err
 	}
@@ -253,11 +255,11 @@ type TokenResponse struct {
 }
 
 func (s *OAuth) newTokens(now time.Time, scope string) (TokenResponse, domain.OAuthTokens, error) {
-	access, ah, err := auth.NewToken(auth.KindAccess)
+	access, ah, err := auth.Tokens.New(token.KindOAuthAccess)
 	if err != nil {
 		return TokenResponse{}, domain.OAuthTokens{}, err
 	}
-	refresh, rh, err := auth.NewToken(auth.KindRefresh)
+	refresh, rh, err := auth.Tokens.New(token.KindOAuthRefresh)
 	if err != nil {
 		return TokenResponse{}, domain.OAuthTokens{}, err
 	}
@@ -276,7 +278,7 @@ func (s *OAuth) Token(ctx context.Context, r TokenRequest, resource string) (Tok
 	}
 	switch r.GrantType {
 	case "authorization_code":
-		hash, err := auth.RequireKind(r.Code, auth.KindUpload)
+		hash, err := auth.Tokens.Require(r.Code, token.KindOAuthCode)
 		if err != nil {
 			return TokenResponse{}, oauthErr("invalid_grant", "The authorization code is invalid.")
 		}
@@ -307,7 +309,7 @@ func (s *OAuth) Token(ctx context.Context, r TokenRequest, resource string) (Tok
 		}
 		return out, nil
 	case "refresh_token":
-		hash, err := auth.RequireKind(r.RefreshToken, auth.KindRefresh)
+		hash, err := auth.Tokens.Require(r.RefreshToken, token.KindOAuthRefresh)
 		if err != nil {
 			return TokenResponse{}, oauthErr("invalid_grant", "The refresh token is invalid.")
 		}
@@ -333,11 +335,11 @@ func (s *OAuth) Token(ctx context.Context, r TokenRequest, resource string) (Tok
 
 // Authenticate resolves an access token presented to the resource; ok is false for unknown,
 // expired, revoked or other-audience tokens.
-func (s *OAuth) Authenticate(ctx context.Context, token, resource string) (Principal, time.Time, bool, error) {
-	if kind, perr := auth.ParseToken(token); perr != nil || kind != auth.KindAccess {
+func (s *OAuth) Authenticate(ctx context.Context, plain, resource string) (Principal, time.Time, bool, error) {
+	hash, perr := auth.Tokens.Require(plain, token.KindOAuthAccess)
+	if perr != nil {
 		return Principal{}, time.Time{}, false, nil //nolint:nilerr // a malformed token is simply not authenticated
 	}
-	hash := auth.HashToken(token)
 	now := s.now().UTC()
 	g, ok, err := s.store.OAuthGrantByAccess(ctx, hash, now)
 	if err != nil || !ok || g.Resource != resource {

@@ -123,7 +123,7 @@ func (s *Access) CreateDeployToken(ctx context.Context, p Principal, project, na
 	if err != nil {
 		return domain.DeployToken{}, "", err
 	}
-	plain, hash, err := auth.NewToken(auth.KindDeploy)
+	plain, hash, err := auth.Tokens.New(auth.KindDeploy)
 	if err != nil {
 		return domain.DeployToken{}, "", err
 	}

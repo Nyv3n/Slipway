@@ -58,7 +58,7 @@ func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + 
 
 // RedactUploadToken removes the upload token from a URL or log line.
 func RedactUploadToken(s string) string {
-	i := strings.Index(s, "t=pmu_")
+	i := strings.Index(s, "t=swu_")
 	if i < 0 {
 		return s
 	}

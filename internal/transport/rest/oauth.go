@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Nyv3n/webmcp-kit/auth/token"
+
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
 
 	"slipway/internal/auth"
@@ -146,9 +148,9 @@ func errorDetail(err error) string {
 func (a *API) MCPAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		resource := a.MCPResource(r)
-		verify := func(ctx context.Context, token string, _ *http.Request) (*mcpauth.TokenInfo, error) {
-			if kind, _ := auth.ParseToken(token); kind == auth.KindAccess {
-				p, _, ok, err := a.deps.OAuth.Authenticate(ctx, token, resource)
+		verify := func(ctx context.Context, plain string, _ *http.Request) (*mcpauth.TokenInfo, error) {
+			if kind, _, _ := auth.Tokens.Parse(plain); kind == token.KindOAuthAccess {
+				p, _, ok, err := a.deps.OAuth.Authenticate(ctx, plain, resource)
 				if err != nil {
 					return nil, err
 				}
@@ -161,7 +163,7 @@ func (a *API) MCPAuth(next http.Handler) http.Handler {
 			ok := false
 			if a.deps.BreakGlass != nil {
 				var err error
-				if ok, err = a.deps.BreakGlass.Verify(ctx, token); err != nil {
+				if ok, err = a.deps.BreakGlass.Verify(ctx, plain); err != nil {
 					return nil, err
 				}
 			}

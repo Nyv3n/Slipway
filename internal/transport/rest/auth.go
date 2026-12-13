@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Nyv3n/webmcp-kit/auth/token"
+
 	"slipway/internal/auth"
 	"slipway/internal/domain"
 	"slipway/internal/service"
@@ -20,14 +22,14 @@ var errInvalidToken = domain.Unauthorized("The token is invalid, revoked or expi
 // resolveBearer authenticates a bearer token on the REST API: a deploy token or the break-glass admin
 // token. Agents'
 // OAuth tokens are for the MCP endpoint only.
-func (a *API) resolveBearer(ctx context.Context, token string) (service.Principal, error) {
-	kind, err := auth.ParseToken(token)
+func (a *API) resolveBearer(ctx context.Context, plain string) (service.Principal, error) {
+	kind, _, err := auth.Tokens.Parse(plain)
 	switch {
 	case err == nil && kind == auth.KindDeploy:
 		if a.deps.Access == nil {
 			return service.Principal{}, errInvalidToken
 		}
-		p, ok, err := a.deps.Access.ResolveDeployToken(ctx, token)
+		p, ok, err := a.deps.Access.ResolveDeployToken(ctx, plain)
 		if err != nil {
 			return p, err
 		}
@@ -37,12 +39,12 @@ func (a *API) resolveBearer(ctx context.Context, token string) (service.Principa
 		return p, nil
 	case err == nil && kind == auth.KindUpload:
 		return service.Principal{}, domain.Unauthorized("Upload tokens are only valid inside upload links, not as bearer tokens.")
-	case err == nil && (kind == auth.KindAccess || kind == auth.KindRefresh || kind == auth.KindSession):
+	case err == nil && (kind == token.KindOAuthAccess || kind == token.KindOAuthRefresh || kind == token.KindSession):
 		return service.Principal{}, domain.Unauthorized("Agent tokens work on the MCP endpoint and sessions as the website cookie, not as REST bearer tokens.")
 	}
 	// The break-glass token is operator-chosen and need not have a known prefix.
 	if a.deps.BreakGlass != nil {
-		ok, err := a.deps.BreakGlass.Verify(ctx, token)
+		ok, err := a.deps.BreakGlass.Verify(ctx, plain)
 		if err != nil {
 			return service.Principal{}, err
 		}

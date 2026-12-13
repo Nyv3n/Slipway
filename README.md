@@ -127,7 +127,7 @@ Other tools: `validate_version`, `get_rules`, `list_projects`, `list_versions`, 
 
 Maintainers create deploy tokens on the project page (**Deploy tokens**): a name, the scope
 (`read`: list and download this project's versions; `publish`: also publish) and an expiry of 1-365
-days (default 90). The token (`pmd_...`) is shown once. Use it with the REST API:
+days (default 90). The token (`swd_...`) is shown once. Use it with the REST API:
 
 ```powershell
 curl.exe -H "Authorization: Bearer $env:SLIPWAY_TOKEN" https://slipway.example.com/api/v1/projects/my-plugin/versions
@@ -206,8 +206,9 @@ period) and of content orphaned by a crash (at start and every 6 hours).
 - **Sessions** are server-side, in an `HttpOnly`, `Secure`, `SameSite=Lax` `__Host-` cookie; the
   sign-in uses state, nonce and PKCE, and verifies the ID token's signature, issuer, audience and
   expiry before checking the allow-list.
-- **Tokens.** Session, deploy (`pmd_`), upload (`pmu_`), download-link (`pml_`) and OAuth tokens are
-  256-bit random values; only their SHA-256 hashes are stored (download links only in memory).
+- **Tokens.** Every credential carries a prefix naming its kind: session `sws_`, deploy `swd_`, upload
+  `swu_`, download link `swl_`, OAuth access `swa_`, refresh `swr_`, code `swc_`, device code `swv_`.
+  Anything else (also the `pm*_` tokens of Slipway 2.x) is refused as malformed. They are 256-bit random values; only their SHA-256 hashes are stored (download links only in memory).
 - **Agents never handle secrets.** The MCP endpoint is authorized with OAuth 2.1 (authorization code
   with PKCE S256, dynamic client registration for loopback or https redirect URIs, tokens bound to
   the MCP endpoint, access tokens for 1 hour, refresh tokens rotated on every use; reusing an old one
