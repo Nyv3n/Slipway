@@ -1,0 +1,23 @@
+/* Slipway's own rules on top of the kit styles, in layer app. Colours only from the kit tokens. */
+@layer app {
+  /* Unified diff between two changelogs (version page). */
+  .diff {
+    display: block;
+  }
+  .diff > span {
+    display: block;
+    padding: 0 var(--space-2);
+  }
+  .diff .file,
+  .diff .hunk {
+    color: var(--fg-muted);
+  }
+  .diff .add {
+    background: var(--success-subtle);
+    color: var(--success-text);
+  }
+  .diff .del {
+    background: var(--danger-subtle);
+    color: var(--danger-text);
+  }
+}

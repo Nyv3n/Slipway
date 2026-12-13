@@ -1,0 +1,54 @@
+/*
+ * Release-channel colours: Slipway's only own colours, declared to the kit's design check as a colour file.
+ * Each colour is one light-dark(<light>, <dark>) pair like the kit tokens; the channel badges use them through
+ * the kit's Badge tone ("release", "rc", "beta", "alpha" render class badge-<tone>).
+ */
+
+:root {
+  --ch-release-subtle: light-dark(oklch(0.965 0.022 140.0), oklch(0.265 0.030 140.0));
+  --ch-release-border: light-dark(oklch(0.860 0.050 140.0), oklch(0.400 0.050 140.0));
+  --ch-release-text: light-dark(oklch(0.520 0.100 140.0), oklch(0.720 0.100 140.0));
+  --ch-release-solid: light-dark(oklch(0.550 0.100 140.0), oklch(0.720 0.100 140.0));
+  --ch-release-on-solid: light-dark(oklch(1.000 0 0), oklch(0.175 0.026 217.0));
+
+  --ch-rc-subtle: light-dark(oklch(0.965 0.018 292.0), oklch(0.265 0.030 292.0));
+  --ch-rc-border: light-dark(oklch(0.860 0.050 292.0), oklch(0.400 0.050 292.0));
+  --ch-rc-text: light-dark(oklch(0.540 0.100 292.0), oklch(0.720 0.100 292.0));
+  --ch-rc-solid: light-dark(oklch(0.560 0.100 292.0), oklch(0.720 0.100 292.0));
+  --ch-rc-on-solid: light-dark(oklch(1.000 0 0), oklch(0.175 0.026 217.0));
+
+  --ch-beta-subtle: light-dark(oklch(0.965 0.024 78.0), oklch(0.265 0.033 78.0));
+  --ch-beta-border: light-dark(oklch(0.860 0.055 78.0), oklch(0.400 0.055 78.0));
+  --ch-beta-text: light-dark(oklch(0.535 0.110 78.0), oklch(0.720 0.110 78.0));
+  --ch-beta-solid: light-dark(oklch(0.560 0.110 78.0), oklch(0.720 0.110 78.0));
+  --ch-beta-on-solid: light-dark(oklch(1.000 0 0), oklch(0.175 0.026 217.0));
+
+  --ch-alpha-subtle: light-dark(oklch(0.965 0.022 338.0), oklch(0.265 0.030 338.0));
+  --ch-alpha-border: light-dark(oklch(0.860 0.050 338.0), oklch(0.400 0.050 338.0));
+  --ch-alpha-text: light-dark(oklch(0.545 0.100 338.0), oklch(0.720 0.100 338.0));
+  --ch-alpha-solid: light-dark(oklch(0.560 0.100 338.0), oklch(0.720 0.100 338.0));
+  --ch-alpha-on-solid: light-dark(oklch(1.000 0 0), oklch(0.175 0.026 217.0));
+}
+
+@layer app {
+  .badge-release {
+    background: var(--ch-release-subtle);
+    border-color: var(--ch-release-border);
+    color: var(--ch-release-text);
+  }
+  .badge-rc {
+    background: var(--ch-rc-subtle);
+    border-color: var(--ch-rc-border);
+    color: var(--ch-rc-text);
+  }
+  .badge-beta {
+    background: var(--ch-beta-subtle);
+    border-color: var(--ch-beta-border);
+    color: var(--ch-beta-text);
+  }
+  .badge-alpha {
+    background: var(--ch-alpha-subtle);
+    border-color: var(--ch-alpha-border);
+    color: var(--ch-alpha-text);
+  }
+}
