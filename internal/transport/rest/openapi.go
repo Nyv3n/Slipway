@@ -77,12 +77,17 @@ var routeDocs = map[string]routeDoc{
 	"GET /api/v1/oauth/request":           {"Validate an agent authorization request (consent page)", accessSignedIn},
 	"POST /api/v1/oauth/approve":          {"Approve an agent authorization request", accessSignedIn},
 	"POST /api/v1/oauth/deny":             {"Deny an agent authorization request", accessSignedIn},
-	"GET /api/v1/agents":                  {"Your approved agents (admins: all)", accessSignedIn},
-	"DELETE /api/v1/agents/{id}":          {"Revoke an agent (owner or admin)", accessSignedIn},
-	"GET /api/v1/me":                      {"The signed-in person with project roles", accessSignedIn},
-	"GET /api/v1/users":                   {"Accounts", accessAdmin},
-	"PATCH /api/v1/users/{id}":            {"Grant or remove admin, disable or enable an account", accessAdmin},
+	"GET /api/v1/agents":                  {"Your approved agents", accessSignedIn},
+	"DELETE /api/v1/agents/{id}":          {"Revoke one of your agents", accessSignedIn},
+	"GET /api/v1/me":                      {"The signed-in person, the CSRF token for unsafe requests and project roles", accessSignedIn},
 	"GET /api/v1/users/orphaned-projects": {"Projects without an active maintainer", accessAdmin},
+
+	"GET /api/v1/allowlist":                        {"Who may sign in, with their accounts (?q=, ?cursor=)", accessAdmin},
+	"POST /api/v1/allowlist":                       {"Allow a person to sign in by email", accessAdmin},
+	"GET /api/v1/allowlist/{email}/impact":         {"What removing a person would end (sessions, agents, deploy tokens, device requests)", accessAdmin},
+	"DELETE /api/v1/allowlist/{email}":             {"Remove a person: ends their sessions, agents and the credentials they created", accessAdmin},
+	"POST /api/v1/allowlist/{email}/binding-reset": {"Let a person sign in once with a new identity-provider account", accessAdmin},
+	"PATCH /api/v1/accounts/{id}":                  {"Grant or remove admin, disable or enable an account", accessAdmin},
 
 	"PUT /api/v1/uploads/{session}/files/{file}": {"Stream one declared file", accessUpload},
 	"DELETE /api/v1/uploads/{session}":           {"Abort an upload session", accessPublisher},
@@ -172,7 +177,7 @@ func (a *API) openAPIDocument() []byte {
 			"components": map[string]any{
 				"securitySchemes": map[string]any{
 					"bearer":      map[string]any{"type": "http", "scheme": "bearer", "description": "Deploy token (swd_) or the break-glass admin token."},
-					"session":     map[string]any{"type": "apiKey", "in": "cookie", "name": sessionCookie, "description": "Session of a signed-in person (set by /auth/callback)."},
+					"session":     map[string]any{"type": "apiKey", "in": "cookie", "name": "__Host-slipway_session", "description": "Session of a signed-in person (set by /auth/callback); unsafe requests also send X-CSRF-Token (from GET /me) and a matching Origin."},
 					"uploadToken": map[string]any{"type": "apiKey", "in": "query", "name": "t", "description": "Upload token (swu_) from the upload link."},
 				},
 				"responses": map[string]any{

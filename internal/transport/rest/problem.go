@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/Nyv3n/webmcp-kit/httpx"
+
 	"slipway/internal/domain"
 )
 
@@ -92,7 +94,7 @@ func docsFor(rule string) string {
 // WriteProblem writes err as application/problem+json and logs server-side failures.
 func WriteProblem(w http.ResponseWriter, r *http.Request, log *slog.Logger, err error) {
 	p := ProblemFor(err)
-	p.RequestID = RequestID(r.Context())
+	p.RequestID = httpx.RequestID(r.Context())
 	if p.Status >= 500 {
 		log.ErrorContext(r.Context(), "request failed", "error", err, "request_id", p.RequestID)
 	}

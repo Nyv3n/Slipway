@@ -8,33 +8,6 @@ import (
 	"slipway/internal/service"
 )
 
-// MeView is the signed-in person (GET /me).
-type MeView struct {
-	ID    int64             `json:"id"`
-	Email string            `json:"email"`
-	Name  string            `json:"name"`
-	Admin bool              `json:"admin"`
-	Roles map[string]string `json:"roles"` // project name → maintainer|viewer
-}
-
-// AccountView is an account in the admin list.
-type AccountView struct {
-	ID          int64      `json:"id"`
-	Email       string     `json:"email"`
-	Name        string     `json:"name"`
-	Admin       bool       `json:"admin"`
-	Disabled    bool       `json:"disabled"`
-	CreatedAt   time.Time  `json:"created_at"`
-	LastLoginAt time.Time  `json:"last_login_at"`
-	DisabledAt  *time.Time `json:"disabled_at,omitempty"`
-}
-
-// AccountPatchInput grants or removes admin and disables or enables an account.
-type AccountPatchInput struct {
-	Admin    *bool `json:"admin"`
-	Disabled *bool `json:"disabled"`
-}
-
 // ProjectRefView names a project.
 type ProjectRefView struct {
 	Name        string `json:"name"`
@@ -58,6 +31,8 @@ type MemberView struct {
 type MemberInput struct {
 	Email string `json:"email"`
 	Role  string `json:"role"`
+	// AllowSignIn also puts the email on the sign-in allow-list (admins only).
+	AllowSignIn bool `json:"allow_sign_in"`
 }
 
 // MemberPatchInput changes a member's role.
@@ -90,11 +65,6 @@ type NewDeployTokenView struct {
 	Token string `json:"token"`
 }
 
-func accountView(a domain.Account) AccountView {
-	return AccountView{ID: a.ID, Email: a.Email, Name: a.Name, Admin: a.Admin, Disabled: a.Disabled(),
-		CreatedAt: a.CreatedAt, LastLoginAt: a.LastLoginAt, DisabledAt: optTime(a.DisabledAt)}
-}
-
 func memberView(m domain.Member) MemberView {
 	return MemberView{ID: m.ID, Email: m.Email, Name: m.Name, Role: string(m.Role), Pending: m.Pending(), Disabled: m.Disabled,
 		AddedBy: m.AddedBy, AddedAt: m.AddedAt, ExpiresAt: optTime(m.ExpiresAt)}
@@ -107,46 +77,6 @@ func deployTokenView(t domain.DeployToken) DeployTokenView {
 
 func (a *API) registerAccounts() {
 	svc := a.deps.Accounts
-	a.HandleFunc("GET /api/v1/me", func(w http.ResponseWriter, r *http.Request) error {
-		me, err := svc.Me(r.Context(), service.PrincipalFrom(r.Context()))
-		if err != nil {
-			return err
-		}
-		roles := make(map[string]string, len(me.Roles))
-		for p, role := range me.Roles {
-			roles[p] = string(role)
-		}
-		WriteJSON(w, http.StatusOK, MeView{ID: me.Account.ID, Email: me.Account.Email, Name: me.Account.Name, Admin: me.Account.Admin, Roles: roles})
-		return nil
-	})
-	a.HandleFunc("GET /api/v1/users", func(w http.ResponseWriter, r *http.Request) error {
-		list, err := svc.List(r.Context(), service.PrincipalFrom(r.Context()))
-		if err != nil {
-			return err
-		}
-		items := make([]AccountView, len(list))
-		for i, acc := range list {
-			items[i] = accountView(acc)
-		}
-		WriteJSON(w, http.StatusOK, ListView[AccountView]{Items: items})
-		return nil
-	})
-	a.HandleFunc("PATCH /api/v1/users/{id}", func(w http.ResponseWriter, r *http.Request) error {
-		id, err := pathID(r, "id", "Account")
-		if err != nil {
-			return err
-		}
-		var in AccountPatchInput
-		if err := DecodeJSON(w, r, &in); err != nil {
-			return err
-		}
-		acc, err := svc.Update(r.Context(), service.PrincipalFrom(r.Context()), id, in.Admin, in.Disabled)
-		if err != nil {
-			return err
-		}
-		WriteJSON(w, http.StatusOK, accountView(acc))
-		return nil
-	})
 	a.HandleFunc("GET /api/v1/users/orphaned-projects", func(w http.ResponseWriter, r *http.Request) error {
 		list, err := svc.Orphaned(r.Context(), service.PrincipalFrom(r.Context()))
 		if err != nil {
@@ -180,7 +110,7 @@ func (a *API) registerAccess() {
 		if err := DecodeJSON(w, r, &in); err != nil {
 			return err
 		}
-		m, err := svc.AddMember(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project"), in.Email, domain.Role(in.Role))
+		m, err := svc.AddMember(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project"), in.Email, domain.Role(in.Role), in.AllowSignIn)
 		if err != nil {
 			return err
 		}

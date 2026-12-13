@@ -52,9 +52,12 @@ func scanMember(r rowScanner) (domain.Member, error) {
 
 // AddMember adds the account with that email to the project, or a pending invitation that binds on
 // the person's first sign-in.
-func (d *DB) AddMember(ctx context.Context, projectID int64, email string, role domain.Role, now time.Time, audit domain.AuditEntry) (domain.Member, error) {
+func (d *DB) AddMember(ctx context.Context, projectID int64, email string, role domain.Role, allowSignIn bool, now time.Time, audit domain.AuditEntry) (domain.Member, error) {
 	var m domain.Member
 	err := d.WithTx(ctx, func(tx Tx) error {
+		if err := ensureAllowListed(ctx, tx, email, allowSignIn, now, audit); err != nil {
+			return err
+		}
 		var accountID int64
 		err := tx.QueryRowContext(ctx, "SELECT id FROM account WHERE email = ? ORDER BY last_login_at DESC LIMIT 1", email).Scan(&accountID)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -185,4 +188,24 @@ func (d *DB) AccountRoles(ctx context.Context, accountID int64) (map[string]doma
 	}, `SELECT p.name, m.role FROM project_member m JOIN project p ON p.id = m.project_id
 		WHERE m.account_id = ? AND p.state = 'active'`, accountID)
 	return out, err
+}
+
+// ensureAllowListed checks that a new member may sign in; with allow (an admin's request) it adds the
+// allow-list entry, source member, and audits it like the kit (allowlist.add).
+func ensureAllowListed(ctx context.Context, tx Tx, email string, allow bool, now time.Time, audit domain.AuditEntry) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM allowlist_entry WHERE email = ?", email).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	if !allow {
+		return &domain.Error{Code: domain.ProblemForbidden, Rule: "not-allow-listed", Field: "email", Value: email,
+			Detail:     email + " is not on the sign-in allow-list, so they could never use this membership.",
+			Suggestion: "ask an admin to add this email to the allow-list (People screen), then add the member"}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO allowlist_entry (email, source, added_by, note, added_at) VALUES (?, 'member', ?, '', ?)`,
+		email, audit.Actor, ms(now)); err != nil {
+		return err
+	}
+	return AppendAudit(ctx, tx, domain.AuditEntry{At: now, Actor: audit.Actor, Action: "allowlist.add", Target: "allowlist:" + email,
+		Details: map[string]any{"source": "member"}})
 }

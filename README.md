@@ -39,12 +39,12 @@ Authentik, ...).
 
 1. **Register Slipway at your provider** as a web application (confidential client) with the
    redirect URI `https://<your host>/auth/callback` and the scopes `openid email profile`. Note the
-   issuer URL, client ID and client secret. To allow people by group, make the provider put a
-   `groups` claim into the ID token (or set `SLIPWAY_OIDC_GROUPS_CLAIM`).
+   issuer URL, client ID and client secret. The provider must report verified email addresses
+   (`email_verified`).
 2. **Build the image** `slipway:dev` (offline, see [Building from source](#building-from-source))
    and copy it to the server, or build there.
-3. **Configure**: copy `.env.example` to `.env` and fill in the host name, issuer, client ID, the
-   allow-list (emails, domains and/or one group) and at least one admin email. Put the client secret
+3. **Configure**: copy `.env.example` to `.env` and fill in the host name, issuer, client ID and at
+   least one admin email; everyone else is added on the People screen later. Put the client secret
    into `secrets/oidc_client_secret` (one line, readable only by you).
 4. **Start**: `docker compose up -d`, then open `https://<your host>/` and sign in as an admin. The
    service refuses to start and names every missing or invalid setting; see `docker compose logs`.
@@ -70,16 +70,18 @@ normally, or set `SLIPWAY_ADMIN_TOKEN_DISABLED=true`.
 
 ## People, projects and roles
 
-- **Sign-in.** Anyone on the allow-list gets an account at the first sign-in; admins come from
-  `SLIPWAY_ADMIN_EMAILS` and can make others admins under **Users**, where they also disable
-  people (ending their sessions and agents at once) and see projects that lost their last
-  maintainer. Sessions last 12 hours idle, 7 days at most.
+- **Sign-in.** Only people on the allow-list can sign in; they get an account at the first sign-in.
+  Admins come from `SLIPWAY_ADMIN_EMAILS` and manage the list under **People**: add people by
+  email, make others admins, disable or remove people (ending their sessions, agents and the deploy
+  tokens they created at once) and see projects that lost their last maintainer. Sessions last
+  8 hours idle and 7 days at most by default (`SLIPWAY_SESSION_IDLE`, `SLIPWAY_SESSION_MAX`).
 - **Projects** are *internal* (every signed-in person reads them) or *private* (members and admins
   only; private projects, their versions and events are invisible to everyone else). Whoever
   registers a project becomes its maintainer.
 - **Roles.** *Viewers* read; *maintainers* also publish, yank and delete versions, change the
   release policy, project changelog rules, visibility, members and deploy tokens. Maintainers add
-  people by email; someone who has not signed in yet is invited for 30 days. Every project keeps at
+  people on the allow-list by email (an admin may add someone and allow them to sign in in one step);
+  someone who has not signed in yet is invited for 30 days. Every project keeps at
   least one maintainer. Admins can do everything, including global settings, listeners, the global
   changelog rules, trash and the full audit log; every project shows its own history to its readers.
 
@@ -202,10 +204,11 @@ period) and of content orphaned by a crash (at start and every 6 hours).
 
 - **Everything needs a caller.** Every request except health checks needs a signed-in person, an
   agent, a deploy token or the break-glass token; private projects answer `404` to everyone else.
-  Requests with a foreign `Host` and unsafe cross-origin requests are refused.
+  Requests with a foreign `Host` are refused. Website requests that change something must come
+  from Slipway's own origin and carry the session's CSRF token (`X-CSRF-Token`, from `GET /api/v1/me`).
 - **Sessions** are server-side, in an `HttpOnly`, `Secure`, `SameSite=Lax` `__Host-` cookie; the
-  sign-in uses state, nonce and PKCE, and verifies the ID token's signature, issuer, audience and
-  expiry before checking the allow-list.
+  sign-in uses state, nonce and PKCE, verifies the ID token's signature, issuer, audience and
+  expiry, requires a verified email and then checks the allow-list.
 - **Tokens.** Every credential carries a prefix naming its kind: session `sws_`, deploy `swd_`, upload
   `swu_`, download link `swl_`, OAuth access `swa_`, refresh `swr_`, code `swc_`, device code `swv_`.
   Anything else (also the `pm*_` tokens of Slipway 2.x) is refused as malformed. They are 256-bit random values; only their SHA-256 hashes are stored (download links only in memory).

@@ -9,15 +9,25 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
+	"github.com/Nyv3n/webmcp-kit/audit"
+	"github.com/Nyv3n/webmcp-kit/auth/allowlist"
+	"github.com/Nyv3n/webmcp-kit/auth/breakglass"
+	"github.com/Nyv3n/webmcp-kit/auth/handlers"
+	"github.com/Nyv3n/webmcp-kit/auth/oauthas"
+	"github.com/Nyv3n/webmcp-kit/auth/oidc"
+	"github.com/Nyv3n/webmcp-kit/auth/secretbox"
+	"github.com/Nyv3n/webmcp-kit/auth/session"
+	"github.com/Nyv3n/webmcp-kit/auth/token"
+	"github.com/Nyv3n/webmcp-kit/httpx"
+	"github.com/Nyv3n/webmcp-kit/templates"
+
 	"slipway/internal/auth"
-	"slipway/internal/auth/oidc"
 	"slipway/internal/config"
 	"slipway/internal/domain"
 	"slipway/internal/events"
@@ -48,6 +58,11 @@ type App struct {
 	Dispatcher *events.Dispatcher
 	Hub        *events.Hub
 	Signal     *events.Signal
+	// Routes lists every route of the root mux (the kit conformance suite checks the public ones).
+	Routes []httpx.Route
+	// Allow is the kit's allow-list service; Tokens the credential registry.
+	Allow  *allowlist.Service
+	Tokens *token.Registry
 }
 
 // Options customize New (tests).
@@ -78,20 +93,16 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	if err != nil {
 		return nil, err
 	}
-	box, err := auth.OpenSecretBox(cfg.SecretKeyFile)
+	box, err := secretbox.OpenKeyFile(cfg.SecretKeyFile, true)
 	if err != nil {
 		return nil, err
 	}
-	breakGlass, err := auth.NewBreakGlass(cfg.AdminToken, "", cfg.AdminTokenDisabled)
+	bg, err := breakglass.New(cfg.AdminToken, cfg.AdminTokenDisabled)
 	if err != nil {
 		return nil, err
 	}
-	if breakGlass.Enabled() {
+	if bg.Enabled() {
 		log.Warn("break-glass admin token configured; keep it for emergencies and remove it when not needed")
-	}
-	proxies := make([]*net.IPNet, 0, len(cfg.TrustedProxies))
-	for _, p := range cfg.TrustedProxies {
-		proxies = append(proxies, &net.IPNet{IP: p.Addr().AsSlice(), Mask: net.CIDRMask(p.Bits(), p.Addr().BitLen())})
 	}
 
 	now := opt.Now
@@ -128,19 +139,17 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	browse := service.NewBrowse(db, db, blobs, authz)
 	preview := service.NewPreview(authz, db)
 	guide := service.NewGuide(db, authz, db, rules.DefaultGuide(), opt.Now)
-
 	releasePolicies := service.NewReleasePolicies(db, authz, opt.Now)
 	releaseTriggers := service.NewReleaseTriggers(db, opt.Now)
-	oauth := service.NewOAuth(db, opt.Now)
 	access := service.NewAccess(db, authz, opt.Now)
-	accounts := service.NewAccounts(db, service.AccountsConfig{
-		AdminEmails: cfg.AdminEmails,
-		SessionIdle: cfg.SessionIdle, SessionMax: cfg.SessionMax,
-	}, opt.Now)
+
+	kit, err := buildKit(cfg, log, db, box, bg, now)
+	if err != nil {
+		return nil, err
+	}
+	base := cfg.PublicBaseURL()
 	deps := rest.Deps{
 		Log:             log,
-		AllowedHost:     cfg.IsAllowedHost,
-		BreakGlass:      breakGlass,
 		ReadinessCheck:  func(r *http.Request) error { return db.Ping(r.Context()) },
 		Handshake:       projects,
 		Publish:         publish,
@@ -152,28 +161,20 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		Lifecycle:       lifecycle,
 		ReleasePolicies: releasePolicies,
 		ReleaseTriggers: releaseTriggers,
-		OAuth:           oauth,
 		Settings:        settings,
-		RatePerSec:      cfg.RateLimit,
-		RateBurst:       cfg.RateBurst,
 		Events:          hub,
 		Access:          access,
 		Authz:           authz,
-		Accounts:        accounts,
-		PublicBaseURL:   cfg.PublicBaseURL(),
-		TrustedProxies:  proxies,
-		Sealer:          box,
-		SignIn: oidc.New(oidc.Config{
-			Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
-			RedirectURL: cfg.PublicBaseURL() + "/auth/callback", Now: opt.Now,
-		}),
+		Accounts:        service.NewAccounts(db),
+		PublicBaseURL:   base,
+		Kit:             kit.rest,
 	}
 	api := rest.NewAPI(deps)
 	mcpServer := mcp.NewServer(opt.Version, log)
 	mcpDeps := mcp.Deps{
 		Handshake: projects, Publish: publish, Browse: browse, Preview: preview, Guide: guide, Lifecycle: lifecycle,
 		ReleasePolicies: releasePolicies, ReleaseTriggers: releaseTriggers,
-		BaseURL: cfg.PublicBaseURL(),
+		BaseURL: base,
 	}
 	mcp.RegisterPublishTools(mcpServer, mcpDeps)
 	mcp.RegisterRulesTools(mcpServer, mcpDeps)
@@ -181,15 +182,93 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	mcp.RegisterLifecycleTools(mcpServer, mcpDeps)
 	mcp.RegisterReleaseTools(mcpServer, mcpDeps)
 	mcp.RegisterPrompts(mcpServer)
-	handler := rest.Root(deps, api, mcpServer.Handler(), web.Handler(opt.WebFS))
+	handler, routes := rest.Root(deps, api, mcpServer.SDK(), web.Handler(opt.WebFS))
 	sw := sweeper.New(log)
 	sw.Register(sweeper.UploadsJob(db, blobs, opt.Now, log))
 	sw.Register(sweeper.TrashJob(db, signal.Notify, opt.Now, log))
 	sw.Register(sweeper.BlobsJob(db, blobs, opt.Now, log))
 	sw.Register(sweeper.OrphansJob(db, blobs, opt.Now, log))
-	sw.Register(sweeper.AccessJob(db, opt.Now, log))
-	return &App{Handler: handler, DB: db, Blobs: blobs, MCP: mcpServer, Publish: publish, Sweeper: sw,
-		Dispatcher: dispatcher, Hub: hub, Signal: signal}, nil
+	sw.Register(sweeper.AccessJob(accessSweep{db: db, sessions: kit.sessions, oauth: kit.stores.OAuth}, opt.Now, log))
+	return &App{Handler: handler, Routes: routes, DB: db, Blobs: blobs, MCP: mcpServer, Publish: publish, Sweeper: sw,
+		Dispatcher: dispatcher, Hub: hub, Signal: signal, Allow: kit.allow, Tokens: auth.Tokens}, nil
+}
+
+// kitStack is the webmcp-kit sign-in, session, allow-list, CSRF, OAuth and audit stack.
+type kitStack struct {
+	rest     rest.Kit
+	stores   sqlite.KitStores
+	sessions *session.Manager
+	allow    *allowlist.Service
+}
+
+// buildKit wires the kit packages in the order the kit documents.
+func buildKit(cfg config.Config, log *slog.Logger, db *sqlite.DB, box *secretbox.Box, bg *breakglass.Token, now func() time.Time) (kitStack, error) {
+	base := cfg.PublicBaseURL()
+	st := db.KitStores()
+	auditLog := audit.New(st.Audit, log)
+	sessions := session.NewManager(st.Sessions, session.Options{CookieName: "slipway", Secure: cfg.PublicURL.Scheme == "https",
+		Idle: cfg.SessionIdle, Max: cfg.SessionMax, Tokens: auth.Tokens, Now: now})
+	pages, err := templates.New(web.Brand)
+	if err != nil {
+		return kitStack{}, err
+	}
+	oauth, err := oauthas.New(st.OAuth, oauthas.Options{
+		Issuer:    base,
+		Resources: []oauthas.Resource{{Path: "/mcp", Name: "Slipway MCP", Scopes: []string{domain.ScopeRead, domain.ScopePublish}}},
+		Tokens:    auth.Tokens, Box: box, Audit: auditLog, Now: now,
+	})
+	if err != nil {
+		return kitStack{}, err
+	}
+	hooks := append([]allowlist.RevokeHook{sessions.RevokeHook()}, oauth.RevokeHooks()...)
+	hooks = append(hooks, db.DeployTokenHook(now))
+	allow := allowlist.New(st.AllowList, allowlist.Options{AdminEmails: cfg.AdminEmails, Sources: []string{"member"}, Audit: auditLog, Now: now}, hooks...)
+	guard := handlers.CSRFGuard(base, box)
+	hd := handlers.Deps{
+		RP: oidc.New(oidc.Config{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
+			RedirectURL: base + "/auth/callback"}),
+		Box: box, Sessions: sessions, Allow: allow, CSRF: guard, Audit: auditLog, Pages: pages, Brand: web.Brand,
+		PublicURL: base, Log: log,
+	}
+	agentName := func(ctx context.Context, grantID int64) string {
+		g, err := st.OAuth.Grant(ctx, nil, grantID)
+		if err != nil {
+			return ""
+		}
+		c, err := st.OAuth.Client(ctx, g.ClientID)
+		if err != nil {
+			return ""
+		}
+		return c.Name
+	}
+	return kitStack{
+		rest: rest.Kit{
+			Chain: httpx.Options{Log: log, PublicURL: cfg.PublicURL, Hosted: cfg.Hosted, TrustedProxies: cfg.TrustedProxies,
+				Rate:  httpx.RateOptions{PerSecond: cfg.RateLimit, Burst: cfg.RateBurst, StrictPerMinute: cfg.RateStrict},
+				Audit: auditLog, Now: now},
+			Handlers: hd, OAuth: oauth, BreakGlass: bg, Tokens: auth.Tokens, AgentName: agentName,
+		},
+		stores: st, sessions: sessions, allow: allow,
+	}, nil
+}
+
+// accessSweep removes expired sessions, OAuth codes, device requests and pending invitations.
+type accessSweep struct {
+	db       *sqlite.DB
+	sessions *session.Manager
+	oauth    interface {
+		DeleteExpired(ctx context.Context, now time.Time) error
+	}
+}
+
+func (s accessSweep) DeleteExpiredAccess(ctx context.Context, now time.Time) (int64, error) {
+	if err := s.sessions.Sweep(ctx); err != nil {
+		return 0, err
+	}
+	if err := s.oauth.DeleteExpired(ctx, now); err != nil {
+		return 0, err
+	}
+	return s.db.DeleteExpiredInvitations(ctx, now)
 }
 
 // Close releases the database.

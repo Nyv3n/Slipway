@@ -2,42 +2,6 @@ package domain
 
 import "time"
 
-// Account is a person who signed in through the identity provider.
-type Account struct {
-	ID          int64
-	Subject     string // issuer + " " + sub
-	Email       string
-	Name        string
-	Admin       bool
-	CreatedAt   time.Time
-	LastLoginAt time.Time
-	DisabledAt  time.Time // zero while active
-}
-
-// Disabled reports whether the account was disabled.
-func (a Account) Disabled() bool { return !a.DisabledAt.IsZero() }
-
-// Login is the audit name of the account.
-func (a Account) Login() string { return a.Email }
-
-// Session is a signed-in browser session, stored by hash.
-type Session struct {
-	Hash       [32]byte
-	AccountID  int64
-	CreatedAt  time.Time
-	LastSeenAt time.Time
-	ExpiresAt  time.Time
-}
-
-// SessionExpiry returns when a session created at created and last seen at seen ends.
-func SessionExpiry(created, seen time.Time, idle, maxAge time.Duration) time.Time {
-	e := seen.Add(idle)
-	if m := created.Add(maxAge); m.Before(e) {
-		return m
-	}
-	return e
-}
-
 // Member is a person's role in a project, or a pending invitation by email.
 type Member struct {
 	ID        int64

@@ -13,10 +13,11 @@ import (
 	"slipway/internal/domain"
 )
 
-// Sealer encrypts listener settings at rest (implemented by auth.SecretBox).
+// Sealer encrypts listener settings at rest (the kit's secretbox.Box); context binds a sealed value
+// to its row.
 type Sealer interface {
-	Seal(plaintext, aad []byte) ([]byte, error)
-	Open(sealed, aad []byte) ([]byte, error)
+	Seal(plaintext []byte, context string) ([]byte, error)
+	Open(sealed []byte, context string) ([]byte, error)
 }
 
 // Listeners stores listeners, deliveries and attempts. Settings (target URLs, secrets) are
@@ -32,7 +33,7 @@ func (d *DB) Listeners(box Sealer) *Listeners { return &Listeners{db: d, box: bo
 // recentAttempts is how many attempts per delivery the delivery log shows.
 const recentAttempts = 10
 
-func settingsAAD(id int64) []byte { return []byte("listener:" + strconv.FormatInt(id, 10)) }
+func settingsAAD(id int64) string { return "listener:" + strconv.FormatInt(id, 10) }
 
 func (r *Listeners) seal(id int64, s domain.ListenerSettings) ([]byte, error) {
 	plain, err := json.Marshal(s) //nolint:gosec // G117: marshaled only to be encrypted at rest
