@@ -1,3 +1,8 @@
+# The workspace holds the website and the kit's ui package (from the webmcp-kit submodule).
+packages:
+  - web
+  - webmcp-kit/web
+
 # Supply-chain settings
 minimumReleaseAge: 10080
 strictDepBuilds: true

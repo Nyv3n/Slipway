@@ -13,6 +13,9 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "test": "vitest run --passWithNoTests"
   },
+  "dependencies": {
+    "@webmcp-kit/ui": "workspace:*"
+  },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "7.3.2",
     "@testing-library/svelte": "5.2.6",

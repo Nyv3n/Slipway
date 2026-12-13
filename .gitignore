@@ -21,6 +21,7 @@ coverage.out
 
 # Website
 /web/dist/
+/node_modules/
 /web/node_modules/
 
 # Local runtime data

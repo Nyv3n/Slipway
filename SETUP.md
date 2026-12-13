@@ -16,7 +16,8 @@ TLS, with sign-in through your identity provider.
 
 ## Before you start
 
-- This repository on the machine (`git clone`, or a copy of the folder).
+- This repository on the machine with its `webmcp-kit` submodule (`git clone --recurse-submodules`, or a copy of
+  the folder including `webmcp-kit/`).
 - A 64-bit x86 machine. The image is built for `linux/amd64`; on ARM it only runs emulated.
 - Internet access during setup, for the base images and the pinned dependencies.
 - Docker is the only program needed. If it is missing the script offers to install it:

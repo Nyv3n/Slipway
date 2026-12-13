@@ -4,7 +4,7 @@
 #   vendor     Go modules           go mod vendor -o .cache/docker/vendor
 #   pnpmexe    pnpm linux-musl exe  npm pack @pnpm/exe.linux-x64-musl@12.26.0 (in .cache/docker/pnpm)
 #   pnpmstore  pnpm content store   pnpm store path (holds the linux-musl bindings thanks to
-#                                   supportedArchitectures in web/pnpm-workspace.yaml)
+#                                   supportedArchitectures in pnpm-workspace.yaml)
 #
 # Build with (scripts/setup.ps1 and scripts/setup.sh prepare the three inputs and run it):
 #   docker buildx build --platform linux/amd64 --load --build-context vendor=.cache/docker/vendor \
@@ -17,14 +17,18 @@
 
 # --- Website -------------------------------------------------------------------------------------
 FROM node:26.14.0-alpine3.25@sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb AS web
-WORKDIR /src/web
+WORKDIR /src
 ENV CI=true
 RUN --network=none --mount=type=bind,from=pnpmexe,target=/pnpmexe \
     mkdir -p /opt/pnpm \
  && tar -xzf /pnpmexe/pnpm-exe.linux-x64-musl-12.26.0.tgz -C /opt/pnpm --strip-components=1 \
  && ln -s /opt/pnpm/pnpm /usr/local/bin/pnpm \
  && pnpm --version
-COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml web/.npmrc ./
+# The pnpm workspace sits at the repository root: the website plus the kit's ui package from the
+# webmcp-kit submodule.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY web/package.json ./web/
+COPY webmcp-kit/web/package.json ./webmcp-kit/web/
 # pnpm appends the store version to --store-dir, so the host's v11 store is mounted at
 # /pnpm-store/v11. The release-age and trust policies need full registry metadata, which only an
 # online install has; they are enforced on the host, where every lockfile change is installed and
@@ -34,10 +38,16 @@ COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml web/.npmrc ./
 RUN --network=none --mount=type=bind,from=pnpmstore,target=/pnpm-store/v11,rw \
     pnpm install --offline --frozen-lockfile --store-dir=/pnpm-store --package-import-method=copy \
       --config.trust-policy=off --config.minimum-release-age=0
-COPY web/index.html web/svelte.config.js web/vite.config.ts web/tsconfig.json ./
-COPY web/src ./src
+COPY webmcp-kit/web/index.ts webmcp-kit/web/theme.js ./webmcp-kit/web/
+COPY webmcp-kit/web/components ./webmcp-kit/web/components
+COPY webmcp-kit/web/lib ./webmcp-kit/web/lib
+COPY webmcp-kit/web/styles ./webmcp-kit/web/styles
+COPY webmcp-kit/web/icons/icons.json webmcp-kit/web/icons/index.ts ./webmcp-kit/web/icons/
+COPY web/index.html web/svelte.config.js web/vite.config.ts web/tsconfig.json ./web/
+COPY web/src ./web/src
 # Call vite directly: `pnpm run` would re-verify node_modules against the store, which is only
 # mounted during install, and try to recreate it.
+WORKDIR /src/web
 RUN --network=none ./node_modules/.bin/vite build
 
 # --- Server binary -------------------------------------------------------------------------------

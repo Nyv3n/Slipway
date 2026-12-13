@@ -248,7 +248,8 @@ After reviewing the pinned lists, fetch dependencies once:
 
 ```powershell
 go mod download
-pnpm --dir web install --frozen-lockfile
+git submodule update --init   # webmcp-kit, pinned to a tag
+pnpm install --frozen-lockfile
 New-Item -ItemType Directory -Force .cache/docker/pnpm
 npm pack @pnpm/exe.linux-x64-musl@12.26.0 --pack-destination .cache/docker/pnpm   # for the image build
 ```
@@ -273,4 +274,4 @@ Layout: `cmd/` (server, clipboard helper), `internal/domain` (pure rules), `inte
 `web/` (Svelte 5 website).
 
 Vulnerability scans query online databases, so they are run by hand before a release:
-`govulncheck ./...` and `pnpm --dir web audit`.
+`govulncheck ./...` and `pnpm audit`.

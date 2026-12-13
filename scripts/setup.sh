@@ -11,7 +11,7 @@ set -euo pipefail
 
 PNPM_VERSION=12.26.0
 PNPM_TGZ="pnpm-exe.linux-x64-musl-${PNPM_VERSION}.tgz"
-SOURCE_PATHS=(cmd internal web go.mod go.sum Dockerfile)
+SOURCE_PATHS=(cmd internal web webmcp-kit package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc go.mod go.sum Dockerfile)
 STEPS="docker settings inputs images config start"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -328,22 +328,22 @@ step_inputs() {
   fi
 
   # 3. pnpm store with the website's packages
-  stamp=$(hash_stdin <web/pnpm-lock.yaml)
-  if host_tool pnpm && [ -d web/node_modules ] && [ -d "$(pnpm store path 2>/dev/null)" ]; then
+  stamp=$(hash_stdin <pnpm-lock.yaml)
+  if host_tool pnpm && [ -d node_modules ] && [ -d "$(pnpm store path 2>/dev/null)" ]; then
     state_set store_path "$(pnpm store path)"
     ok "Website packages: using the pnpm store of this machine"
   elif [ "$(state_get store_stamp)" = "$stamp" ] && [ -d "$CACHE/pnpm-store/v11" ]; then
     state_set store_path "$CACHE/pnpm-store/v11"
     ok "Website packages: up to date"
   else
-    ok "Website packages: fetching in a container (as pinned in web/pnpm-lock.yaml)"
+    ok "Website packages: fetching in a container (as pinned in pnpm-lock.yaml)"
     mkdir -p "$CACHE/pnpm-store"
-    d run --rm -v "$ROOT/web:/web:ro" -v "$CACHE/pnpm:/pnpmexe:ro" -v "$CACHE/pnpm-store:/store" -e CI=true "$node_image" sh -c "
+    d run --rm -v "$ROOT:/src:ro" -v "$CACHE/pnpm:/pnpmexe:ro" -v "$CACHE/pnpm-store:/store" -e CI=true "$node_image" sh -c "
       set -e
       mkdir -p /opt/pnpm /work
       tar -xzf /pnpmexe/$PNPM_TGZ -C /opt/pnpm --strip-components=1
       cd /work
-      cp /web/package.json /web/pnpm-lock.yaml /web/pnpm-workspace.yaml /web/.npmrc .
+      cp /src/package.json /src/pnpm-lock.yaml /src/pnpm-workspace.yaml /src/.npmrc .
       /opt/pnpm/pnpm fetch --frozen-lockfile --store-dir /store
       chown -R $owner /store 2>/dev/null || true"
     [ -d "$CACHE/pnpm-store/v11" ] || die "pnpm did not create $CACHE/pnpm-store/v11; the Dockerfile expects store version v11."

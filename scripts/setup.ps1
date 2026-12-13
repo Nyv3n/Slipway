@@ -34,7 +34,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $PnpmVersion = '12.26.0'
 $PnpmTgz = "pnpm-exe.linux-x64-musl-$PnpmVersion.tgz"
-$SourcePaths = @('cmd', 'internal', 'web', 'go.mod', 'go.sum', 'Dockerfile')
+$SourcePaths = @('cmd', 'internal', 'web', 'webmcp-kit', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', 'go.mod', 'go.sum', 'Dockerfile')
 
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
@@ -321,9 +321,9 @@ $StepInputs = {
   }
 
   # 3. pnpm store with the website's packages
-  $stamp = (Get-FileHash (Join-Path $Root 'web\pnpm-lock.yaml') -Algorithm SHA256).Hash.Substring(0, 16).ToLower()
+  $stamp = (Get-FileHash (Join-Path $Root 'pnpm-lock.yaml') -Algorithm SHA256).Hash.Substring(0, 16).ToLower()
   $hostStore = ''
-  if ((Test-HostTool 'pnpm.cmd') -and (Test-Path (Join-Path $Root 'web\node_modules'))) {
+  if ((Test-HostTool 'pnpm.cmd') -and (Test-Path (Join-Path $Root 'node_modules'))) {
     $hostStore = "$(pnpm.cmd store path)".Trim()
   }
   if ($hostStore -and (Test-Path $hostStore)) {
@@ -333,13 +333,13 @@ $StepInputs = {
     Set-Saved 'store_path' (Join-Path $storeDir 'v11')
     Write-Ok 'Website packages: up to date'
   } else {
-    Write-Ok 'Website packages: fetching in a container (as pinned in web/pnpm-lock.yaml)'
+    Write-Ok 'Website packages: fetching in a container (as pinned in pnpm-lock.yaml)'
     New-Item -ItemType Directory -Force $storeDir | Out-Null
     $fetch = "set -e; mkdir -p /opt/pnpm /work; tar -xzf /pnpmexe/$PnpmTgz -C /opt/pnpm --strip-components=1; cd /work; " +
-      'cp /web/package.json /web/pnpm-lock.yaml /web/pnpm-workspace.yaml /web/.npmrc .; ' +
+      'cp /src/package.json /src/pnpm-lock.yaml /src/pnpm-workspace.yaml /src/.npmrc .; ' +
       '/opt/pnpm/pnpm fetch --frozen-lockfile --store-dir /store'
     Invoke-Native 'pnpm fetch (container)' {
-      docker run --rm -v "$(Join-Path $Root 'web'):/web:ro" -v "${pnpmDir}:/pnpmexe:ro" -v "${storeDir}:/store" -e CI=true $nodeImage sh -c $fetch
+      docker run --rm -v "${Root}:/src:ro" -v "${pnpmDir}:/pnpmexe:ro" -v "${storeDir}:/store" -e CI=true $nodeImage sh -c $fetch
     }
     if (-not (Test-Path (Join-Path $storeDir 'v11'))) { throw "pnpm did not create $storeDir\v11; the Dockerfile expects store version v11." }
     Set-Saved 'store_stamp' $stamp
