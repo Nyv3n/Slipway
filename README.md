@@ -46,13 +46,7 @@ Authentik, ...).
 3. **Configure**: copy `.env.example` to `.env` and fill in the host name, issuer, client ID, the
    allow-list (emails, domains and/or one group) and at least one admin email. Put the client secret
    into `secrets/oidc_client_secret` (one line, readable only by you).
-4. **Pin the proxy image.** `compose.yaml` uses Caddy 2.11.9 (all 2026 advisories fixed). Pull it
-   once and pin its digest in `compose.yaml`:
-   ```powershell
-   docker pull caddy:2.11.9-alpine
-   docker image inspect --format "{{index .RepoDigests 0}}" caddy:2.11.9-alpine
-   ```
-5. **Start**: `docker compose up -d`, then open `https://<your host>/` and sign in as an admin. The
+4. **Start**: `docker compose up -d`, then open `https://<your host>/` and sign in as an admin. The
    service refuses to start and names every missing or invalid setting; see `docker compose logs`.
 
 Only Caddy is reachable from outside; it adds HSTS and forwards the client address, which
@@ -242,7 +236,7 @@ project's release page):
 | Go | 1.27.4 (`GOTOOLCHAIN=local`) |
 | Node.js | 26.14.0 (website only) |
 | pnpm | 12.26.0 |
-| Docker images | `node:26.14.0-alpine3.25`, `golang:1.27.4-trixie`, `gcr.io/distroless/static-debian13:nonroot`, all by digest in the `Dockerfile`; `caddy:2.11.9-alpine` in `compose.yaml` |
+| Docker images | `node:26.14.0-alpine3.25`, `golang:1.27.4-trixie`, `gcr.io/distroless/static-debian13:nonroot`, all by digest in the `Dockerfile`; `caddy:2.11.9-alpine` by digest in `compose.yaml`; every pin with its hash in `MANIFEST.md` |
 
 After reviewing the pinned lists, fetch dependencies once:
 
