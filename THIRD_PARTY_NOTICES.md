@@ -4,8 +4,9 @@ Slipway includes material from the projects below.
 
 ## Lucide icons
 
-The website's icons (`web/src/ui/icons.ts`, section "Lucide") are drawing data copied from Lucide,
-https://github.com/lucide-icons/lucide, release 1.89.0. No Lucide package is installed or loaded.
+The website's icons come from the webmcp-kit submodule (`webmcp-kit/web/icons/icons.json`), whose
+Lucide entries are drawing data copied from Lucide, https://github.com/lucide-icons/lucide, release 1.89.0.
+No Lucide package is installed or loaded.
 
 ```text
 ISC License

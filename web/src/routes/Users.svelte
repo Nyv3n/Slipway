@@ -1,18 +1,12 @@
 <script lang="ts">
+  import { Button, Icon, PageHead, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
   // Accounts of everyone who signed in (admins): make admins, disable people, and find
   // projects that lost their last maintainer.
   import type { Account } from '../lib/access';
-  import { confirmAction, type ConfirmRequest } from '../lib/confirm.svelte';
-  import { hrefQuery } from '../lib/router';
+  import { confirmAction, type ConfirmRequest } from '@webmcp-kit/ui/lib/confirm.svelte';
+  import { hrefQuery } from '@webmcp-kit/ui/lib/router';
   import { api, session } from '../lib/session.svelte';
-  import { toast } from '../lib/toast.svelte';
-  import Button from '../ui/Button.svelte';
-  import Icon from '../ui/Icon.svelte';
-  import PageHead from '../ui/PageHead.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Tag from '../ui/Tag.svelte';
-  import Time from '../ui/Time.svelte';
+  import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   type ProjectRef = { name: string; display_name: string };
 

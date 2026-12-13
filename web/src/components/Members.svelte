@@ -1,19 +1,13 @@
 <script lang="ts">
+  import { Button, Empty, Field, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
   // Project members and invitations. Maintainers add people by email, change roles and
   // remove them; everyone who reads the project sees the list.
   import type { Role } from '../lib/account';
   import { isLastMaintainer, memberPath, membersPath, sortMembers, validEmail, type Member } from '../lib/access';
   import { actorLabel } from '../lib/browse';
-  import { confirmAction } from '../lib/confirm.svelte';
+  import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
   import { api } from '../lib/session.svelte';
-  import { toast } from '../lib/toast.svelte';
-  import Button from '../ui/Button.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import Field from '../ui/Field.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Tag from '../ui/Tag.svelte';
-  import Time from '../ui/Time.svelte';
+  import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   let { project, canEdit }: { project: string; canEdit: boolean } = $props();
 

@@ -1,8 +1,7 @@
 <script lang="ts">
+  import { Button, Status } from '@webmcp-kit/ui';
   import { session, signIn } from '../lib/session.svelte';
-  import Button from '../ui/Button.svelte';
   import Logo from '../ui/Logo.svelte';
-  import Status from '../ui/Status.svelte';
 </script>
 
 <main class="signin-page">

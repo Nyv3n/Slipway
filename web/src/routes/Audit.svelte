@@ -1,13 +1,8 @@
 <script lang="ts">
+  import { Empty, PageHead, Pager, Skeleton, Status, Time } from '@webmcp-kit/ui';
   import { detailsText, type AuditEntry } from '../lib/admin';
   import type { Page } from '../lib/guide';
   import { api } from '../lib/session.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import PageHead from '../ui/PageHead.svelte';
-  import Pager from '../ui/Pager.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Time from '../ui/Time.svelte';
 
   let entries = $state<AuditEntry[]>([]);
   let cursor = $state<string | null>(null);

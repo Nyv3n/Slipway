@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Field, Icon, Skeleton, Status } from '@webmcp-kit/ui';
   // Discord message format editor with a live preview rendered by the server's formatter.
   import { formatBytes } from '../lib/browse';
   import {
@@ -12,10 +13,6 @@
     type PreviewView,
   } from '../lib/listeners';
   import { api } from '../lib/session.svelte';
-  import Field from '../ui/Field.svelte';
-  import Icon from '../ui/Icon.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
 
   let { form, format = $bindable() }: { form: ListenerForm; format: FormatForm } = $props();
 
@@ -144,7 +141,7 @@
             </article>
           {/each}
         {:else}
-          <Skeleton kind="block" count={1} label="Rendering the preview…" />
+          <Skeleton kind="rows" count={3} label="Rendering the preview…" />
         {/if}
       </section>
     </div>

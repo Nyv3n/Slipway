@@ -1,15 +1,10 @@
 <script lang="ts">
-  import { timeUntil, versionPath, type TrashView } from '../lib/admin';
-  import { confirmAction } from '../lib/confirm.svelte';
+  import { Button, Empty, PageHead, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
+  import { timeUntil } from '@webmcp-kit/ui/lib/time';
+  import { versionPath, type TrashView } from '../lib/admin';
+  import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
   import { api } from '../lib/session.svelte';
-  import { toast } from '../lib/toast.svelte';
-  import Button from '../ui/Button.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import PageHead from '../ui/PageHead.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Tag from '../ui/Tag.svelte';
-  import Time from '../ui/Time.svelte';
+  import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   let trash = $state<TrashView | null>(null);
   let error = $state('');

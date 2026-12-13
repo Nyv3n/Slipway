@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button, Field, PageHead, Skeleton, Status } from '@webmcp-kit/ui';
   import { untrack } from 'svelte';
   import ReleaseTriggers from '../components/ReleaseTriggers.svelte';
   import {
@@ -10,14 +11,9 @@
     type SettingsForm,
     type SettingsView,
   } from '../lib/admin';
-  import { confirmAction } from '../lib/confirm.svelte';
+  import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
   import type { Page } from '../lib/guide';
   import { api } from '../lib/session.svelte';
-  import Button from '../ui/Button.svelte';
-  import Field from '../ui/Field.svelte';
-  import PageHead from '../ui/PageHead.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
 
   type ProjectItem = { name: string; display_name: string };
 

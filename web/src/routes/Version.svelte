@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { Badge, Breadcrumb, Button, CopyButton, Empty, Icon, Skeleton, Status, Tag } from '@webmcp-kit/ui';
   import { untrack } from 'svelte';
-  import { openHelper } from '../lib/clipboard';
+  import { openHelper } from '../lib/helper';
   import {
     absoluteURL,
     actorLabel,
@@ -14,17 +15,8 @@
     type FileInfo,
     type Version,
   } from '../lib/browse';
-  import { href } from '../lib/router';
+  import { href } from '@webmcp-kit/ui/lib/router';
   import { api } from '../lib/session.svelte';
-  import Badge from '../ui/Badge.svelte';
-  import Breadcrumb from '../ui/Breadcrumb.svelte';
-  import Button from '../ui/Button.svelte';
-  import CopyButton from '../ui/CopyButton.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import Icon from '../ui/Icon.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Tag from '../ui/Tag.svelte';
 
   interface Props {
     project: string;
@@ -79,7 +71,7 @@
   <Status>{error}</Status>
   <div class="row"><Button icon="boxes" href={href()}>Back to projects</Button></div>
 {:else if !v}
-  <Skeleton kind="block" count={1} label="Loading version…" />
+  <Skeleton kind="rows" count={3} label="Loading version…" />
   <Skeleton kind="text" count={5} label="Loading changelog…" />
 {:else}
   <header class="band">

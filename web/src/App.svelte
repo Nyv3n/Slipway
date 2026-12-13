@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Badge, Button, ConfirmHost, Empty, Icon, Menu, PageHead, Skeleton, Tabs, ToastHost, type IconName } from '@webmcp-kit/ui';
   import SignIn from './components/SignIn.svelte';
   import Account from './routes/Account.svelte';
   import Guide from './routes/Guide.svelte';
@@ -13,21 +14,11 @@
   import Version from './routes/Version.svelte';
   import { initials } from './lib/account';
   import { current } from './lib/location.svelte';
-  import { href, pageTitle, routeLabel } from './lib/router';
+  import { routeLabel, routeTitle } from './lib/titles';
+  import { href } from '@webmcp-kit/ui/lib/router';
   import { loadSession, session, signOut } from './lib/session.svelte';
   import { setTheme, theme, type Theme } from './lib/theme.svelte';
-  import Badge from './ui/Badge.svelte';
-  import Button from './ui/Button.svelte';
-  import ConfirmHost from './ui/ConfirmHost.svelte';
-  import Empty from './ui/Empty.svelte';
-  import Icon from './ui/Icon.svelte';
-  import type { IconName } from './ui/icons';
   import Logo from './ui/Logo.svelte';
-  import Menu from './ui/Menu.svelte';
-  import PageHead from './ui/PageHead.svelte';
-  import Skeleton from './ui/Skeleton.svelte';
-  import Tabs from './ui/Tabs.svelte';
-  import ToastHost from './ui/ToastHost.svelte';
 
   type NavItem = { label: string; link: string; route: string; icon: IconName };
   const mainNav: NavItem[] = [
@@ -72,7 +63,7 @@
   });
 
   $effect(() => {
-    document.title = session.signedIn ? pageTitle(route) : 'Sign in · Slipway';
+    document.title = session.signedIn ? routeTitle(route) : 'Sign in · Slipway';
   });
 
   void loadSession();

@@ -1,19 +1,12 @@
 <script lang="ts">
+  import { Button, Empty, Field, Secret, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
   // Deploy tokens of a project, for maintainers: servers and CI read or publish with them.
   // A new token is shown once.
   import { daysLeft, deployTokenPath, deployTokensPath, type DeployToken, type NewDeployToken, type TokenScope } from '../lib/access';
   import { actorLabel } from '../lib/browse';
-  import { confirmAction } from '../lib/confirm.svelte';
+  import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
   import { api } from '../lib/session.svelte';
-  import { toast } from '../lib/toast.svelte';
-  import Button from '../ui/Button.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import Field from '../ui/Field.svelte';
-  import Secret from '../ui/Secret.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Tag from '../ui/Tag.svelte';
-  import Time from '../ui/Time.svelte';
+  import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   let { project }: { project: string } = $props();
 

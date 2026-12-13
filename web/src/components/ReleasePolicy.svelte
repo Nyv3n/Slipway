@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button, Empty, Field, Skeleton, Status } from '@webmcp-kit/ui';
   // A project's release policy: shown to everyone, editable by maintainers and admins.
   import { untrack } from 'svelte';
   import { actorLabel } from '../lib/browse';
@@ -14,12 +15,7 @@
     type TriggerView,
   } from '../lib/releasepolicy';
   import { api } from '../lib/session.svelte';
-  import { toast } from '../lib/toast.svelte';
-  import Button from '../ui/Button.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import Field from '../ui/Field.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
+  import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   let { project, canEdit }: { project: string; canEdit: boolean } = $props();
 

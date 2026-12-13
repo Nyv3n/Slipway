@@ -1,14 +1,10 @@
 <script lang="ts">
+  import { Empty, Pager, Skeleton, Status, Time } from '@webmcp-kit/ui';
   // The project's audit entries: who changed what, newest first.
   import { projectAuditPath, type AuditEntry } from '../lib/access';
   import { actorLabel } from '../lib/browse';
   import type { Page } from '../lib/guide';
   import { api } from '../lib/session.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import Pager from '../ui/Pager.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Time from '../ui/Time.svelte';
 
   let { project }: { project: string } = $props();
 

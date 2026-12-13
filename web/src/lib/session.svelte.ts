@@ -1,6 +1,6 @@
 // App-wide session: the website signs in through the identity provider (the server sets an HttpOnly
 // session cookie), so the page never sees a token. A 401 from any request means the session ended.
-import { ApiError, createClient } from './api/client';
+import { ApiError, createClient } from '@webmcp-kit/ui/lib/api';
 import { type Me, signInURL } from './account';
 
 const state = $state<{ me: Me | null; loading: boolean; reason: string }>({ me: null, loading: true, reason: '' });
@@ -10,6 +10,8 @@ export const api = createClient({
     if (state.me !== null) state.reason = reason;
     state.me = null;
   },
+  // Cookie requests carry no CSRF token until the server issues one with GET /me.
+  csrf: () => null,
 });
 
 /** load asks the server who is signed in; without a session the sign-in screen is shown. */

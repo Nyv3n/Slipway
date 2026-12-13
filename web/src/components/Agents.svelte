@@ -1,15 +1,10 @@
 <script lang="ts">
+  import { Button, Empty, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
   // The person's approved agents with revoke; admins see everyone's.
   import type { AgentView } from '../lib/agents';
-  import { confirmAction } from '../lib/confirm.svelte';
+  import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
   import { api } from '../lib/session.svelte';
-  import { toast } from '../lib/toast.svelte';
-  import Button from '../ui/Button.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Tag from '../ui/Tag.svelte';
-  import Time from '../ui/Time.svelte';
+  import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   let agents = $state<AgentView[] | null>(null);
   let error = $state('');

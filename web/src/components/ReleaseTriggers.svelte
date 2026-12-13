@@ -1,15 +1,11 @@
 <script lang="ts">
+  import { Button, Field, Skeleton, Status, Tag } from '@webmcp-kit/ui';
   // The shared release trigger catalog: authors and usage; edit and delete custom ones.
   import { actorLabel } from '../lib/browse';
-  import { confirmAction } from '../lib/confirm.svelte';
+  import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
   import { TRIGGERS_PATH, triggerPath, type TriggerView } from '../lib/releasepolicy';
   import { api } from '../lib/session.svelte';
-  import { toast } from '../lib/toast.svelte';
-  import Button from '../ui/Button.svelte';
-  import Field from '../ui/Field.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Tag from '../ui/Tag.svelte';
+  import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   let triggers = $state<TriggerView[] | null>(null);
   let error = $state('');

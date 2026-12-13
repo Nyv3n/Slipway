@@ -1,17 +1,10 @@
 <script lang="ts">
+  import { Badge, Empty, Field, PageHead, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
   import { roleIn } from '../lib/account';
   import { coverAngle, highlightParts, prereleases, projectInitials, type Project } from '../lib/browse';
   import type { Page } from '../lib/guide';
-  import { href } from '../lib/router';
+  import { href } from '@webmcp-kit/ui/lib/router';
   import { api, session } from '../lib/session.svelte';
-  import Badge from '../ui/Badge.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import Field from '../ui/Field.svelte';
-  import PageHead from '../ui/PageHead.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Tag from '../ui/Tag.svelte';
-  import Time from '../ui/Time.svelte';
 
   let projects = $state<Project[] | null>(null);
   let error = $state('');

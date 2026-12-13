@@ -1,14 +1,10 @@
 <script lang="ts">
+  import { Button, Icon, PageHead, Skeleton, Status } from '@webmcp-kit/ui';
   // Consent page of the OAuth flow: the signed-in person approves or denies an agent,
   // which then acts with their rights within the requested scope.
   import { consentQuery, isLocalRedirect, type ConsentRequest } from '../lib/agents';
-  import { href } from '../lib/router';
+  import { href } from '@webmcp-kit/ui/lib/router';
   import { api } from '../lib/session.svelte';
-  import Button from '../ui/Button.svelte';
-  import Icon from '../ui/Icon.svelte';
-  import PageHead from '../ui/PageHead.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
 
   const query = consentQuery(location.hash);
   let request = $state<ConsentRequest | null>(null);
@@ -89,7 +85,7 @@
     {/if}
   </div>
 {:else}
-  <Skeleton kind="block" count={1} label="Loading the request…" />
+  <Skeleton kind="rows" count={3} label="Loading the request…" />
 {/if}
 
 <style>

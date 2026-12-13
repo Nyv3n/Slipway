@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { ApiError } from '../lib/api/client';
+  import { Button, Empty, Field, PageHead, Pager, Skeleton, Status, Tabs, Tag } from '@webmcp-kit/ui';
+  import { ApiError } from '@webmcp-kit/ui/lib/api';
   import { actorLabel } from '../lib/browse';
   import {
     guidePath,
@@ -15,16 +16,7 @@
   } from '../lib/guide';
   import { canMaintain } from '../lib/account';
   import { api, session } from '../lib/session.svelte';
-  import { toast } from '../lib/toast.svelte';
-  import Button from '../ui/Button.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import Field from '../ui/Field.svelte';
-  import PageHead from '../ui/PageHead.svelte';
-  import Pager from '../ui/Pager.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Tabs from '../ui/Tabs.svelte';
-  import Tag from '../ui/Tag.svelte';
+  import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   type ProjectItem = { name: string; display_name: string };
 

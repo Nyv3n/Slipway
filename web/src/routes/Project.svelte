@@ -1,30 +1,18 @@
 <script lang="ts">
+  import { Badge, Breadcrumb, Button, Empty, Icon, PageHead, Pager, Skeleton, Status, Tabs, Tag, Time, type IconName } from '@webmcp-kit/ui';
   import { untrack } from 'svelte';
   import { CHANNELS, projectPath, versionsPath, type Channel, type Project, type Version } from '../lib/browse';
   import type { Page } from '../lib/guide';
-  import { href, hrefQuery } from '../lib/router';
+  import { href, hrefQuery } from '@webmcp-kit/ui/lib/router';
   import ProjectAdmin from '../components/ProjectAdmin.svelte';
   import ReleasePolicy from '../components/ReleasePolicy.svelte';
   import DeployTokens from '../components/DeployTokens.svelte';
   import Members from '../components/Members.svelte';
   import ProjectAudit from '../components/ProjectAudit.svelte';
   import { canMaintain } from '../lib/account';
-  import { confirmAction } from '../lib/confirm.svelte';
+  import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
   import { api, session } from '../lib/session.svelte';
-  import { toast } from '../lib/toast.svelte';
-  import Badge from '../ui/Badge.svelte';
-  import Breadcrumb from '../ui/Breadcrumb.svelte';
-  import Button from '../ui/Button.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import Icon from '../ui/Icon.svelte';
-  import type { IconName } from '../ui/icons';
-  import PageHead from '../ui/PageHead.svelte';
-  import Pager from '../ui/Pager.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Tabs from '../ui/Tabs.svelte';
-  import Tag from '../ui/Tag.svelte';
-  import Time from '../ui/Time.svelte';
+  import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   interface Props {
     name: string;

@@ -112,16 +112,6 @@ export function detailsText(details: Record<string, unknown>): string {
     .join(' · ');
 }
 
-/** timeUntil renders a future ISO time relative to now ("in 3 days", "in 5 hours", "due"). */
-export function timeUntil(iso: string, now: number = Date.now()): string {
-  const ms = new Date(iso).getTime() - now;
-  if (ms <= 0) return 'due';
-  const hours = Math.floor(ms / 3_600_000);
-  if (hours < 1) return 'in less than an hour';
-  if (hours < 48) return `in ${hours} hour${hours === 1 ? '' : 's'}`;
-  return `in ${Math.floor(hours / 24)} days`;
-}
-
 export function versionPath(project: string, version: string): string {
   return `/projects/${encodeURIComponent(project)}/versions/${encodeURIComponent(version)}`;
 }

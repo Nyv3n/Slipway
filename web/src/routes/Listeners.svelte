@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { Badge, Button, Empty, Field, Icon, Menu, PageHead, Pager, Secret, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
   import DiscordFormat from '../components/DiscordFormat.svelte';
-  import { confirmAction } from '../lib/confirm.svelte';
+  import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
   import type { Page } from '../lib/guide';
   import {
     attemptLabel,
@@ -22,20 +23,7 @@
     type ListenerView,
   } from '../lib/listeners';
   import { api } from '../lib/session.svelte';
-  import { toast } from '../lib/toast.svelte';
-  import Badge from '../ui/Badge.svelte';
-  import Button from '../ui/Button.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import Field from '../ui/Field.svelte';
-  import Icon from '../ui/Icon.svelte';
-  import Menu from '../ui/Menu.svelte';
-  import PageHead from '../ui/PageHead.svelte';
-  import Pager from '../ui/Pager.svelte';
-  import Secret from '../ui/Secret.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Tag from '../ui/Tag.svelte';
-  import Time from '../ui/Time.svelte';
+  import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   type ProjectItem = { name: string; display_name: string };
 

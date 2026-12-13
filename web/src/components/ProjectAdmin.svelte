@@ -1,13 +1,11 @@
 <script lang="ts">
+  import { Button, Field, Status } from '@webmcp-kit/ui';
   // Admin actions on a project: rename, project settings, delete (moves to the trash).
   import { type ProjectRef } from '../lib/admin';
-  import { confirmAction } from '../lib/confirm.svelte';
-  import { href, hrefQuery } from '../lib/router';
+  import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
+  import { href, hrefQuery } from '@webmcp-kit/ui/lib/router';
   import { api } from '../lib/session.svelte';
-  import { toast } from '../lib/toast.svelte';
-  import Button from '../ui/Button.svelte';
-  import Field from '../ui/Field.svelte';
-  import Status from '../ui/Status.svelte';
+  import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   interface Props {
     project: ProjectRef & { description?: string };

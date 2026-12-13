@@ -1,5 +1,5 @@
-// Reactive view of the current hash route. Pure matching lives in router.ts (unit-tested).
-import { matchRoute, routeQuery, type Route, type RouteDef } from './router';
+// Reactive view of the current hash route. Matching comes from the kit router.
+import { matchRoute, routeQuery, type Route, type RouteDef } from '@webmcp-kit/ui/lib/router';
 
 export const routes: readonly RouteDef[] = [
   { name: 'projects', pattern: '/' },
