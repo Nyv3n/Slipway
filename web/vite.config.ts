@@ -20,7 +20,6 @@ export default defineConfig({
   test: {
     // Pure modules run in node; component tests opt into jsdom with a @vitest-environment comment.
     environment: 'node',
-    include: ['tests/**/*.test.ts'],
     // Keep stylesheet contents in tests, so they can check the token rules in them.
     css: true,
   },
