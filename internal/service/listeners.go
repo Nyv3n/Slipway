@@ -34,6 +34,9 @@ type ListenerDeps struct {
 	// NewSecret creates a webhook signing secret; CheckSecret validates one supplied by the admin.
 	NewSecret   func() (string, error)
 	CheckSecret func(string) error
+	// CheckTarget refuses target URLs the egress guard would never connect to (non-public addresses,
+	// credentials in the URL); nil checks nothing beyond the URL rules.
+	CheckTarget func(ctx context.Context, rawURL string) error
 	Now         func() time.Time
 	// Previewer and Samples render draft Discord messages; nil disables previews.
 	Previewer ListenerPreviewer
@@ -77,7 +80,7 @@ type ListenerResult struct {
 	NewSecret string
 }
 
-func (s *Listeners) apply(l *domain.Listener, in ListenerInput, creating bool) error {
+func (s *Listeners) apply(ctx context.Context, l *domain.Listener, in ListenerInput, creating bool) error {
 	l.Name, l.Scope, l.Filter, l.IncludePrivate = in.Name, in.Scope, in.Filter, in.IncludePrivate
 	l.Settings.AttachmentLimit = in.AttachmentLimit
 	l.Settings.PublicBaseURL = strings.TrimRight(strings.TrimSpace(in.PublicBaseURL), "/")
@@ -95,6 +98,12 @@ func (s *Listeners) apply(l *domain.Listener, in ListenerInput, creating bool) e
 	}
 	if err := validateTarget(l.Kind, l.Settings.URL); err != nil {
 		return err
+	}
+	if in.URL != nil && s.d.CheckTarget != nil {
+		if err := s.d.CheckTarget(ctx, l.Settings.URL); err != nil {
+			return domain.Invalid(domain.ProblemInvalidInput, domain.RuleListenerURL, "settings.url", MaskURL(l.Settings.URL),
+				"url must reach a public address: "+err.Error()+". Deliveries never go to loopback, private, link-local or metadata addresses.")
+		}
 	}
 	if err := validateLinks(l.Settings); err != nil {
 		return err
@@ -179,7 +188,7 @@ func (s *Listeners) Create(ctx context.Context, p Principal, in ListenerInput) (
 		empty := ""
 		in.URL = &empty
 	}
-	if err := s.apply(&l, in, true); err != nil {
+	if err := s.apply(ctx, &l, in, true); err != nil {
 		return ListenerResult{}, err
 	}
 	sec, err := s.secret(&l, in, true)
@@ -203,7 +212,7 @@ func (s *Listeners) Update(ctx context.Context, p Principal, id int64, in Listen
 		return ListenerResult{}, domain.Invalid(domain.ProblemInvalidInput, domain.RuleListenerKind, "kind", in.Kind,
 			"A listener's kind cannot change; create a new listener instead.")
 	}
-	if err := s.apply(&l, in, false); err != nil {
+	if err := s.apply(ctx, &l, in, false); err != nil {
 		return ListenerResult{}, err
 	}
 	sec, err := s.secret(&l, in, false)

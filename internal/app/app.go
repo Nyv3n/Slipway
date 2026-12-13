@@ -24,6 +24,7 @@ import (
 	"github.com/Nyv3n/webmcp-kit/auth/secretbox"
 	"github.com/Nyv3n/webmcp-kit/auth/session"
 	"github.com/Nyv3n/webmcp-kit/auth/token"
+	"github.com/Nyv3n/webmcp-kit/egress"
 	"github.com/Nyv3n/webmcp-kit/httpx"
 	"github.com/Nyv3n/webmcp-kit/templates"
 
@@ -70,6 +71,9 @@ type Options struct {
 	Version string
 	WebFS   fs.FS // nil serves the fallback page
 	Now     func() time.Time
+	// AllowPrivateEgress lets listeners deliver to loopback and private addresses. Tests only: no
+	// setting enables it, so a running service always delivers to public addresses only.
+	AllowPrivateEgress bool
 }
 
 // New opens the data directory and builds the handler. Close releases resources.
@@ -111,15 +115,20 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	}
 	signal := &events.Signal{}
 	listeners := db.Listeners(box)
-	discordSender := discord.New(opt.Version, nil, func(sum [32]byte) (io.ReadCloser, error) { return blobs.Open(sum) })
+	// Deliveries go only to public addresses, checked at save time and again at connect time (no
+	// DNS rebinding), with no redirects and no proxy variables.
+	policy := egress.Policy{AllowHTTP: true, Allow: func(string) (bool, bool) { return true, opt.AllowPrivateEgress }}
+	outbound := egress.Client(policy).Transport
+	discordSender := discord.New(opt.Version, outbound, func(sum [32]byte) (io.ReadCloser, error) { return blobs.Open(sum) })
 	dispatcher := events.NewDispatcher(listeners, map[string]events.Sender{
-		domain.ListenerWebhook: webhook.New(opt.Version, nil, now),
+		domain.ListenerWebhook: webhook.New(opt.Version, outbound, now),
 		domain.ListenerDiscord: discordSender,
 	}, signal, events.Options{Now: now, Log: log})
 	hub := events.NewHub(db, signal, log)
 	listenerSvc := service.NewListeners(service.ListenerDeps{
 		Store: listeners, Tester: dispatcher, Notifier: signal, Now: opt.Now, Previewer: discordSender, Samples: db,
 		NewSecret: webhook.NewSecret, CheckSecret: func(s string) error { _, err := webhook.DecodeSecret(s); return err },
+		CheckTarget: func(ctx context.Context, raw string) error { return egress.Check(ctx, policy, raw) },
 	})
 
 	authz := service.NewAuthorizer(db)
