@@ -33,16 +33,6 @@ export interface NewDeployToken extends DeployToken {
   token: string;
 }
 
-export interface Account {
-  id: number;
-  email: string;
-  name: string;
-  admin: boolean;
-  disabled: boolean;
-  created_at: string;
-  last_login_at?: string;
-}
-
 export interface AuditEntry {
   id: number;
   at: string;

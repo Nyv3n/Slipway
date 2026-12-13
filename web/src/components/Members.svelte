@@ -6,7 +6,7 @@
   import { isLastMaintainer, memberPath, membersPath, sortMembers, validEmail, type Member } from '../lib/access';
   import { actorLabel } from '../lib/browse';
   import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
-  import { api } from '../lib/session.svelte';
+  import { api, session } from '../lib/session.svelte';
   import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   let { project, canEdit }: { project: string; canEdit: boolean } = $props();
@@ -16,6 +16,7 @@
   let emailError = $state('');
   let email = $state('');
   let role = $state<Role>('viewer');
+  let allowSignIn = $state(false);
   let busy = $state(false);
   let adding = $state(false);
 
@@ -50,6 +51,7 @@
   function startAdd() {
     email = '';
     role = 'viewer';
+    allowSignIn = false;
     emailError = '';
     adding = true;
   }
@@ -63,8 +65,9 @@
     }
     const who = email.trim();
     const as = role;
+    const body = allowSignIn ? { email: who, role: as, allow_sign_in: true } : { email: who, role: as };
     void act(async () => {
-      await api.post(membersPath(project), { email: who, role: as });
+      await api.post(membersPath(project), body);
       adding = false;
     }, `${who} added as ${as}.`);
   }
@@ -186,7 +189,13 @@
           </select>
         {/snippet}
       </Field>
+      {#if session.admin}
+        <label class="check">
+          <input type="checkbox" bind:checked={allowSignIn} disabled={busy} /> Also allow this person to sign in
+        </label>
+      {/if}
       <p class="field-help">
+        Members must be on the sign-in allow-list{session.admin ? '; tick the box to add them there too' : '; ask an admin to add new people'}.
         <strong>Viewers</strong> read the project; <strong>maintainers</strong> also publish, change its settings, members and
         deploy tokens. People who have not signed in yet are invited for 30 days.
       </p>

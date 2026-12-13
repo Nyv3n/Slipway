@@ -8,7 +8,7 @@ const TITLES: Record<string, string> = {
   settings: 'Settings',
   trash: 'Trash',
   audit: 'Audit log',
-  users: 'Users',
+  people: 'People',
   account: 'Account',
   authorize: 'Connect an agent',
   'not-found': 'Page not found',

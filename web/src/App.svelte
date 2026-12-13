@@ -8,11 +8,11 @@
   import Authorize from './routes/Authorize.svelte';
   import Guide from './routes/Guide.svelte';
   import Listeners from './routes/Listeners.svelte';
+  import People from './routes/People.svelte';
   import Project from './routes/Project.svelte';
   import Projects from './routes/Projects.svelte';
   import Settings from './routes/Settings.svelte';
   import Trash from './routes/Trash.svelte';
-  import Users from './routes/Users.svelte';
   import Version from './routes/Version.svelte';
   import { current } from './lib/location.svelte';
   import { routeTitle } from './lib/titles';
@@ -24,7 +24,7 @@
   ];
   const adminPages: { id: string; label: string; icon: IconName; href: string }[] = [
     { id: 'listeners', label: 'Listeners', icon: 'radio', href: href('listeners') },
-    { id: 'users', label: 'Users', icon: 'users', href: href('users') },
+    { id: 'people', label: 'People', icon: 'users', href: href('people') },
     { id: 'settings', label: 'Settings', icon: 'settings', href: href('settings') },
     { id: 'trash', label: 'Trash', icon: 'trash-2', href: href('trash') },
     { id: 'audit', label: 'Audit log', icon: 'history', href: href('audit') },
@@ -85,8 +85,8 @@
       <Guide />
     {:else if route.name === 'listeners'}
       <Listeners />
-    {:else if route.name === 'users'}
-      <Users />
+    {:else if route.name === 'people'}
+      <People />
     {:else if route.name === 'settings'}
       <Settings project={current.query.get('project') ?? ''} />
     {:else if route.name === 'trash'}

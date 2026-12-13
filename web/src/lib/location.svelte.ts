@@ -10,7 +10,7 @@ export const routes: readonly RouteDef[] = [
   { name: 'settings', pattern: '/settings' },
   { name: 'trash', pattern: '/trash' },
   { name: 'audit', pattern: '/audit' },
-  { name: 'users', pattern: '/users' },
+  { name: 'people', pattern: '/people' },
   { name: 'account', pattern: '/account' },
   { name: 'authorize', pattern: '/authorize' }, // OAuth consent (query after '?')
 ];

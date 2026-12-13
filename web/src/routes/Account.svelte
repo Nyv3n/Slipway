@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { Badge, Empty, PageHead, Tag } from '@webmcp-kit/ui';
+  import { AgentsList, Badge, Empty, PageHead, Tag } from '@webmcp-kit/ui';
   // The signed-in person: who they are, their projects and their agents.
-  import Agents from '../components/Agents.svelte';
   import { href } from '@webmcp-kit/ui/lib/router';
-  import { session } from '../lib/session.svelte';
+  import { api, session } from '../lib/session.svelte';
 
   const roles = $derived(Object.entries(session.me?.roles ?? {}).sort(([a], [b]) => a.localeCompare(b)));
 </script>
@@ -28,5 +27,5 @@
     {/if}
   </section>
 
-  <Agents />
+  <AgentsList client={api} />
 {/if}
