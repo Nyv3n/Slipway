@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/rules"
-	"publishermcp/internal/service"
+	"slipway/internal/domain"
+	"slipway/internal/rules"
+	"slipway/internal/service"
 )
 
 // VersionCheckView is the result of POST /preview/version (and the validate_version tool).

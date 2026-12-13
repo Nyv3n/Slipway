@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // PrincipalKind says who is calling.

@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"strings"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
-const problemTypeBase = "https://publisher.local/problems/"
+const problemTypeBase = "https://slipway.local/problems/"
 
 // Problem is an RFC 9457 problem document extended with the rule/value/suggestion fields that let
 // agents correct their input (constitution Principle V).
@@ -97,7 +97,7 @@ func WriteProblem(w http.ResponseWriter, r *http.Request, log *slog.Logger, err 
 		log.ErrorContext(r.Context(), "request failed", "error", err, "request_id", p.RequestID)
 	}
 	if p.Status == http.StatusUnauthorized {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="publisher"`)
+		w.Header().Set("WWW-Authenticate", `Bearer realm="slipway"`)
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.Header().Set("Cache-Control", "no-store")

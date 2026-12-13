@@ -17,9 +17,9 @@ import (
 	"strings"
 	"time"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/events"
-	"publishermcp/internal/events/webhook"
+	"slipway/internal/domain"
+	"slipway/internal/events"
+	"slipway/internal/events/webhook"
 )
 
 // OpenBlob opens a stored file by SHA-256 (the blob store); the caller closes it.
@@ -44,7 +44,7 @@ func New(version string, transport http.RoundTripper, open OpenBlob) *Sender {
 		client: &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}},
-		userAgent: "PublisherMCP/" + version,
+		userAgent: "Slipway/" + version,
 		open:      open,
 	}
 }

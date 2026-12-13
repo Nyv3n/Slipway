@@ -18,8 +18,8 @@ type BreakGlass struct {
 	set  bool
 }
 
-// NewBreakGlass reads the token from token (PUBLISHER_ADMIN_TOKEN) or else from file
-// (PUBLISHER_ADMIN_TOKEN_FILE). Without either, or when disabled, no token is accepted.
+// NewBreakGlass reads the token from token (SLIPWAY_ADMIN_TOKEN) or else from file
+// (SLIPWAY_ADMIN_TOKEN_FILE). Without either, or when disabled, no token is accepted.
 func NewBreakGlass(token, file string, disabled bool) (*BreakGlass, error) {
 	if token == "" && file != "" {
 		b, err := os.ReadFile(file) //nolint:gosec // G304: the operator names the secret file

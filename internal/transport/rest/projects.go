@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"publishermcp/internal/service"
+	"slipway/internal/service"
 )
 
 type handshakeRequest struct {

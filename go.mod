@@ -1,4 +1,4 @@
-module publishermcp
+module slipway
 
 go 1.27.4
 

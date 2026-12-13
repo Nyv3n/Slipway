@@ -3,7 +3,7 @@ package sqlite
 import (
 	"context"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // Settings returns the values set in one scope ("global" or "project:<name>").

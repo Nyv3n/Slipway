@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // EventReader reads committed events (implemented by storage/sqlite.DB).

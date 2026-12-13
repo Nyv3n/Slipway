@@ -8,9 +8,9 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/service"
-	"publishermcp/internal/transport/rest"
+	"slipway/internal/domain"
+	"slipway/internal/service"
+	"slipway/internal/transport/rest"
 )
 
 type changelogGuideInput struct {

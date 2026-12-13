@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Interactive, resumable Docker setup of PublisherMCP on Linux (see SETUP.md).
+# Interactive, resumable Docker setup of Slipway on Linux (see SETUP.md).
 # Windows: scripts/setup.ps1 does the same steps.
 #
 #   bash scripts/setup.sh [--mode local|local-oidc|team] [--yes] [--redo STEP|all] [--reset]
@@ -24,7 +24,7 @@ MODE="" YES=0 REDO="" RESET=0 NO_START=0 CONTAINER_INPUTS=0
 
 usage() {
   cat <<'EOF'
-Sets up PublisherMCP with Docker. Steps: docker, settings, inputs, images, config, start.
+Sets up Slipway with Docker. Steps: docker, settings, inputs, images, config, start.
 
   --mode MODE          local:      test instance on http://127.0.0.1:8484 with test people
                        local-oidc: this machine only (http://localhost:8484), sign-in through
@@ -115,7 +115,7 @@ confirm() {
 }
 
 v_mode() { case "$1" in local | local-oidc | team) return 0 ;; esac; warn "Answer local, local-oidc or team."; return 1; }
-v_host() { [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$ ]] || { warn "A host name like publisher.example.com, without https://."; return 1; }; }
+v_host() { [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$ ]] || { warn "A host name like slipway.example.com, without https://."; return 1; }; }
 v_issuer() { [[ "$1" =~ ^https://[^[:space:]]+$ ]] || { warn "The issuer URL starts with https://."; return 1; }; }
 v_required() { [ -n "$1" ] || { warn "This value is required."; return 1; }; }
 v_emails() { [[ -z "$1" || "$1" =~ ^[^@,[:space:]]+@[^@,[:space:]]+(,[^@,[:space:]]+@[^@,[:space:]]+)*$ ]] || { warn "Email addresses, separated by commas, without spaces."; return 1; }; }
@@ -238,7 +238,7 @@ step_settings() {
     if [ "$(state_get mode)" = team ]; then
       echo
       echo "    The address people will open, without https://. Its DNS entry must point at this server."
-      ask host "Public host name, for example publisher.example.com" "" v_host
+      ask host "Public host name, for example slipway.example.com" "" v_host
       redirect="https://$ANSWER/auth/callback"
     fi
     cat <<EOF
@@ -336,7 +336,7 @@ step_inputs() {
     else
       ok "Go modules: vendoring in a container"
       # go mod vendor replaces its output directory, so the parent is mounted, not the directory.
-      d run --rm -v "$ROOT:/src:ro" -v "$CACHE:/cache" -v publisher-setup-gomod:/go/pkg/mod -w /src \
+      d run --rm -v "$ROOT:/src:ro" -v "$CACHE:/cache" -v slipway-setup-gomod:/go/pkg/mod -w /src \
         -e GOFLAGS=-mod=mod -e GOTOOLCHAIN=local "$go_image" sh -c \
         "go mod vendor -o /cache/vendor && (chown -R $owner /cache/vendor 2>/dev/null || true)"
     fi
@@ -378,31 +378,31 @@ step_images() {
   store=$(state_get store_path)
   [ -d "$store" ] || die "The pnpm store is missing; run again with --redo inputs."
   version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
-  ok "Building publisher-mcp:dev (version $version); the first build takes a few minutes"
+  ok "Building slipway:dev (version $version); the first build takes a few minutes"
   d buildx build --platform linux/amd64 --load \
     --build-context "vendor=$CACHE/vendor" \
     --build-context "pnpmexe=$CACHE/pnpm" \
     --build-context "pnpmstore=$store" \
     --build-arg "VERSION=$version" \
-    -t publisher-mcp:dev .
+    -t slipway:dev .
   if [ "$(state_get mode)" = local ]; then
-    ok "Building publisher-devidp:dev (test sign-in provider)"
+    ok "Building slipway-devidp:dev (test sign-in provider)"
     d buildx build --platform linux/amd64 --load --target devidp \
       --build-context "vendor=$CACHE/vendor" \
-      -t publisher-devidp:dev .
+      -t slipway-devidp:dev .
   fi
 }
 
 env_content() {
   cat <<EOF
 # Written by scripts/setup.sh; change values by running it with --redo settings.
-$([ "$(state_get mode)" != team ] || echo "PUBLISHER_HOST=$(state_get host)")
-PUBLISHER_OIDC_ISSUER=$(state_get issuer)
-PUBLISHER_OIDC_CLIENT_ID=$(state_get client_id)
-PUBLISHER_ALLOWED_EMAILS=$(state_get allowed_emails)
-PUBLISHER_ALLOWED_DOMAINS=$(state_get allowed_domains)
-PUBLISHER_ALLOWED_GROUP=$(state_get allowed_group)
-PUBLISHER_ADMIN_EMAILS=$(state_get admin_emails)
+$([ "$(state_get mode)" != team ] || echo "SLIPWAY_HOST=$(state_get host)")
+SLIPWAY_OIDC_ISSUER=$(state_get issuer)
+SLIPWAY_OIDC_CLIENT_ID=$(state_get client_id)
+SLIPWAY_ALLOWED_EMAILS=$(state_get allowed_emails)
+SLIPWAY_ALLOWED_DOMAINS=$(state_get allowed_domains)
+SLIPWAY_ALLOWED_GROUP=$(state_get allowed_group)
+SLIPWAY_ADMIN_EMAILS=$(state_get admin_emails)
 EOF
 }
 
@@ -442,7 +442,7 @@ step_config() {
 wait_healthy() {
   local id status _
   for _ in $(seq 1 60); do
-    id=$(dc ps -q publisher 2>/dev/null || true)
+    id=$(dc ps -q slipway 2>/dev/null || true)
     status=starting
     if [ -n "$id" ]; then
       status=$(d inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$id" 2>/dev/null || echo starting)
@@ -468,8 +468,8 @@ step_start() {
   dc up -d
   ok "Waiting for the service to report healthy"
   if ! wait_healthy; then
-    dc logs --tail 30 publisher >&2 || true
-    die "The publisher did not become healthy; its last log lines are above (it names every missing or invalid setting)."
+    dc logs --tail 30 slipway >&2 || true
+    die "Slipway did not become healthy; its last log lines are above (it names every missing or invalid setting)."
   fi
 }
 
@@ -479,7 +479,7 @@ if [ "$RESET" = 1 ]; then
   ok "Forgot the saved answers and finished steps."
 fi
 
-echo "PublisherMCP setup (Docker). State: ${STATE#"$ROOT"/}"
+echo "Slipway setup (Docker). State: ${STATE#"$ROOT"/}"
 step docker "Docker" "" step_docker
 step settings "Settings" "" step_settings
 
@@ -487,8 +487,8 @@ MODE_NOW=$(state_get mode)
 step inputs "Build inputs" "" step_inputs
 
 IMAGE_STAMP=$(source_stamp)
-d image inspect publisher-mcp:dev >/dev/null 2>&1 || IMAGE_STAMP=""
-if [ "$MODE_NOW" = local ]; then d image inspect publisher-devidp:dev >/dev/null 2>&1 || IMAGE_STAMP=""; fi
+d image inspect slipway:dev >/dev/null 2>&1 || IMAGE_STAMP=""
+if [ "$MODE_NOW" = local ]; then d image inspect slipway-devidp:dev >/dev/null 2>&1 || IMAGE_STAMP=""; fi
 [ -n "$IMAGE_STAMP" ] || state_set done_images ""
 step images "Images" "$IMAGE_STAMP" step_images
 
@@ -499,16 +499,16 @@ echo
 if [ "$NO_START" = 1 ]; then
   ok "Everything is prepared."
 elif [ "$MODE_NOW" = local ]; then
-  ok "PublisherMCP runs at http://127.0.0.1:8484"
+  ok "Slipway runs at http://127.0.0.1:8484"
   echo "    Sign in as Alice (admin), Bob or Carol on the test sign-in page. Never expose this instance."
   echo "    Logs: docker compose -f compose.dev.yaml logs -f     Stop: docker compose -f compose.dev.yaml down"
 elif [ "$MODE_NOW" = local-oidc ]; then
-  ok "PublisherMCP runs at http://localhost:8484"
+  ok "Slipway runs at http://localhost:8484"
   echo "    The provider must list this redirect URI: http://localhost:8484/auth/callback"
   echo "    Sign in with one of: $(state_get admin_emails)"
   echo "    Logs: docker compose -f compose.local.yaml logs -f     Stop: docker compose -f compose.local.yaml down"
 else
-  ok "PublisherMCP runs at https://$(state_get host)/"
+  ok "Slipway runs at https://$(state_get host)/"
   echo "    Caddy needs ports 80 and 443 reachable to get the certificate; the first request can take a minute."
   echo "    Sign in with one of: $(state_get admin_emails)"
   echo "    Logs: docker compose logs -f     Stop: docker compose down"

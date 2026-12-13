@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // ReleasePolicy returns a project's release policy; ok is false when none is configured (FR-094).

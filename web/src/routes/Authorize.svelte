@@ -51,7 +51,7 @@
       <Icon name="bot" size={20} />
       <span>
         <strong>{request.client_name}</strong> wants to
-        <strong class="accent">{request.scope === 'read' ? 'read' : 'publish with'}</strong> PublisherMCP as you.
+        <strong class="accent">{request.scope === 'read' ? 'read' : 'publish with'}</strong> Slipway as you.
       </span>
     </p>
     {#if request.scope === 'read'}

@@ -10,9 +10,9 @@ import (
 	"net/http"
 	"time"
 
-	"publishermcp/internal/auth/oidc"
-	"publishermcp/internal/domain"
-	"publishermcp/internal/service"
+	"slipway/internal/auth/oidc"
+	"slipway/internal/domain"
+	"slipway/internal/service"
 )
 
 const maxJSONBody = 256 << 10

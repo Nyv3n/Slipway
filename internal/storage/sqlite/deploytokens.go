@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // CreateDeployToken stores a deploy token (by hash) with its audit entry.

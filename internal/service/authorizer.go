@@ -3,7 +3,7 @@ package service
 import (
 	"context"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // AccessStore is what the Authorizer reads.

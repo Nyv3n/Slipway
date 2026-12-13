@@ -5,8 +5,8 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/transport/rest"
+	"slipway/internal/domain"
+	"slipway/internal/transport/rest"
 )
 
 type lifecycleInput struct {

@@ -75,8 +75,8 @@ export function routeLabel(route: Route): string {
   return TITLES[route.name] ?? '';
 }
 
-/** pageTitle is the document title of a route ("my-plugin 1.2.0 · PublisherMCP"). */
-export function pageTitle(route: Route, app = 'PublisherMCP'): string {
+/** pageTitle is the document title of a route ("my-plugin 1.2.0 · Slipway"). */
+export function pageTitle(route: Route, app = 'Slipway'): string {
   const label = routeLabel(route);
   return label ? `${label} · ${app}` : app;
 }

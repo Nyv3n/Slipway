@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"time"
 
-	"publishermcp/internal/auth"
-	"publishermcp/internal/domain"
+	"slipway/internal/auth"
+	"slipway/internal/domain"
 )
 
 // BlobErrors are the blob store's sentinel errors, mapped to problem documents by Upload. They

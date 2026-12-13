@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"publishermcp/internal/auth"
-	"publishermcp/internal/domain"
+	"slipway/internal/auth"
+	"slipway/internal/domain"
 )
 
 // AccessManagementStore persists members, deploy tokens and visibility.

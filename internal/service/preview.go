@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // Preview implements the side-effect-free validation endpoints used before publishing.

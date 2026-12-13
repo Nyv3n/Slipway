@@ -15,7 +15,7 @@ export const EVENT_TYPES = [
 export const CHANNELS = ['release', 'rc', 'beta', 'alpha'] as const;
 
 /** Event types with a notice template (every type but version.published, plus the test message). */
-export const NOTICE_TYPES = [...EVENT_TYPES.slice(1), 'publisher.test'] as const;
+export const NOTICE_TYPES = [...EVENT_TYPES.slice(1), 'slipway.test'] as const;
 
 /** Placeholders Discord templates may use (FR-092). */
 export const RELEASE_PLACEHOLDERS = [

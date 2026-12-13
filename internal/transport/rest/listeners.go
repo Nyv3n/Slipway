@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"time"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/service"
+	"slipway/internal/domain"
+	"slipway/internal/service"
 )
 
 // ListenerFilterView is a listener's event filter; empty lists match everything.

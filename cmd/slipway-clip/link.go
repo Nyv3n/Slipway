@@ -10,12 +10,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"publishermcp/internal/auth"
-	"publishermcp/internal/domain"
+	"slipway/internal/auth"
+	"slipway/internal/domain"
 )
 
 // Scheme is the custom URL scheme the helper is registered for.
-const Scheme = "publishermcp"
+const Scheme = "slipway"
 
 // DefaultBaseURL is used when no config file exists.
 const DefaultBaseURL = "http://127.0.0.1:8484"
@@ -33,7 +33,7 @@ type Link struct {
 
 var errLink = errors.New("invalid link")
 
-// ParseLink strictly validates a publishermcp://copy link. Only the three documented keys are
+// ParseLink strictly validates a slipway://copy link. Only the three documented keys are
 // allowed, each exactly once; names follow the service's own grammar. Any host or path other than
 // "copy" is rejected: the link never decides where the helper fetches from.
 func ParseLink(raw string) (Link, error) {
@@ -74,7 +74,7 @@ func ParseLink(raw string) (Link, error) {
 	return l, nil
 }
 
-// Config is the helper's own configuration (%APPDATA%\PublisherMCP\clip.json).
+// Config is the helper's own configuration (%APPDATA%\Slipway\clip.json).
 type Config struct {
 	BaseURL string `json:"base_url"`
 }

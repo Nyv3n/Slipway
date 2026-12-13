@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"time"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/service"
+	"slipway/internal/domain"
+	"slipway/internal/service"
 )
 
 // ReleasePolicyView is a project's release policy (FR-094).

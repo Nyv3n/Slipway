@@ -6,7 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // Discord limits (https://discord.com/developers/docs/resources/message).
@@ -226,7 +226,7 @@ var noticeTexts = map[string]string{
 	"project.trashed":  "🗑️ Project %s was moved to the trash.",
 	"project.restored": "♻️ Project %s was restored.",
 	"project.deleted":  "❌ Project %s was deleted permanently.",
-	"publisher.test":   "✅ Test message from PublisherMCP for %s.",
+	"slipway.test":     "✅ Test message from Slipway for %s.",
 }
 
 // Notice is the one-line message for events other than version.published; the listener's notice

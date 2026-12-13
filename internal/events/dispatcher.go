@@ -11,7 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // Store is the dispatcher's persistence (implemented by storage/sqlite.Listeners).
@@ -315,9 +315,9 @@ func (d *Dispatcher) outcome(job domain.Delivery, res Result, now time.Time) dom
 // ErrUnknownKind is returned by Test for a listener kind without a sender.
 var ErrUnknownKind = errors.New("unknown listener kind")
 
-// Test sends a synthetic publisher.test event to l right now, without storing anything, and
+// Test sends a synthetic slipway.test event to l right now, without storing anything, and
 // returns the attempt (FR-078 test button). The event names the listener's project, or
-// "publisher" for a global listener.
+// "slipway" for a global listener.
 func (d *Dispatcher) Test(ctx context.Context, l domain.Listener) (domain.DeliveryAttempt, error) {
 	sender := d.senders[l.Kind]
 	if sender == nil {
@@ -329,7 +329,7 @@ func (d *Dispatcher) Test(ctx context.Context, l domain.Listener) (domain.Delive
 	}
 	project, ok := strings.CutPrefix(l.Scope, "project:")
 	if !ok {
-		project = "publisher"
+		project = "slipway"
 	}
 	e := TestEvent(id.String(), project, project, d.opt.Now())
 	start := d.opt.Now()

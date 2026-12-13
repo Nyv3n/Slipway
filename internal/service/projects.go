@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // Projects implements project registration.

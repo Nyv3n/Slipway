@@ -50,11 +50,11 @@
   --ch-alpha-text: oklch(0.545 0.100 338.0);
   --ch-alpha-solid: oklch(0.560 0.100 338.0);
   --ch-alpha-on-solid: oklch(1.000 0 0);
-  --publisher-subtle: oklch(0.965 0.019 196.0);
-  --publisher-border: oklch(0.860 0.043 196.0);
-  --publisher-text: oklch(0.520 0.085 196.0);
-  --publisher-solid: oklch(0.550 0.085 196.0);
-  --publisher-on-solid: oklch(1.000 0 0);
+  --slipway-subtle: oklch(0.965 0.019 196.0);
+  --slipway-border: oklch(0.860 0.043 196.0);
+  --slipway-text: oklch(0.520 0.085 196.0);
+  --slipway-solid: oklch(0.550 0.085 196.0);
+  --slipway-on-solid: oklch(1.000 0 0);
   --atlas-subtle: oklch(0.965 0.022 240.4);
   --atlas-border: oklch(0.860 0.056 240.2);
   --atlas-text: oklch(0.514 0.111 240.2);
@@ -107,11 +107,11 @@
     --ch-alpha-text: oklch(0.720 0.100 338.0);
     --ch-alpha-solid: oklch(0.720 0.100 338.0);
     --ch-alpha-on-solid: oklch(0.175 0.026 217.0);
-    --publisher-subtle: oklch(0.265 0.026 196.0);
-    --publisher-border: oklch(0.400 0.043 196.0);
-    --publisher-text: oklch(0.720 0.085 196.0);
-    --publisher-solid: oklch(0.720 0.085 196.0);
-    --publisher-on-solid: oklch(0.175 0.026 217.0);
+    --slipway-subtle: oklch(0.265 0.026 196.0);
+    --slipway-border: oklch(0.400 0.043 196.0);
+    --slipway-text: oklch(0.720 0.085 196.0);
+    --slipway-solid: oklch(0.720 0.085 196.0);
+    --slipway-on-solid: oklch(0.175 0.026 217.0);
     --atlas-subtle: oklch(0.265 0.033 240.2);
     --atlas-border: oklch(0.400 0.056 240.2);
     --atlas-text: oklch(0.824 0.094 240.4);
@@ -164,11 +164,11 @@
   --ch-alpha-text: oklch(0.720 0.100 338.0);
   --ch-alpha-solid: oklch(0.720 0.100 338.0);
   --ch-alpha-on-solid: oklch(0.175 0.026 217.0);
-  --publisher-subtle: oklch(0.265 0.026 196.0);
-  --publisher-border: oklch(0.400 0.043 196.0);
-  --publisher-text: oklch(0.720 0.085 196.0);
-  --publisher-solid: oklch(0.720 0.085 196.0);
-  --publisher-on-solid: oklch(0.175 0.026 217.0);
+  --slipway-subtle: oklch(0.265 0.026 196.0);
+  --slipway-border: oklch(0.400 0.043 196.0);
+  --slipway-text: oklch(0.720 0.085 196.0);
+  --slipway-solid: oklch(0.720 0.085 196.0);
+  --slipway-on-solid: oklch(0.175 0.026 217.0);
   --atlas-subtle: oklch(0.265 0.033 240.2);
   --atlas-border: oklch(0.400 0.056 240.2);
   --atlas-text: oklch(0.824 0.094 240.4);
@@ -176,14 +176,14 @@
   --atlas-on-solid: oklch(0.175 0.026 217.0);
 }
 
-/* The site accent: PublisherMCP uses the deep teal (shared-palette.md section 4). */
+/* The site accent: Slipway uses the deep teal (shared-palette.md section 4). */
 :root {
-  --accent-subtle: var(--publisher-subtle);
-  --accent-border: var(--publisher-border);
-  --accent-text: var(--publisher-text);
-  --accent-solid: var(--publisher-solid);
-  --accent-on-solid: var(--publisher-on-solid);
-  --focus: var(--publisher-text);
+  --accent-subtle: var(--slipway-subtle);
+  --accent-border: var(--slipway-border);
+  --accent-text: var(--slipway-text);
+  --accent-solid: var(--slipway-solid);
+  --accent-on-solid: var(--slipway-on-solid);
+  --focus: var(--slipway-text);
 }
 
 /* Type, space, shape, depth and motion (design-guide.md section 12). */

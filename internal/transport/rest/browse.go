@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/service"
+	"slipway/internal/domain"
+	"slipway/internal/service"
 )
 
 func (a *API) registerBrowse() {

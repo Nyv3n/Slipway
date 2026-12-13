@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 const guideCols = "scope, rev, text, author, note, base_rev, created_at"

@@ -1,4 +1,4 @@
-# PublisherMCP
+# Slipway
 
 A small self-hosted service for a team that publishes, versions and indexes build artifacts (for
 example plugin jars) together with human-written changelogs. Coding agents publish through MCP;
@@ -38,10 +38,10 @@ You need a server with Docker, a DNS name pointing at it (ports 80 and 443 reach
 get a certificate) and an OpenID Connect provider (Google Workspace, Microsoft Entra ID, Keycloak,
 Authentik, ...).
 
-1. **Register PublisherMCP at your provider** as a web application (confidential client) with the
+1. **Register Slipway at your provider** as a web application (confidential client) with the
    redirect URI `https://<your host>/auth/callback` and the scopes `openid email profile`. Note the
    issuer URL, client ID and client secret. To allow people by group, make the provider put a
-   `groups` claim into the ID token (or set `PUBLISHER_OIDC_GROUPS_CLAIM`).
+   `groups` claim into the ID token (or set `SLIPWAY_OIDC_GROUPS_CLAIM`).
 2. **Build the image** (offline, see [Building from source](#building-from-source)) and copy it to
    the server, or build there:
    ```powershell
@@ -59,14 +59,14 @@ Authentik, ...).
 5. **Start**: `docker compose up -d`, then open `https://<your host>/` and sign in as an admin. The
    service refuses to start and names every missing or invalid setting; see `docker compose logs`.
 
-Only Caddy is reachable from outside; it adds HSTS and forwards the client address, which the
-publisher trusts from the Docker network only. Health: `GET /api/v1/healthz` (process up) and
-`GET /api/v1/readyz` (database reachable); the image's `HEALTHCHECK` runs `/publisher healthcheck`.
+Only Caddy is reachable from outside; it adds HSTS and forwards the client address, which
+Slipway trusts from the Docker network only. Health: `GET /api/v1/healthz` (process up) and
+`GET /api/v1/readyz` (database reachable); the image's `HEALTHCHECK` runs `/slipway healthcheck`.
 
-**Backups.** Everything is in the `publisher_data` volume: `publisher.db` (with `-wal`/`-shm`),
-`blobs/` and `secret.key` (needed to read listener secrets). For a consistent copy, stop the
-publisher briefly (`docker compose stop publisher`), copy the volume, start it again; or copy the
-database online with `sqlite3 publisher.db ".backup backup.db"` and then `blobs/` and `secret.key`.
+**Backups.** Everything is in the `slipway_data` volume: `slipway.db` (with `-wal`/`-shm`),
+`blobs/` and `secret.key` (needed to read listener secrets). For a consistent copy, stop
+Slipway briefly (`docker compose stop slipway`), copy the volume, start it again; or copy the
+database online with `sqlite3 slipway.db ".backup backup.db"` and then `blobs/` and `secret.key`.
 Restore by putting the files back into an empty volume.
 
 **Updating.** Build the new image, `docker compose up -d`; database migrations run at start.
@@ -75,14 +75,14 @@ and get a pending maintainer invitation for the first admin email, and old proje
 working for 90 days as `publish` deploy tokens (replace them under Deploy tokens).
 
 **Break-glass admin token.** For emergencies when sign-in is broken you can set
-`PUBLISHER_ADMIN_TOKEN` (or `_FILE`, at least 32 characters) and send it as
+`SLIPWAY_ADMIN_TOKEN` (or `_FILE`, at least 32 characters) and send it as
 `Authorization: Bearer ...` to the REST API or MCP endpoint. It is never generated; leave it unset
-normally, or set `PUBLISHER_ADMIN_TOKEN_DISABLED=true`.
+normally, or set `SLIPWAY_ADMIN_TOKEN_DISABLED=true`.
 
 ## People, projects and roles
 
 - **Sign-in.** Anyone on the allow-list gets an account at the first sign-in; admins come from
-  `PUBLISHER_ADMIN_EMAILS` and can make others admins under **Users**, where they also disable
+  `SLIPWAY_ADMIN_EMAILS` and can make others admins under **Users**, where they also disable
   people (ending their sessions and agents at once) and see projects that lost their last
   maintainer. Sessions last 12 hours idle, 7 days at most.
 - **Projects** are *internal* (every signed-in person reads them) or *private* (members and admins
@@ -97,18 +97,18 @@ normally, or set `PUBLISHER_ADMIN_TOKEN_DISABLED=true`.
 ## Connect an agent
 
 ```powershell
-claude mcp add --transport http --scope user publisher https://publisher.example.com/mcp
+claude mcp add --transport http --scope user slipway https://slipway.example.com/mcp
 ```
 
 The endpoint requires authorization (OAuth, as the MCP specification defines). The first time,
-Claude Code shows the server as needing authentication: run `/mcp`, choose **publisher** →
+Claude Code shows the server as needing authentication: run `/mcp`, choose **slipway** →
 **Authenticate**. Your browser opens the **Connect an agent** page; sign in and click **Allow**.
 The agent then acts with *your* rights, limited to the requested scope (`read` or `publish`): it
 publishes only to projects you maintain. Claude Code stores and refreshes the tokens itself; agents
 never see a secret. Your agents are listed on your account page (click your name), where you
 revoke them.
 
-Then, in a project folder, ask the agent for example: *"Register this project with the publisher and
+Then, in a project folder, ask the agent for example: *"Register this project with Slipway and
 publish the built jar as 1.0.0-beta.1."* The server's instructions and tools tell the agent the
 workflow:
 
@@ -126,7 +126,7 @@ workflow:
    the agent runs them, then `publish_commit` publishes atomically and returns the version URL.
 
 Versions follow `<release>.<major>.<minor>[-alpha|-beta|-rc[.<n>]][+<build>]`; the rules are served
-as MCP resources (`publisher://rules/versioning`, `…/changelog-format`, `…/workflow`) and at
+as MCP resources (`slipway://rules/versioning`, `…/changelog-format`, `…/workflow`) and at
 `/api/v1/rules/{topic}`. Invalid versions are rejected with the broken rule and a suggestion.
 
 Other tools: `validate_version`, `get_rules`, `list_projects`, `list_versions`, `get_version`,
@@ -141,8 +141,8 @@ Maintainers create deploy tokens on the project page (**Deploy tokens**): a name
 days (default 90). The token (`pmd_...`) is shown once. Use it with the REST API:
 
 ```powershell
-curl.exe -H "Authorization: Bearer $env:PUBLISHER_TOKEN" https://publisher.example.com/api/v1/projects/my-plugin/versions
-curl.exe -OJ -H "Authorization: Bearer $env:PUBLISHER_TOKEN" https://publisher.example.com/api/v1/projects/my-plugin/versions/1.2.0/files/my-plugin-1.2.0.jar
+curl.exe -H "Authorization: Bearer $env:SLIPWAY_TOKEN" https://slipway.example.com/api/v1/projects/my-plugin/versions
+curl.exe -OJ -H "Authorization: Bearer $env:SLIPWAY_TOKEN" https://slipway.example.com/api/v1/projects/my-plugin/versions/1.2.0/files/my-plugin-1.2.0.jar
 ```
 
 Tokens work only for their project and only on REST; revoke them on the project page.
@@ -153,50 +153,50 @@ Optional. With it, "Copy file" on a version page puts the file itself on the cli
 pasted into Explorer, Discord or a server panel.
 
 ```powershell
-go build -trimpath -ldflags "-H windowsgui" -o bin/publisher-clip.exe ./cmd/publisher-clip
-.\bin\publisher-clip.exe install     # per user, no admin rights; "uninstall" removes it
+go build -trimpath -ldflags "-H windowsgui" -o bin/slipway-clip.exe ./cmd/slipway-clip
+.\bin\slipway-clip.exe install     # per user, no admin rights; "uninstall" removes it
 ```
 
-It registers the `publishermcp://` link scheme under `HKCU`. Set your server's address once in
-`%APPDATA%\PublisherMCP\clip.json`, for example `{"base_url": "https://publisher.example.com"}`;
+It registers the `slipway://` link scheme under `HKCU`. Set your server's address once in
+`%APPDATA%\Slipway\clip.json`, for example `{"base_url": "https://slipway.example.com"}`;
 the helper fetches only from there, never from a host in the link. On "Copy file" the website asks
 for a download link that works once, for 60 seconds, with your rights, and hands it to the helper.
 Downloads are verified against the SHA-256 in the link and the server's ETag; the last 10 files are
-cached in `%LOCALAPPDATA%\PublisherMCP\clip-cache`, the log is `%LOCALAPPDATA%\PublisherMCP\clip.log`.
+cached in `%LOCALAPPDATA%\Slipway\clip-cache`, the log is `%LOCALAPPDATA%\Slipway\clip.log`.
 
 ## Configuration
 
-Precedence: environment variable > JSON file > default. The JSON file is `PUBLISHER_CONFIG` or
-`<data dir>/publisher.json` (optional; unknown keys are rejected; secrets are environment or file
+Precedence: environment variable > JSON file > default. The JSON file is `SLIPWAY_CONFIG` or
+`<data dir>/slipway.json` (optional; unknown keys are rejected; secrets are environment or file
 only). The first five rows are required.
 
 | Environment variable | JSON key | Default | Meaning |
 |---|---|---|---|
-| `PUBLISHER_PUBLIC_BASE_URL` | `public_base_url` | — | the service's URL, `https://...` (`http://` only on loopback for development); base of every link and the only accepted `Host` besides loopback names |
-| `PUBLISHER_OIDC_ISSUER` | `oidc_issuer` | — | OpenID Connect issuer URL |
-| `PUBLISHER_OIDC_CLIENT_ID` | `oidc_client_id` | — | client ID at the provider |
-| `PUBLISHER_OIDC_CLIENT_SECRET` / `_FILE` | — | — | client secret, or a file containing it (Docker secrets) |
-| `PUBLISHER_ALLOWED_EMAILS` / `_DOMAINS` / `_GROUP` | `allowed_emails` / `allowed_domains` / `allowed_group` | — | who may sign in (at least one; comma-separated) |
-| `PUBLISHER_ADMIN_EMAILS` | `admin_emails` | — | initial admins (at least one) |
-| `PUBLISHER_OIDC_GROUPS_CLAIM` | `oidc_groups_claim` | `groups` | ID token claim checked against the allowed group |
-| `PUBLISHER_TRUSTED_PROXIES` | `trusted_proxies` | loopback, `172.16.0.0/12` | addresses/CIDRs whose `X-Forwarded-For`/`-Proto` are believed |
-| `PUBLISHER_SESSION_IDLE` / `_MAX` | `session_idle` / `session_max` | `12h` / `168h` | website session lifetimes |
-| `PUBLISHER_LISTEN_ADDR` | `listen_addr` | `0.0.0.0:8484` | listen address inside the container |
-| `PUBLISHER_DATA_DIR` | `data_dir` | `/data` | database, files, key |
-| `PUBLISHER_MAX_FILE_SIZE` | `max_file_size` | `536870912` (512 MiB) | default size limit per file; overridable in settings |
-| `PUBLISHER_UPLOAD_TTL` | `upload_ttl` | `1h` | how long an upload session stays open (≥ 1m) |
-| `PUBLISHER_RATE_LIMIT` | `rate_limit` | `20` | requests per second per client address (uploads not counted) |
-| `PUBLISHER_RATE_BURST` | `rate_burst` | `40` | burst size, ≥ rate limit |
-| `PUBLISHER_LOG_LEVEL` | `log_level` | `info` | `debug`, `info`, `warn`, `error` (JSON logs on stdout) |
-| `PUBLISHER_ADMIN_TOKEN` / `_FILE` | — | unset | optional break-glass admin token (≥ 32 characters) |
-| `PUBLISHER_ADMIN_TOKEN_DISABLED` | — | `false` | ignore a configured break-glass token |
+| `SLIPWAY_PUBLIC_BASE_URL` | `public_base_url` | — | the service's URL, `https://...` (`http://` only on loopback for development); base of every link and the only accepted `Host` besides loopback names |
+| `SLIPWAY_OIDC_ISSUER` | `oidc_issuer` | — | OpenID Connect issuer URL |
+| `SLIPWAY_OIDC_CLIENT_ID` | `oidc_client_id` | — | client ID at the provider |
+| `SLIPWAY_OIDC_CLIENT_SECRET` / `_FILE` | — | — | client secret, or a file containing it (Docker secrets) |
+| `SLIPWAY_ALLOWED_EMAILS` / `_DOMAINS` / `_GROUP` | `allowed_emails` / `allowed_domains` / `allowed_group` | — | who may sign in (at least one; comma-separated) |
+| `SLIPWAY_ADMIN_EMAILS` | `admin_emails` | — | initial admins (at least one) |
+| `SLIPWAY_OIDC_GROUPS_CLAIM` | `oidc_groups_claim` | `groups` | ID token claim checked against the allowed group |
+| `SLIPWAY_TRUSTED_PROXIES` | `trusted_proxies` | loopback, `172.16.0.0/12` | addresses/CIDRs whose `X-Forwarded-For`/`-Proto` are believed |
+| `SLIPWAY_SESSION_IDLE` / `_MAX` | `session_idle` / `session_max` | `12h` / `168h` | website session lifetimes |
+| `SLIPWAY_LISTEN_ADDR` | `listen_addr` | `0.0.0.0:8484` | listen address inside the container |
+| `SLIPWAY_DATA_DIR` | `data_dir` | `/data` | database, files, key |
+| `SLIPWAY_MAX_FILE_SIZE` | `max_file_size` | `536870912` (512 MiB) | default size limit per file; overridable in settings |
+| `SLIPWAY_UPLOAD_TTL` | `upload_ttl` | `1h` | how long an upload session stays open (≥ 1m) |
+| `SLIPWAY_RATE_LIMIT` | `rate_limit` | `20` | requests per second per client address (uploads not counted) |
+| `SLIPWAY_RATE_BURST` | `rate_burst` | `40` | burst size, ≥ rate limit |
+| `SLIPWAY_LOG_LEVEL` | `log_level` | `info` | `debug`, `info`, `warn`, `error` (JSON logs on stdout) |
+| `SLIPWAY_ADMIN_TOKEN` / `_FILE` | — | unset | optional break-glass admin token (≥ 32 characters) |
+| `SLIPWAY_ADMIN_TOKEN_DISABLED` | — | `false` | ignore a configured break-glass token |
 
 Runtime settings are changed on the website (Settings, admins) or via `PUT /api/v1/settings`,
 globally and per project (a project value wins over the global one, which wins over the default):
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `max_file_size` | `PUBLISHER_MAX_FILE_SIZE` | largest single file of a publish |
+| `max_file_size` | `SLIPWAY_MAX_FILE_SIZE` | largest single file of a publish |
 | `keep_last.alpha` / `.beta` / `.rc` / `.release` | `0` (keep all) | versions kept per channel |
 | `auto_prune` | `false` | on publish, move versions beyond `keep_last` to the trash |
 | `trash_days` | `14` | how long trashed versions and projects stay restorable (1–3650) |
@@ -262,11 +262,11 @@ Then everything builds offline:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File ./scripts/dev.ps1 all      # fmt, vet, lint, tests, web checks, builds
-powershell -ExecutionPolicy Bypass -File ./scripts/dev.ps1 docker   # images publisher-mcp:dev and publisher-devidp:dev
+powershell -ExecutionPolicy Bypass -File ./scripts/dev.ps1 docker   # images slipway:dev and slipway-devidp:dev
 ```
 
 Without Docker: `dev.ps1 web` builds the website into `web/dist`, then
-`go build -tags embedweb -o bin/publisher.exe ./cmd/publisher` embeds it into one binary.
+`go build -tags embedweb -o bin/slipway.exe ./cmd/slipway` embeds it into one binary.
 
 ## Development
 

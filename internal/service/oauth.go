@@ -10,8 +10,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"publishermcp/internal/auth"
-	"publishermcp/internal/domain"
+	"slipway/internal/auth"
+	"slipway/internal/domain"
 )
 
 // OAuth lifetimes (FR-096).

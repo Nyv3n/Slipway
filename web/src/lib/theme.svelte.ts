@@ -2,7 +2,7 @@
 // UI preference, so it may live in localStorage (nothing secret is ever stored there).
 
 export type Theme = 'system' | 'light' | 'dark';
-const KEY = 'publishermcp.theme';
+const KEY = 'slipway.theme';
 
 /** parseTheme accepts only the three known values; anything else means "system". */
 export function parseTheme(raw: string | null | undefined): Theme {

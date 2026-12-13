@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/service"
+	"slipway/internal/domain"
+	"slipway/internal/service"
 )
 
 // ProjectPatchInput is the body of PATCH /projects/{project}.

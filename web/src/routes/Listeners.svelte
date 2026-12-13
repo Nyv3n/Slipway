@@ -223,7 +223,7 @@
             bind:value={f.url}
             type="url"
             required={creating}
-            placeholder={creating ? (f.kind === 'discord' ? 'https://discord.com/api/webhooks/…' : 'https://example.com/hooks/publisher') : ''}
+            placeholder={creating ? (f.kind === 'discord' ? 'https://discord.com/api/webhooks/…' : 'https://example.com/hooks/slipway') : ''}
             autocomplete="off"
           />
         {/snippet}
@@ -296,7 +296,7 @@
           {#snippet children({ id })}<input {id} class="input" type="number" bind:value={f.attachmentMiB} min="0" max="500" step="0.5" />{/snippet}
         </Field>
         <Field label="Public base URL for links (optional)">
-          {#snippet children({ id })}<input {id} class="input" bind:value={f.publicBaseURL} type="url" placeholder="https://publisher.example.com" />{/snippet}
+          {#snippet children({ id })}<input {id} class="input" bind:value={f.publicBaseURL} type="url" placeholder="https://slipway.example.com" />{/snippet}
         </Field>
       </div>
       <DiscordFormat form={f} bind:format={f.format} />

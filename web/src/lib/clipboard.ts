@@ -30,7 +30,7 @@ function legacyCopy(text: string, doc: Document): void {
   }
 }
 
-/** openHelper hands a publishermcp:// link to the clipboard helper registered with Windows. */
+/** openHelper hands a slipway:// link to the clipboard helper registered with Windows. */
 export function openHelper(link: string, win: Window = window): void {
   win.location.href = link;
 }

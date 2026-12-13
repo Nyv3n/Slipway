@@ -8,8 +8,8 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/rules"
+	"slipway/internal/domain"
+	"slipway/internal/rules"
 )
 
 // maxRequestBody bounds a single MCP request. Artifacts never travel through MCP (they are streamed
@@ -26,8 +26,8 @@ type Server struct {
 // NewServer creates the MCP server with the agent-facing instructions.
 func NewServer(version string, log *slog.Logger) *Server {
 	s := sdk.NewServer(&sdk.Implementation{
-		Name:    "publishermcp",
-		Title:   "PublisherMCP",
+		Name:    "slipway",
+		Title:   "Slipway",
 		Version: version,
 	}, &sdk.ServerOptions{
 		Instructions: rules.Instructions(),

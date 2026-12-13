@@ -6,7 +6,7 @@ import (
 )
 
 // BaseURL returns the base for links handed to the local agent: the configured
-// PUBLISHER_LOCAL_BASE_URL if set, otherwise the scheme and Host the caller used to reach the
+// SLIPWAY_LOCAL_BASE_URL if set, otherwise the scheme and Host the caller used to reach the
 // service (already checked against the Host allow-list by the transport). This keeps links correct
 // when the container port is published on another host port, and never leaks the container's
 // internal listen address.

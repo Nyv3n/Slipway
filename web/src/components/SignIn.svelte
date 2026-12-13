@@ -9,7 +9,7 @@
   <section class="signin" aria-labelledby="signin-title">
     <div class="edge" aria-hidden="true"></div>
     <div class="stack body">
-      <div class="row brand"><Logo size={28} /><h1 id="signin-title">PublisherMCP</h1></div>
+      <div class="row brand"><Logo size={28} /><h1 id="signin-title">Slipway</h1></div>
       <p>
         <strong>Builds and changelogs</strong> of your team's projects. Sign in with your organization account to continue.
       </p>

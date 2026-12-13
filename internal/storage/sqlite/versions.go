@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 const versionKeyWhere = "v.rel = ? AND v.maj = ? AND v.min = ? AND v.channel_rank = ? AND v.channel_num = ?"

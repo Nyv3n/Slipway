@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 const triggerColumns = `SELECT name, description, created_at, created_by, updated_at, updated_by FROM release_trigger`

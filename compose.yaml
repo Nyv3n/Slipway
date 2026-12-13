@@ -1,20 +1,20 @@
-# PublisherMCP for a small team: the publisher behind Caddy, which terminates TLS
+# Slipway for a small team: Slipway behind Caddy, which terminates TLS
 # (README "Hosting for a team"). Copy .env.example to .env, fill it in, put the OIDC client secret
 # into secrets/oidc_client_secret, then: docker compose up -d
-name: publisher
+name: slipway
 services:
-  publisher:
-    image: publisher-mcp:dev # built offline with scripts/dev.ps1 docker
+  slipway:
+    image: slipway:dev # built offline with scripts/dev.ps1 docker
     restart: unless-stopped
     environment:
-      PUBLISHER_PUBLIC_BASE_URL: https://${PUBLISHER_HOST:?set PUBLISHER_HOST in .env}
-      PUBLISHER_OIDC_ISSUER: ${PUBLISHER_OIDC_ISSUER:?set PUBLISHER_OIDC_ISSUER in .env}
-      PUBLISHER_OIDC_CLIENT_ID: ${PUBLISHER_OIDC_CLIENT_ID:?set PUBLISHER_OIDC_CLIENT_ID in .env}
-      PUBLISHER_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
-      PUBLISHER_ALLOWED_EMAILS: ${PUBLISHER_ALLOWED_EMAILS:-}
-      PUBLISHER_ALLOWED_DOMAINS: ${PUBLISHER_ALLOWED_DOMAINS:-}
-      PUBLISHER_ALLOWED_GROUP: ${PUBLISHER_ALLOWED_GROUP:-}
-      PUBLISHER_ADMIN_EMAILS: ${PUBLISHER_ADMIN_EMAILS:?set PUBLISHER_ADMIN_EMAILS in .env}
+      SLIPWAY_PUBLIC_BASE_URL: https://${SLIPWAY_HOST:?set SLIPWAY_HOST in .env}
+      SLIPWAY_OIDC_ISSUER: ${SLIPWAY_OIDC_ISSUER:?set SLIPWAY_OIDC_ISSUER in .env}
+      SLIPWAY_OIDC_CLIENT_ID: ${SLIPWAY_OIDC_CLIENT_ID:?set SLIPWAY_OIDC_CLIENT_ID in .env}
+      SLIPWAY_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+      SLIPWAY_ALLOWED_EMAILS: ${SLIPWAY_ALLOWED_EMAILS:-}
+      SLIPWAY_ALLOWED_DOMAINS: ${SLIPWAY_ALLOWED_DOMAINS:-}
+      SLIPWAY_ALLOWED_GROUP: ${SLIPWAY_ALLOWED_GROUP:-}
+      SLIPWAY_ADMIN_EMAILS: ${SLIPWAY_ADMIN_EMAILS:?set SLIPWAY_ADMIN_EMAILS in .env}
     secrets:
       - oidc_client_secret
     volumes:
@@ -25,16 +25,16 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     networks: [internal]
-    # No published port: only Caddy reaches the publisher.
+    # No published port: only Caddy reaches Slipway.
 
   caddy:
     # Caddy 2.11.9 (2026-11-05; fixes CVE-2026-27585..27590, -45692, -77281, -55458). Pin the digest
     # after pulling: docker image inspect --format "{{index .RepoDigests 0}}" caddy:2.11.9-alpine
     image: caddy:2.11.9-alpine
     restart: unless-stopped
-    depends_on: [publisher]
+    depends_on: [slipway]
     environment:
-      PUBLISHER_HOST: ${PUBLISHER_HOST}
+      SLIPWAY_HOST: ${SLIPWAY_HOST}
     ports:
       - "80:80"
       - "443:443"

@@ -148,7 +148,7 @@ export function downloadLinkPath(f: FileInfo): string {
  */
 export function helperLink(l: DownloadLink): string {
   const q = new URLSearchParams({ token: l.token, file: l.file, sha256: l.sha256 });
-  return `publishermcp://copy?${q.toString()}`;
+  return `slipway://copy?${q.toString()}`;
 }
 
 /** relativeTime renders an ISO date relative to now ("3 days ago"), rounding down. */

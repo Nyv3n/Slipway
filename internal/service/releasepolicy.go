@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // ReleasePolicyStore persists release policies (implemented by storage/sqlite).

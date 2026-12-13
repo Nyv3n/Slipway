@@ -19,7 +19,7 @@ const (
 	EventProjectRestored = "project.restored"
 	EventProjectDeleted  = "project.deleted"
 	// EventTest is the synthetic event sent by "test listener"; it is never stored.
-	EventTest = "publisher.test"
+	EventTest = "slipway.test"
 )
 
 // EventTypes lists the stored event types (valid in listener filters).

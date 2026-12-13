@@ -1,4 +1,4 @@
-// Command publisher runs the PublisherMCP service: MCP server (/mcp), REST API (/api/v1) and the
+// Command slipway runs the Slipway service: MCP server (/mcp), REST API (/api/v1) and the
 // embedded website (/) on one port.
 package main
 
@@ -16,9 +16,9 @@ import (
 	"syscall"
 	"time"
 
-	"publishermcp/internal/app"
-	"publishermcp/internal/config"
-	webui "publishermcp/web"
+	"slipway/internal/app"
+	"slipway/internal/config"
+	webui "slipway/web"
 )
 
 // version is set at build time: -ldflags "-X main.version=1.2.3".
@@ -40,7 +40,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Getenv, os.Stderr, nil); err != nil {
-		fmt.Fprintln(os.Stderr, "publisher:", err)
+		fmt.Fprintln(os.Stderr, "slipway:", err)
 		os.Exit(1)
 	}
 }
@@ -84,7 +84,7 @@ func run(ctx context.Context, getenv func(string) string, logOut io.Writer, read
 	if err != nil {
 		return fmt.Errorf("listen %s: %w", cfg.ListenAddr, err)
 	}
-	log.Info("publisher started", "version", version, "addr", ln.Addr().String(), "data_dir", cfg.DataDir)
+	log.Info("slipway started", "version", version, "addr", ln.Addr().String(), "data_dir", cfg.DataDir)
 	if ready != nil {
 		ready <- ln.Addr()
 	}

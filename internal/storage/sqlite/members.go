@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // MemberRole returns the account's role in the project (RoleNone without membership).

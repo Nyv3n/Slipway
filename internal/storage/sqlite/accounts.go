@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 const accountCols = "id, subject, email, name, admin, created_at, last_login_at, disabled_at"

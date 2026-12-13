@@ -8,9 +8,9 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/service"
-	"publishermcp/internal/transport/rest"
+	"slipway/internal/domain"
+	"slipway/internal/service"
+	"slipway/internal/transport/rest"
 )
 
 // Deps are the collaborators of the MCP tools.
@@ -39,7 +39,7 @@ const (
 		"Order: alpha < beta < rc < release, then by counter. " +
 		"Valid: `1.4.0`, `1.4.0-alpha`, `2.0.0-beta.3`, `2.0.0-rc.1+3f9c2ab`. " +
 		"Invalid: `1.4` (missing part), `1.4.0-release` (final release has no channel), `1.4.0-Beta` (lowercase), " +
-		"`01.4.0` (leading zero). Full rules: publisher://rules/versioning."
+		"`01.4.0` (leading zero). Full rules: slipway://rules/versioning."
 	descChangelog = "Structured changelog for humans (users of the artifact, not developers): Keep a Changelog sections, " +
 		"user-facing wording, one change per entry. `summary` is optional (<= 500 chars). Sections: added, changed, " +
 		"deprecated, removed, fixed, security; omit empty ones; at least one entry in total. Each entry 1-2000 chars, " +
@@ -124,7 +124,7 @@ func RegisterPublishTools(s *Server, d Deps) {
 	sdk.AddTool(srv, &sdk.Tool{
 		Name:  "handshake",
 		Title: "Register project",
-		Description: "Register this project with the publisher once; the user who approved this connection becomes its " +
+		Description: "Register this project with Slipway once; the user who approved this connection becomes its " +
 			"maintainer and no token is needed. Then run the release setup (call release_policy). Fails with " +
 			"project-exists if the name is taken: a maintainer of that project can add the user as a member.",
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: boolPtr(false), OpenWorldHint: boolPtr(false)},

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // Actors of automatic lifecycle changes.

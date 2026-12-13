@@ -153,7 +153,7 @@
                 <div class="row">
                   <Button icon="download" size="sm" href={f.download_path} download={f.name}>Download</Button>
                   <CopyButton label="Copy link" icon="link" title="Copy the download link of {f.name}" text={() => fileURL(f)} />
-                  <Button icon="clipboard-copy" size="sm" title="Put the file itself on the clipboard (needs the PublisherMCP clipboard helper)" onclick={() => copyFile(f)}
+                  <Button icon="clipboard-copy" size="sm" title="Put the file itself on the clipboard (needs the Slipway clipboard helper)" onclick={() => copyFile(f)}
                     >Copy file</Button
                   >
                 </div>
@@ -167,7 +167,7 @@
     <div class:notice={showHelperNote}>
       <Status kind="info">
         <strong>Copy file</strong> puts the file itself on the Windows clipboard, ready to paste into Explorer, Discord or a server
-        panel. It needs the clipboard helper: run <code>publisher-clip.exe install</code> once (no admin rights needed).
+        panel. It needs the clipboard helper: run <code>slipway-clip.exe install</code> once (no admin rights needed).
         <strong>Without it, the button does nothing</strong>; use Download instead.
       </Status>
     </div>

@@ -4,8 +4,8 @@ import (
 	"net/url"
 	"time"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/service"
+	"slipway/internal/domain"
+	"slipway/internal/service"
 )
 
 // JSON views of domain objects. They are the public wire format (contracts/rest-api.md) and are

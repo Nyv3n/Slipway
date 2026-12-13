@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // CreateUploadSession stores an open session with its declared files.

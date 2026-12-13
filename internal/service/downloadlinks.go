@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"publishermcp/internal/auth"
-	"publishermcp/internal/domain"
+	"slipway/internal/auth"
+	"slipway/internal/domain"
 )
 
 // Download links for the clipboard helper (FR-065): the website asks for one for a file the signed-in

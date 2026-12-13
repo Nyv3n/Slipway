@@ -1,5 +1,5 @@
 // Package app wires the service together: storage, services and transports behind one handler.
-// cmd/publisher runs it; contract and integration tests use it to exercise the real stack.
+// cmd/slipway runs it; contract and integration tests use it to exercise the real stack.
 package app
 
 import (
@@ -17,21 +17,21 @@ import (
 	"sync"
 	"time"
 
-	"publishermcp/internal/auth"
-	"publishermcp/internal/auth/oidc"
-	"publishermcp/internal/config"
-	"publishermcp/internal/domain"
-	"publishermcp/internal/events"
-	"publishermcp/internal/events/discord"
-	"publishermcp/internal/events/webhook"
-	"publishermcp/internal/rules"
-	"publishermcp/internal/service"
-	"publishermcp/internal/storage/blob"
-	"publishermcp/internal/storage/sqlite"
-	"publishermcp/internal/sweeper"
-	"publishermcp/internal/transport/mcp"
-	"publishermcp/internal/transport/rest"
-	"publishermcp/internal/transport/web"
+	"slipway/internal/auth"
+	"slipway/internal/auth/oidc"
+	"slipway/internal/config"
+	"slipway/internal/domain"
+	"slipway/internal/events"
+	"slipway/internal/events/discord"
+	"slipway/internal/events/webhook"
+	"slipway/internal/rules"
+	"slipway/internal/service"
+	"slipway/internal/storage/blob"
+	"slipway/internal/storage/sqlite"
+	"slipway/internal/sweeper"
+	"slipway/internal/transport/mcp"
+	"slipway/internal/transport/rest"
+	"slipway/internal/transport/web"
 )
 
 // App is a wired service instance.
@@ -63,7 +63,7 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options) 
 	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
-	db, err := sqlite.Open(ctx, filepath.Join(cfg.DataDir, "publisher.db"))
+	db, err := sqlite.Open(ctx, filepath.Join(cfg.DataDir, "slipway.db"))
 	if err != nil {
 		return nil, err
 	}

@@ -1,21 +1,21 @@
 //go:build windows
 
-// Command publisher-clip is the optional Windows clipboard helper (contracts/clipboard-helper.md):
-// the website's "Copy file" button opens a publishermcp://copy link, and the helper downloads that
+// Command slipway-clip is the optional Windows clipboard helper (contracts/clipboard-helper.md):
+// the website's "Copy file" button opens a slipway://copy link, and the helper downloads that
 // file from the configured local service, verifies its SHA-256 and puts the file itself on the
 // clipboard, ready to paste into Explorer, Discord or an upload field.
 //
 // Build without a console window:
 //
-//	go build -ldflags "-H windowsgui" -o bin/publisher-clip.exe ./cmd/publisher-clip
+//	go build -ldflags "-H windowsgui" -o bin/slipway-clip.exe ./cmd/slipway-clip
 //
 // Usage:
 //
-//	publisher-clip.exe install     register the link handler for the current user
-//	publisher-clip.exe uninstall   remove it
-//	publisher-clip.exe "publishermcp://copy?..."   (called by Windows for a link)
+//	slipway-clip.exe install     register the link handler for the current user
+//	slipway-clip.exe uninstall   remove it
+//	slipway-clip.exe "slipway://copy?..."   (called by Windows for a link)
 //
-// Config: %APPDATA%\PublisherMCP\clip.json, e.g. {"base_url": "http://127.0.0.1:8484"}.
+// Config: %APPDATA%\Slipway\clip.json, e.g. {"base_url": "http://127.0.0.1:8484"}.
 package main
 
 import (
@@ -36,24 +36,24 @@ const maxLogSize = 1 << 20
 
 func main() {
 	if len(os.Args) != 2 {
-		message("PublisherMCP clipboard helper", "Usage:\n  publisher-clip.exe install\n  publisher-clip.exe uninstall", false)
+		message("Slipway clipboard helper", "Usage:\n  slipway-clip.exe install\n  slipway-clip.exe uninstall", false)
 		os.Exit(2)
 	}
 	switch arg := os.Args[1]; arg {
 	case "install":
 		exe, err := Install()
 		if err != nil {
-			message("PublisherMCP clipboard helper", "Installation failed: "+err.Error(), true)
+			message("Slipway clipboard helper", "Installation failed: "+err.Error(), true)
 			os.Exit(1)
 		}
-		message("PublisherMCP clipboard helper", "Installed for the current user.\n\nThe website's \"Copy file\" buttons now use:\n"+exe+
+		message("Slipway clipboard helper", "Installed for the current user.\n\nThe website's \"Copy file\" buttons now use:\n"+exe+
 			"\n\nKeep the file at this location, or run install again after moving it.", false)
 	case "uninstall":
 		if err := Uninstall(); err != nil {
-			message("PublisherMCP clipboard helper", "Uninstall failed: "+err.Error(), true)
+			message("Slipway clipboard helper", "Uninstall failed: "+err.Error(), true)
 			os.Exit(1)
 		}
-		message("PublisherMCP clipboard helper", "Removed. \"Copy file\" links no longer open the helper.", false)
+		message("Slipway clipboard helper", "Removed. \"Copy file\" links no longer open the helper.", false)
 	default:
 		os.Exit(copyLink(arg))
 	}
@@ -71,13 +71,13 @@ func copyLink(raw string) int {
 	}
 	appData, _ := os.UserConfigDir()  // %APPDATA%
 	localData, _ := os.UserCacheDir() // %LOCALAPPDATA%
-	cfg, err := LoadConfig(filepath.Join(appData, "PublisherMCP", "clip.json"))
+	cfg, err := LoadConfig(filepath.Join(appData, "Slipway", "clip.json"))
 	if err != nil {
 		logger.Printf("config: %v", err)
-		message("PublisherMCP: copy failed", err.Error(), true)
+		message("Slipway: copy failed", err.Error(), true)
 		return 1
 	}
-	cacheDir := filepath.Join(localData, "PublisherMCP", "clip-cache")
+	cacheDir := filepath.Join(localData, "Slipway", "clip-cache")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 	client := &http.Client{Timeout: 10 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -86,12 +86,12 @@ func copyLink(raw string) int {
 	path, err := Fetch(ctx, client, cfg.BaseURL, cacheDir, l)
 	if err != nil {
 		logger.Printf("fetch %s: %v", l.File, err)
-		message("PublisherMCP: copy failed", fmt.Sprintf("Could not get %s from %s:\n%v", l.File, cfg.BaseURL, err), true)
+		message("Slipway: copy failed", fmt.Sprintf("Could not get %s from %s:\n%v", l.File, cfg.BaseURL, err), true)
 		return 1
 	}
 	if err := SetClipboardFile(path); err != nil {
 		logger.Printf("clipboard: %v", err)
-		message("PublisherMCP: copy failed", "Could not use the clipboard: "+err.Error(), true)
+		message("Slipway: copy failed", "Could not use the clipboard: "+err.Error(), true)
 		return 1
 	}
 	if err := PruneCache(cacheDir, l.SHA256); err != nil {
@@ -101,13 +101,13 @@ func copyLink(raw string) int {
 	return 0
 }
 
-// openLog appends to %LOCALAPPDATA%\PublisherMCP\clip.log, starting over when it exceeds 1 MiB.
+// openLog appends to %LOCALAPPDATA%\Slipway\clip.log, starting over when it exceeds 1 MiB.
 func openLog() (*log.Logger, func()) {
 	dir, err := os.UserCacheDir()
 	if err != nil {
 		return log.New(os.Stderr, "", log.LstdFlags), func() {}
 	}
-	dir = filepath.Join(dir, "PublisherMCP")
+	dir = filepath.Join(dir, "Slipway")
 	_ = os.MkdirAll(dir, 0o700)
 	path := filepath.Join(dir, "clip.log")
 	flags := os.O_CREATE | os.O_WRONLY | os.O_APPEND

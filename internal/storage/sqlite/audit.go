@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // AppendAudit writes an audit entry inside tx, so the entry commits atomically with the change it

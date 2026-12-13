@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/service"
+	"slipway/internal/domain"
+	"slipway/internal/service"
 )
 
 // uploadReadTimeout bounds one upload stream (no global server read timeout exists).

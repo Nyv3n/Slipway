@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/service"
+	"slipway/internal/domain"
+	"slipway/internal/service"
 )
 
 // EventFeed reads committed events and streams new ones (implemented by events.Hub).

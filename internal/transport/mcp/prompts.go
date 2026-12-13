@@ -7,7 +7,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // RegisterPrompts registers the user-invoked prompts (slash commands in clients).
@@ -19,7 +19,7 @@ func RegisterPrompts(s *Server) {
 		Description: "Draft a changelog for the project's next version from the changes since a git ref, " +
 			"following the project's changelog guide, and preview it for your acceptance.",
 		Arguments: []*sdk.PromptArgument{
-			{Name: "project", Description: "Project name as registered with the publisher.", Required: true},
+			{Name: "project", Description: "Project name as registered with Slipway.", Required: true},
 			{Name: "since", Description: "Git ref to compare against. Default: the newest checkpoint from changelog_guide that is an ancestor of HEAD."},
 		},
 	}, writeChangelogPrompt)
@@ -29,7 +29,7 @@ func RegisterPrompts(s *Server) {
 		Title:       "Publish a version",
 		Description: "Run the whole publish workflow: build, changelog with review, upload and publish.",
 		Arguments: []*sdk.PromptArgument{
-			{Name: "project", Description: "Project name as registered with the publisher.", Required: true},
+			{Name: "project", Description: "Project name as registered with Slipway.", Required: true},
 			{Name: "version", Description: "Version to publish; if omitted, propose one and ask."},
 		},
 	}, publishPrompt)
@@ -61,10 +61,10 @@ func writeChangelogPrompt(_ context.Context, req *sdk.GetPromptRequest) (*sdk.Ge
 		since = "`" + since + "`"
 	}
 	return userPrompt("Write a changelog for "+project, fmt.Sprintf(
-		"Write the changelog for the next version of the publisher project %q.\n\n"+
+		"Write the changelog for the next version of Slipway project %q.\n\n"+
 			"1. Call `changelog_guide` with this project and follow its rules.\n"+
 			"2. Inspect what changed since %s (commits and diffs), focusing on what users notice.\n"+
-			"3. Draft the changelog per `publisher://rules/changelog-format` (Keep a Changelog sections, for users).\n"+
+			"3. Draft the changelog per `slipway://rules/changelog-format` (Keep a Changelog sections, for users).\n"+
 			"4. Call `preview_changelog`, show me the rendered Markdown and wait for my acceptance or change requests.\n"+
 			"Do not publish anything.", project, since)), nil
 }
@@ -75,12 +75,12 @@ func publishPrompt(_ context.Context, req *sdk.GetPromptRequest) (*sdk.GetPrompt
 		return nil, err
 	}
 	version := strings.TrimSpace(req.Params.Arguments["version"])
-	versionStep := "Propose the next version per `publisher://rules/versioning`, check it with `validate_version` and ask me to confirm it."
+	versionStep := "Propose the next version per `slipway://rules/versioning`, check it with `validate_version` and ask me to confirm it."
 	if version != "" {
 		versionStep = fmt.Sprintf("Use version `%s`; check it with `validate_version` first and apply any suggestion only after asking me.", version)
 	}
 	return userPrompt("Publish "+project, fmt.Sprintf(
-		"Publish a new version of the project %q with PublisherMCP, following `publisher://rules/workflow`.\n\n"+
+		"Publish a new version of the project %q with Slipway, following `slipway://rules/workflow`.\n\n"+
 			"1. If the project is not registered yet (see `list_projects`), call `handshake`; then run the "+
 			"release setup from `release_policy` if it is not configured.\n"+
 			"2. %s\n"+

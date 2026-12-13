@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // SettingsStore persists layered settings (implemented by storage/sqlite).
@@ -24,7 +24,7 @@ type Settings struct {
 }
 
 // NewSettings creates the service; defaults are the built-in defaults with the configured
-// max_file_size (PUBLISHER_MAX_FILE_SIZE) as the base value.
+// max_file_size (SLIPWAY_MAX_FILE_SIZE) as the base value.
 func NewSettings(store SettingsStore, projects ProjectStore, defaults domain.Settings, now func() time.Time) *Settings {
 	if now == nil {
 		now = time.Now

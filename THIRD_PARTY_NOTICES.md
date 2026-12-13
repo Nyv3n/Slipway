@@ -1,6 +1,6 @@
 # Third-party notices
 
-PublisherMCP includes material from the projects below.
+Slipway includes material from the projects below.
 
 ## Lucide icons
 

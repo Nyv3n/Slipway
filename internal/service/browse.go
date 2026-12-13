@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // Pagination limits (contracts/rest-api.md).

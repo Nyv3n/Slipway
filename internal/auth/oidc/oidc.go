@@ -186,7 +186,7 @@ type Sealer interface {
 	Open(sealed, aad []byte) ([]byte, error)
 }
 
-var loginStateAAD = []byte("publisher login state v1")
+var loginStateAAD = []byte("slipway login state v1")
 
 // SealState encodes st for the login cookie.
 func SealState(s Sealer, st LoginState) (string, error) {

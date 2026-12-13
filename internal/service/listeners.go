@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // ListenerStore persists listeners and deliveries (implemented by storage/sqlite.Listeners).
@@ -289,7 +289,7 @@ func (s *Listeners) Retry(ctx context.Context, p Principal, deliveryID int64) (d
 	return d, nil
 }
 
-// Test sends a synthetic publisher.test event to the listener now and reports the attempt; nothing
+// Test sends a synthetic slipway.test event to the listener now and reports the attempt; nothing
 // is stored in the delivery log (admin).
 func (s *Listeners) Test(ctx context.Context, p Principal, id int64) (domain.DeliveryAttempt, error) {
 	if err := p.RequireAdmin(); err != nil {

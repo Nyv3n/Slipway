@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // CreateOAuthClient stores a registered client.

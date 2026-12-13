@@ -7,10 +7,10 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/rules"
-	"publishermcp/internal/service"
-	"publishermcp/internal/transport/rest"
+	"slipway/internal/domain"
+	"slipway/internal/rules"
+	"slipway/internal/service"
+	"slipway/internal/transport/rest"
 )
 
 type releasePolicyInput struct {
@@ -94,10 +94,10 @@ func policyGuidance(p domain.ReleasePolicy, custom *domain.ReleaseTrigger) strin
 	}
 	if p.Versioning == domain.VersioningBuildFile {
 		b.WriteString("Version: the version in the build file. If it is already published, increase it in the build file " +
-			"per publisher://rules/versioning, commit that, then build.\n")
+			"per slipway://rules/versioning, commit that, then build.\n")
 	} else {
 		b.WriteString("Version: the next version after the latest published one (list_versions), in channel " + p.Channel +
-			": on the same line count up (1.0.0-beta.1 → 1.0.0-beta.2); otherwise increase per publisher://rules/versioning " +
+			": on the same line count up (1.0.0-beta.1 → 1.0.0-beta.2); otherwise increase per slipway://rules/versioning " +
 			"for the kind of changes, then add the channel. Check it with validate_version. Update the build file's version " +
 			"to match if it has one, and commit that.\n")
 	}
@@ -171,7 +171,7 @@ func RegisterReleaseTools(s *Server, d Deps) {
 	sdk.AddTool(srv, &sdk.Tool{
 		Name: "release_policy", Title: "Get release policy",
 		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: boolPtr(false)},
-		Description: "Call after every commit in a project released with PublisherMCP: returns how and when the user wants " +
+		Description: "Call after every commit in a project released with Slipway: returns how and when the user wants " +
 			"this project released and what to do now (release on your own, or not). If it is not configured yet, it returns " +
 			"the one-time setup questions to ask the user. Also returns `agent_instructions` for the project's CLAUDE.md.",
 		InputSchema: schemaFor[releasePolicyInput](map[string]string{"project": descProject}),

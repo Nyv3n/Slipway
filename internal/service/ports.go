@@ -6,7 +6,7 @@ import (
 	"os"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // ProjectStore persists projects (implemented by storage/sqlite).

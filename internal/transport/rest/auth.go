@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strings"
 
-	"publishermcp/internal/auth"
-	"publishermcp/internal/domain"
-	"publishermcp/internal/service"
+	"slipway/internal/auth"
+	"slipway/internal/domain"
+	"slipway/internal/service"
 )
 
 // AdminVerifier checks the break-glass admin token (auth.BreakGlass).

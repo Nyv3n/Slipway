@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
-	"publishermcp/internal/auth"
-	"publishermcp/internal/domain"
+	"slipway/internal/auth"
+	"slipway/internal/domain"
 )
 
 // AccountStore persists accounts and sessions.

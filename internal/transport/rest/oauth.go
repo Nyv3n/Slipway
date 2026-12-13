@@ -12,9 +12,9 @@ import (
 
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
 
-	"publishermcp/internal/auth"
-	"publishermcp/internal/domain"
-	"publishermcp/internal/service"
+	"slipway/internal/auth"
+	"slipway/internal/domain"
+	"slipway/internal/service"
 )
 
 // PrincipalKey is the TokenInfo.Extra key under which the MCP gate stores the caller.
@@ -55,7 +55,7 @@ func (a *API) OAuthHandler() http.Handler {
 	resourceMeta := func(w http.ResponseWriter, r *http.Request) {
 		writeOAuthJSON(w, http.StatusOK, map[string]any{
 			"resource": a.MCPResource(r), "authorization_servers": []string{a.base(r)}, "scopes_supported": []string{domain.ScopeRead, domain.ScopePublish},
-			"bearer_methods_supported": []string{"header"}, "resource_name": "PublisherMCP",
+			"bearer_methods_supported": []string{"header"}, "resource_name": "Slipway",
 		})
 	}
 	mux.HandleFunc("GET "+resourceMetaPath, resourceMeta)

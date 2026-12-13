@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 const projectCols = "id, name, display_name, description, visibility, state, trashed_at, purge_at, created_at, updated_at"

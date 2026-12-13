@@ -1,6 +1,6 @@
-# Setting up PublisherMCP
+# Setting up Slipway
 
-PublisherMCP runs in Docker. One script prepares everything and starts it; you can stop it at any
+Slipway runs in Docker. One script prepares everything and starts it; you can stop it at any
 point and run it again, it continues where it stopped.
 
 | | Windows | Linux |
@@ -40,7 +40,7 @@ other, and each keeps its own data.
 1. Team mode only: a server with ports 80 and 443 reachable from the internet, and a DNS name
    pointing at it. Caddy uses them to get the TLS certificate.
 2. An OpenID Connect provider (Google Workspace, Microsoft Entra ID, Keycloak, Authentik, ...).
-   Register PublisherMCP there as a web application (confidential client) with
+   Register Slipway there as a web application (confidential client) with
    - the redirect URI `https://<your host>/auth/callback` (team) or
      `http://localhost:8484/auth/callback` (local-oidc)
    - the scopes `openid email profile`
@@ -57,7 +57,7 @@ other, and each keeps its own data.
 | 1. `docker` | checks Docker, its daemon and the Buildx and Compose plugins; offers to install or start Docker | never (the check is quick); nothing present is installed again |
 | 2. `settings` | asks for the mode and, except in local mode, issuer, client ID, allow-list and admins (team mode: also the host name) | answers are saved: it shows them and asks only "Use these settings?" |
 | 3. `inputs` | prepares the three inputs of the offline image build: the pnpm executable, the Go modules, the website's packages | each input separately, when present and its lock file is unchanged |
-| 4. `images` | builds `publisher-mcp:dev` (and `publisher-devidp:dev` in local mode) | the images exist and the source is unchanged |
+| 4. `images` | builds `slipway:dev` (and `slipway-devidp:dev` in local mode) | the images exist and the source is unchanged |
 | 5. `config` | modes `local-oidc` and `team`: writes `.env` and `secrets/oidc_client_secret` | the client secret is asked only when the file is missing |
 | 6. `start` | `docker compose up -d`, then waits until the service reports healthy | never (starting twice changes nothing) |
 
@@ -119,7 +119,7 @@ Common cases:
   take a minute while Caddy gets the certificate.
 - Logs: `docker compose logs -f`
 - Stop: `docker compose down`
-- If the publisher does not start, its log names every missing or invalid setting.
+- If Slipway does not start, its log names every missing or invalid setting.
 - The script leaves `compose.yaml` untouched. To pin the Caddy image by digest, see
   [README, "Hosting for a team"](README.md#hosting-for-a-team), which also covers backups,
   updates and the break-glass admin token.

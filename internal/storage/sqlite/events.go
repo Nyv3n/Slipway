@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // AppendEvent writes an outbox event inside tx, so it commits atomically with the change it

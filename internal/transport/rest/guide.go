@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/service"
+	"slipway/internal/domain"
+	"slipway/internal/service"
 )
 
 // GuideView is the merged changelog guide (GET /guide, changelog_guide tool).

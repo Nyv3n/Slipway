@@ -1,4 +1,4 @@
-// Package domain holds the pure business rules of the publisher: version grammar and ordering,
+// Package domain holds the pure business rules of Slipway: version grammar and ordering,
 // changelog validation and rendering, guide merging, retention selection and name rules.
 //
 // Allowed imports: standard library (no I/O packages such as os, net, database/sql) and the

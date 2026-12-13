@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // LifecycleStore changes visibility of versions and projects (implemented by storage/sqlite). Each

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // Sealer encrypts listener settings at rest (implemented by auth.SecretBox).

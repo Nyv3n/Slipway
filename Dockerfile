@@ -1,4 +1,4 @@
-# PublisherMCP container image. The build is fully offline (constitution Principle I): every RUN
+# Slipway container image. The build is fully offline (constitution Principle I): every RUN
 # step uses --network=none and all inputs come from the host through named build contexts:
 #
 #   vendor     Go modules           go mod vendor -o .cache/docker/vendor
@@ -50,10 +50,10 @@ COPY web/embed.go web/embed_none.go ./web/
 COPY --from=web /src/web/dist ./web/dist
 ARG VERSION=dev
 RUN --network=none --mount=type=cache,target=/root/.cache/go-build \
-    go build -trimpath -tags embedweb -ldflags "-s -w -X main.version=${VERSION}" -o /out/publisher ./cmd/publisher \
+    go build -trimpath -tags embedweb -ldflags "-s -w -X main.version=${VERSION}" -o /out/slipway ./cmd/slipway \
  && mkdir -p /out/data
 
-# --- Development identity provider (target "devidp"; never part of the publisher image) ----------
+# --- Development identity provider (target "devidp"; never part of Slipway image) ----------
 FROM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS devidp-build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=vendor
@@ -61,25 +61,25 @@ COPY go.mod go.sum ./
 COPY --from=vendor / ./vendor/
 COPY cmd ./cmd
 COPY internal ./internal
-RUN --network=none --mount=type=cache,target=/root/.cache/go-build     go build -trimpath -ldflags "-s -w" -o /out/publisher-devidp ./cmd/publisher-devidp
+RUN --network=none --mount=type=cache,target=/root/.cache/go-build     go build -trimpath -ldflags "-s -w" -o /out/slipway-devidp ./cmd/slipway-devidp
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS devidp
-COPY --from=devidp-build /out/publisher-devidp /publisher-devidp
+COPY --from=devidp-build /out/slipway-devidp /slipway-devidp
 USER 65532:65532
 EXPOSE 8495
-ENTRYPOINT ["/publisher-devidp"]
+ENTRYPOINT ["/slipway-devidp"]
 
 # --- Runtime (default target) ---------------------------------------------------------------------
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 ARG VERSION=dev
-LABEL org.opencontainers.image.title="PublisherMCP" \
+LABEL org.opencontainers.image.title="Slipway" \
       org.opencontainers.image.description="Publish, index and version build artifacts and changelogs from agent-driven projects" \
       org.opencontainers.image.version="${VERSION}"
-COPY --from=server /out/publisher /publisher
+COPY --from=server /out/slipway /slipway
 COPY --from=server --chown=65532:65532 /out/data /data
-ENV PUBLISHER_DATA_DIR=/data
+ENV SLIPWAY_DATA_DIR=/data
 USER 65532:65532
 VOLUME /data
 EXPOSE 8484
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/publisher", "healthcheck"]
-ENTRYPOINT ["/publisher"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/slipway", "healthcheck"]
+ENTRYPOINT ["/slipway"]

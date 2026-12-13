@@ -11,10 +11,10 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
-// Per-user registration of the publishermcp: URL scheme (no admin rights needed).
+// Per-user registration of the slipway: URL scheme (no admin rights needed).
 const classKey = `Software\Classes\` + Scheme
 
-// Install registers this executable as the handler of publishermcp: links for the current user.
+// Install registers this executable as the handler of slipway: links for the current user.
 func Install() (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -32,7 +32,7 @@ func Install() (string, error) {
 		return k.SetStringValue(name, value)
 	}
 	steps := []struct{ path, name, value string }{
-		{classKey, "", "URL:PublisherMCP copy file"},
+		{classKey, "", "URL:Slipway copy file"},
 		{classKey, "URL Protocol", ""},
 		{classKey + `\DefaultIcon`, "", `"` + exe + `",0`},
 		{classKey + `\shell\open\command`, "", `"` + exe + `" "%1"`},

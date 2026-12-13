@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Interactive, resumable Docker setup of PublisherMCP on Windows (see SETUP.md).
+  Interactive, resumable Docker setup of Slipway on Windows (see SETUP.md).
 .DESCRIPTION
   Steps: docker, settings, inputs, images, config, start. Answers and finished steps are kept in
   .cache/setup/state (never the client secret), so a run that failed or was interrupted continues
@@ -126,7 +126,7 @@ function Confirm-Step([string]$Question, [bool]$Default) {
 
 $EmailList = '^[^@,\s]+@[^@,\s]+(,[^@,\s]+@[^@,\s]+)*$'
 $CheckMode = { param($v) if ($v -notin 'local', 'local-oidc', 'team') { 'Answer local, local-oidc or team.' } }
-$CheckHost = { param($v) if ($v -notmatch '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$') { 'A host name like publisher.example.com, without https://.' } }
+$CheckHost = { param($v) if ($v -notmatch '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$') { 'A host name like slipway.example.com, without https://.' } }
 $CheckIssuer = { param($v) if ($v -notmatch '^https://\S+$') { 'The issuer URL starts with https://.' } }
 $CheckRequired = { param($v) if (-not $v) { 'This value is required.' } }
 $CheckEmails = { param($v) if ($v -and $v -notmatch $EmailList) { 'Email addresses, separated by commas, without spaces.' } }
@@ -224,7 +224,7 @@ $StepSettings = {
     if ((Get-Saved 'mode') -eq 'team') {
       Write-Host ''
       Write-Host '    The address people will open, without https://. Its DNS entry must point at this server.'
-      $hostName = Read-Answer 'host' 'Public host name, for example publisher.example.com' '' $CheckHost
+      $hostName = Read-Answer 'host' 'Public host name, for example slipway.example.com' '' $CheckHost
       $redirect = "https://$hostName/auth/callback"
     }
     Write-Host ''
@@ -332,7 +332,7 @@ $StepInputs = {
       Write-Ok 'Go modules: vendoring in a container'
       Invoke-Native 'go mod vendor (container)' {
         # go mod vendor replaces its output directory, so the parent is mounted, not the directory.
-        docker run --rm -v "${Root}:/src:ro" -v "${Cache}:/cache" -v publisher-setup-gomod:/go/pkg/mod -w /src `
+        docker run --rm -v "${Root}:/src:ro" -v "${Cache}:/cache" -v slipway-setup-gomod:/go/pkg/mod -w /src `
           -e GOFLAGS=-mod=mod -e GOTOOLCHAIN=local $goImage go mod vendor -o /cache/vendor
       }
     }
@@ -379,21 +379,21 @@ $StepImages = {
   if ((Get-Command git -ErrorAction SilentlyContinue) -and (Test-Native 'git describe --tags --always --dirty')) {
     $version = "$(git describe --tags --always --dirty)".Trim()
   }
-  Write-Ok "Building publisher-mcp:dev (version $version); the first build takes a few minutes"
+  Write-Ok "Building slipway:dev (version $version); the first build takes a few minutes"
   Invoke-Native 'docker build' {
     docker buildx build --platform linux/amd64 --load `
       --build-context "vendor=$(Join-Path $Cache 'vendor')" `
       --build-context "pnpmexe=$(Join-Path $Cache 'pnpm')" `
       --build-context "pnpmstore=$store" `
       --build-arg "VERSION=$version" `
-      -t publisher-mcp:dev .
+      -t slipway:dev .
   }
   if ((Get-Saved 'mode') -eq 'local') {
-    Write-Ok 'Building publisher-devidp:dev (test sign-in provider)'
+    Write-Ok 'Building slipway-devidp:dev (test sign-in provider)'
     Invoke-Native 'docker build (devidp)' {
       docker buildx build --platform linux/amd64 --load --target devidp `
         --build-context "vendor=$(Join-Path $Cache 'vendor')" `
-        -t publisher-devidp:dev .
+        -t slipway-devidp:dev .
     }
   }
 }
@@ -404,16 +404,16 @@ $StepConfig = {
     return
   }
   $envFile = Join-Path $Root '.env'
-  $hostLine = if ((Get-Saved 'mode') -eq 'team') { "PUBLISHER_HOST=$(Get-Saved 'host')" } else { '' }
+  $hostLine = if ((Get-Saved 'mode') -eq 'team') { "SLIPWAY_HOST=$(Get-Saved 'host')" } else { '' }
   $content = @(
     '# Written by scripts/setup.ps1; change values by running it with -Redo settings.'
     $hostLine
-    "PUBLISHER_OIDC_ISSUER=$(Get-Saved 'issuer')"
-    "PUBLISHER_OIDC_CLIENT_ID=$(Get-Saved 'client_id')"
-    "PUBLISHER_ALLOWED_EMAILS=$(Get-Saved 'allowed_emails')"
-    "PUBLISHER_ALLOWED_DOMAINS=$(Get-Saved 'allowed_domains')"
-    "PUBLISHER_ALLOWED_GROUP=$(Get-Saved 'allowed_group')"
-    "PUBLISHER_ADMIN_EMAILS=$(Get-Saved 'admin_emails')"
+    "SLIPWAY_OIDC_ISSUER=$(Get-Saved 'issuer')"
+    "SLIPWAY_OIDC_CLIENT_ID=$(Get-Saved 'client_id')"
+    "SLIPWAY_ALLOWED_EMAILS=$(Get-Saved 'allowed_emails')"
+    "SLIPWAY_ALLOWED_DOMAINS=$(Get-Saved 'allowed_domains')"
+    "SLIPWAY_ALLOWED_GROUP=$(Get-Saved 'allowed_group')"
+    "SLIPWAY_ADMIN_EMAILS=$(Get-Saved 'admin_emails')"
   ) -join "`n"
   if ((Test-Path $envFile) -and ([IO.File]::ReadAllText($envFile).Trim() -ne $content)) {
     $backup = ".env.backup-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
@@ -448,7 +448,7 @@ $StepConfig = {
 
 function Wait-Healthy {
   for ($i = 0; $i -lt 60; $i++) {
-    $id = "$(Invoke-Compose ps -q publisher)".Trim()
+    $id = "$(Invoke-Compose ps -q slipway)".Trim()
     if ($id) {
       $status = "$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' $id)".Trim()
       if ($status -eq 'healthy') { return $true }
@@ -473,8 +473,8 @@ $StepStart = {
   Invoke-Native 'docker compose up' { Invoke-Compose up -d }
   Write-Ok 'Waiting for the service to report healthy'
   if (-not (Wait-Healthy)) {
-    Invoke-Compose logs --tail 30 publisher
-    throw 'The publisher did not become healthy; its last log lines are above (it names every missing or invalid setting).'
+    Invoke-Compose logs --tail 30 slipway
+    throw 'Slipway did not become healthy; its last log lines are above (it names every missing or invalid setting).'
   }
 }
 
@@ -486,15 +486,15 @@ try {
   }
   Read-State
 
-  Write-Host 'PublisherMCP setup (Docker). State: .cache\setup\state'
+  Write-Host 'Slipway setup (Docker). State: .cache\setup\state'
   Invoke-SetupStep 'docker' 'Docker' '' $StepDocker
   Invoke-SetupStep 'settings' 'Settings' '' $StepSettings
   $modeNow = Get-Saved 'mode'
   Invoke-SetupStep 'inputs' 'Build inputs' '' $StepInputs
 
   $imageStamp = Get-SourceStamp
-  if (-not (Test-Native 'docker image inspect publisher-mcp:dev')) { $imageStamp = '' }
-  if ($modeNow -eq 'local' -and -not (Test-Native 'docker image inspect publisher-devidp:dev')) { $imageStamp = '' }
+  if (-not (Test-Native 'docker image inspect slipway:dev')) { $imageStamp = '' }
+  if ($modeNow -eq 'local' -and -not (Test-Native 'docker image inspect slipway-devidp:dev')) { $imageStamp = '' }
   if (-not $imageStamp) { Set-Saved 'done_images' '' }
   Invoke-SetupStep 'images' 'Images' $imageStamp $StepImages
 
@@ -505,16 +505,16 @@ try {
   if ($NoStart) {
     Write-Ok 'Everything is prepared.'
   } elseif ($modeNow -eq 'local') {
-    Write-Ok 'PublisherMCP runs at http://127.0.0.1:8484'
+    Write-Ok 'Slipway runs at http://127.0.0.1:8484'
     Write-Host '    Sign in as Alice (admin), Bob or Carol on the test sign-in page. Never expose this instance.'
     Write-Host '    Logs: docker compose -f compose.dev.yaml logs -f     Stop: docker compose -f compose.dev.yaml down'
   } elseif ($modeNow -eq 'local-oidc') {
-    Write-Ok 'PublisherMCP runs at http://localhost:8484'
+    Write-Ok 'Slipway runs at http://localhost:8484'
     Write-Host '    The provider must list this redirect URI: http://localhost:8484/auth/callback'
     Write-Host "    Sign in with one of: $(Get-Saved 'admin_emails')"
     Write-Host '    Logs: docker compose -f compose.local.yaml logs -f     Stop: docker compose -f compose.local.yaml down'
   } else {
-    Write-Ok "PublisherMCP runs at https://$(Get-Saved 'host')/"
+    Write-Ok "Slipway runs at https://$(Get-Saved 'host')/"
     Write-Host '    Caddy needs ports 80 and 443 reachable to get the certificate; the first request can take a minute.'
     Write-Host "    Sign in with one of: $(Get-Saved 'admin_emails')"
     Write-Host '    Logs: docker compose logs -f     Stop: docker compose down'

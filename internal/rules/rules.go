@@ -17,7 +17,7 @@ func mustRead(name string) string {
 }
 
 // Topic names a rules document. The same names are used by the REST paths (/rules/<path>), MCP
-// resources (publisher://rules/<path>) and the get_rules tool (topic).
+// resources (slipway://rules/<path>) and the get_rules tool (topic).
 type Topic struct {
 	Name  string // get_rules topic, e.g. "changelog_format"
 	Path  string // URL path segment, e.g. "changelog-format"

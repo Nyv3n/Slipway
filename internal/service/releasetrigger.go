@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // TriggerPrepare validates a catalog change against the catalog and returns the final trigger and

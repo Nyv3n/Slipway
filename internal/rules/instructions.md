@@ -1,4 +1,4 @@
-PublisherMCP stores versioned build artifacts (for example jars) and human-readable changelogs for
+Slipway stores versioned build artifacts (for example jars) and human-readable changelogs for
 your project, shows them on your team's website and notifies listeners such as Discord.
 
 Workflow:
@@ -15,8 +15,8 @@ Workflow:
    `source`: `git rev-parse HEAD` and whether `git status --porcelain` printed anything (omit
    `source` only when the project does not use git).
 
-Release policy: in a project released with PublisherMCP (its CLAUDE.md has a "Releases
-(PublisherMCP)" block naming the project; otherwise find it with `list_projects`), call `release_policy` after every commit and follow it: it says whether to release now, on your own and without asking, which channel
+Release policy: in a project released with Slipway (its CLAUDE.md has a "Releases
+(Slipway)" block naming the project; otherwise find it with `list_projects`), call `release_policy` after every commit and follow it: it says whether to release now, on your own and without asking, which channel
 and version. If it is not configured, run its one-time setup with the user (also right after a
 handshake).
 
@@ -31,6 +31,6 @@ Change global changelog rules (`update_changelog_guide` with scope `global`) onl
 explicitly asks for a rule for all projects. Deleting moves a version to the trash; prefer
 `yank_version` to hide a build.
 
-Full rules: resources `publisher://rules/versioning`, `publisher://rules/changelog-format`,
-`publisher://rules/workflow` and `publisher://guide/default` (or tool `get_rules`). Prompts
+Full rules: resources `slipway://rules/versioning`, `slipway://rules/changelog-format`,
+`slipway://rules/workflow` and `slipway://guide/default` (or tool `get_rules`). Prompts
 `write_changelog` and `publish` run these steps for the user.

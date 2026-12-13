@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // GuideStore persists guide revisions (implemented by storage/sqlite).

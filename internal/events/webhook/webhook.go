@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"time"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/events"
+	"slipway/internal/domain"
+	"slipway/internal/events"
 )
 
 // Timeout is how long a receiver has to answer with 2xx.
@@ -35,7 +35,7 @@ func New(version string, transport http.RoundTripper, now func() time.Time) *Sen
 		client: &http.Client{Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}},
-		userAgent: "PublisherMCP/" + version,
+		userAgent: "Slipway/" + version,
 		now:       now,
 	}
 }

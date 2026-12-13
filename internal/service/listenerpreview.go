@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"publishermcp/internal/domain"
+	"slipway/internal/domain"
 )
 
 // ListenerPreviewer renders a Discord listener's messages without sending (implemented by
@@ -90,7 +90,7 @@ func validateLinks(st domain.ListenerSettings) error {
 		u, err := url.Parse(st.PublicBaseURL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil {
 			return domain.Invalid(domain.ProblemInvalidInput, domain.RuleListenerBaseURL, "settings.public_base_url", st.PublicBaseURL,
-				"public_base_url must be an http(s) URL without query or fragment, e.g. https://publisher.example.com.")
+				"public_base_url must be an http(s) URL without query or fragment, e.g. https://slipway.example.com.")
 		}
 	}
 	if st.Discord != nil && st.Discord.AvatarURL != "" {

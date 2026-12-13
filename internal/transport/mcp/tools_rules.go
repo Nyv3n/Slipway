@@ -6,9 +6,9 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"publishermcp/internal/domain"
-	"publishermcp/internal/rules"
-	"publishermcp/internal/transport/rest"
+	"slipway/internal/domain"
+	"slipway/internal/rules"
+	"slipway/internal/transport/rest"
 )
 
 type getRulesInput struct {
@@ -43,7 +43,7 @@ func RegisterRulesTools(s *Server, d Deps) {
 		Name: "get_rules", Title: "Get rules", Annotations: readOnly, InputSchema: rulesSchema,
 		Description: "Read a rules document as Markdown: versioning (version format, ordering, examples), " +
 			"changelog_format (sections, limits, formatting) or workflow (all steps from handshake to publish). " +
-			"The same texts are available as resources publisher://rules/*.",
+			"The same texts are available as resources slipway://rules/*.",
 	}, t.getRules)
 
 	sdk.AddTool(srv, &sdk.Tool{
@@ -62,9 +62,9 @@ func RegisterRulesTools(s *Server, d Deps) {
 	}, t.previewChangelog)
 
 	for _, tp := range rules.Topics() {
-		addTextResource(srv, "publisher://rules/"+tp.Path, tp.Name, tp.Title, tp.Text)
+		addTextResource(srv, "slipway://rules/"+tp.Path, tp.Name, tp.Title, tp.Text)
 	}
-	addTextResource(srv, "publisher://guide/default", "guide_default", "Default changelog guide", rules.DefaultGuide())
+	addTextResource(srv, "slipway://guide/default", "guide_default", "Default changelog guide", rules.DefaultGuide())
 }
 
 func addTextResource(srv *sdk.Server, uri, name, title, text string) {

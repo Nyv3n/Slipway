@@ -95,17 +95,17 @@ func Default() Config {
 	}
 }
 
-// Load builds the configuration from defaults, the optional JSON file (PUBLISHER_CONFIG, default
-// <data dir>/publisher.json) and environment variables, then validates it.
+// Load builds the configuration from defaults, the optional JSON file (SLIPWAY_CONFIG, default
+// <data dir>/slipway.json) and environment variables, then validates it.
 func Load(getenv func(string) string) (Config, error) {
 	c := Default()
-	if v := getenv("PUBLISHER_DATA_DIR"); v != "" {
+	if v := getenv("SLIPWAY_DATA_DIR"); v != "" {
 		c.DataDir = v
 	}
-	path := getenv("PUBLISHER_CONFIG")
+	path := getenv("SLIPWAY_CONFIG")
 	explicit := path != ""
 	if !explicit {
-		path = filepath.Join(c.DataDir, "publisher.json")
+		path = filepath.Join(c.DataDir, "slipway.json")
 	}
 	if err := c.loadFile(path, explicit); err != nil {
 		return Config{}, err
@@ -134,44 +134,44 @@ func (c *Config) loadFile(path string, required bool) error {
 
 func (c *Config) applyEnv(getenv func(string) string) error {
 	str := map[string]*string{
-		"PUBLISHER_LISTEN_ADDR":        &c.ListenAddr,
-		"PUBLISHER_DATA_DIR":           &c.DataDir,
-		"PUBLISHER_PUBLIC_BASE_URL":    &c.PublicBaseURL,
-		"PUBLISHER_LOG_LEVEL":          &c.LogLevel,
-		"PUBLISHER_ADMIN_TOKEN":        &c.AdminToken,
-		"PUBLISHER_ADMIN_TOKEN_FILE":   &c.AdminTokenFile,
-		"PUBLISHER_OIDC_ISSUER":        &c.OIDCIssuer,
-		"PUBLISHER_OIDC_CLIENT_ID":     &c.OIDCClientID,
-		"PUBLISHER_OIDC_CLIENT_SECRET": &c.OIDCClientSecret,
-		"PUBLISHER_OIDC_GROUPS_CLAIM":  &c.OIDCGroupsClaim,
-		"PUBLISHER_ALLOWED_GROUP":      &c.AllowedGroup,
+		"SLIPWAY_LISTEN_ADDR":        &c.ListenAddr,
+		"SLIPWAY_DATA_DIR":           &c.DataDir,
+		"SLIPWAY_PUBLIC_BASE_URL":    &c.PublicBaseURL,
+		"SLIPWAY_LOG_LEVEL":          &c.LogLevel,
+		"SLIPWAY_ADMIN_TOKEN":        &c.AdminToken,
+		"SLIPWAY_ADMIN_TOKEN_FILE":   &c.AdminTokenFile,
+		"SLIPWAY_OIDC_ISSUER":        &c.OIDCIssuer,
+		"SLIPWAY_OIDC_CLIENT_ID":     &c.OIDCClientID,
+		"SLIPWAY_OIDC_CLIENT_SECRET": &c.OIDCClientSecret,
+		"SLIPWAY_OIDC_GROUPS_CLAIM":  &c.OIDCGroupsClaim,
+		"SLIPWAY_ALLOWED_GROUP":      &c.AllowedGroup,
 	}
 	for k, p := range str {
 		if v := getenv(k); v != "" {
 			*p = v
 		}
 	}
-	for k, p := range map[string]*[]string{"PUBLISHER_TRUSTED_PROXIES": &c.TrustedProxies, "PUBLISHER_ALLOWED_EMAILS": &c.AllowedEmails, "PUBLISHER_ALLOWED_DOMAINS": &c.AllowedDomains,
-		"PUBLISHER_ADMIN_EMAILS": &c.AdminEmails} {
+	for k, p := range map[string]*[]string{"SLIPWAY_TRUSTED_PROXIES": &c.TrustedProxies, "SLIPWAY_ALLOWED_EMAILS": &c.AllowedEmails, "SLIPWAY_ALLOWED_DOMAINS": &c.AllowedDomains,
+		"SLIPWAY_ADMIN_EMAILS": &c.AdminEmails} {
 		if v := getenv(k); v != "" {
 			*p = splitList(v)
 		}
 	}
-	if f := getenv("PUBLISHER_OIDC_CLIENT_SECRET_FILE"); f != "" && c.OIDCClientSecret == "" {
+	if f := getenv("SLIPWAY_OIDC_CLIENT_SECRET_FILE"); f != "" && c.OIDCClientSecret == "" {
 		b, err := os.ReadFile(f) //nolint:gosec // path comes from operator configuration
 		if err != nil {
-			return fmt.Errorf("config: PUBLISHER_OIDC_CLIENT_SECRET_FILE: %w", err)
+			return fmt.Errorf("config: SLIPWAY_OIDC_CLIENT_SECRET_FILE: %w", err)
 		}
 		c.OIDCClientSecret = strings.TrimSpace(string(b))
 	}
-	if v := getenv("PUBLISHER_MAX_FILE_SIZE"); v != "" {
+	if v := getenv("SLIPWAY_MAX_FILE_SIZE"); v != "" {
 		n, err := strconv.ParseInt(v, 10, 64)
 		if err != nil {
-			return fmt.Errorf("config: PUBLISHER_MAX_FILE_SIZE: %w", err)
+			return fmt.Errorf("config: SLIPWAY_MAX_FILE_SIZE: %w", err)
 		}
 		c.MaxFileSize = n
 	}
-	for k, p := range map[string]*int{"PUBLISHER_RATE_LIMIT": &c.RateLimit, "PUBLISHER_RATE_BURST": &c.RateBurst} {
+	for k, p := range map[string]*int{"SLIPWAY_RATE_LIMIT": &c.RateLimit, "SLIPWAY_RATE_BURST": &c.RateBurst} {
 		if v := getenv(k); v != "" {
 			n, err := strconv.Atoi(v)
 			if err != nil {
@@ -180,8 +180,8 @@ func (c *Config) applyEnv(getenv func(string) string) error {
 			*p = n
 		}
 	}
-	for k, p := range map[string]*Duration{"PUBLISHER_UPLOAD_TTL": &c.UploadTTL, "PUBLISHER_SESSION_IDLE": &c.SessionIdle,
-		"PUBLISHER_SESSION_MAX": &c.SessionMax} {
+	for k, p := range map[string]*Duration{"SLIPWAY_UPLOAD_TTL": &c.UploadTTL, "SLIPWAY_SESSION_IDLE": &c.SessionIdle,
+		"SLIPWAY_SESSION_MAX": &c.SessionMax} {
 		if v := getenv(k); v != "" {
 			d, err := time.ParseDuration(v)
 			if err != nil {
@@ -190,10 +190,10 @@ func (c *Config) applyEnv(getenv func(string) string) error {
 			*p = Duration(d)
 		}
 	}
-	if v := getenv("PUBLISHER_ADMIN_TOKEN_DISABLED"); v != "" {
+	if v := getenv("SLIPWAY_ADMIN_TOKEN_DISABLED"); v != "" {
 		b, err := strconv.ParseBool(v)
 		if err != nil {
-			return fmt.Errorf("config: PUBLISHER_ADMIN_TOKEN_DISABLED: %w", err)
+			return fmt.Errorf("config: SLIPWAY_ADMIN_TOKEN_DISABLED: %w", err)
 		}
 		c.AdminTokenDisabled = b
 	}
@@ -253,30 +253,30 @@ func (c Config) validateSignIn() []error {
 	}
 	switch {
 	case c.OIDCIssuer == "":
-		errs = append(errs, errors.New("PUBLISHER_OIDC_ISSUER is required: the URL of your OpenID Connect provider"))
+		errs = append(errs, errors.New("SLIPWAY_OIDC_ISSUER is required: the URL of your OpenID Connect provider"))
 	case !issuerOK:
 		errs = append(errs, fmt.Errorf("oidc_issuer %q must be an https URL (http only for a loopback or development provider)", c.OIDCIssuer))
 	}
 	if c.OIDCClientID == "" {
-		errs = append(errs, errors.New("PUBLISHER_OIDC_CLIENT_ID is required: the client registered at the provider"))
+		errs = append(errs, errors.New("SLIPWAY_OIDC_CLIENT_ID is required: the client registered at the provider"))
 	}
 	if c.OIDCClientSecret == "" {
-		errs = append(errs, errors.New("PUBLISHER_OIDC_CLIENT_SECRET (or PUBLISHER_OIDC_CLIENT_SECRET_FILE) is required"))
+		errs = append(errs, errors.New("SLIPWAY_OIDC_CLIENT_SECRET (or SLIPWAY_OIDC_CLIENT_SECRET_FILE) is required"))
 	}
 	pu, err := url.Parse(c.PublicBaseURL)
 	switch {
 	case c.PublicBaseURL == "":
-		errs = append(errs, errors.New("PUBLISHER_PUBLIC_BASE_URL is required: the https URL people open (the sign-in redirect is built from it)"))
+		errs = append(errs, errors.New("SLIPWAY_PUBLIC_BASE_URL is required: the https URL people open (the sign-in redirect is built from it)"))
 	case err != nil || (pu.Scheme != "http" && pu.Scheme != "https") || pu.Host == "" || pu.Path != "" && pu.Path != "/":
 		errs = append(errs, fmt.Errorf("public_base_url %q must be an absolute https URL without path", c.PublicBaseURL))
 	case pu.Scheme == "http" && !isLoopbackHost(pu.Hostname()):
 		errs = append(errs, fmt.Errorf("public_base_url %q must use https; plain http is only allowed on loopback for development", c.PublicBaseURL))
 	}
 	if len(c.AllowedEmails) == 0 && len(c.AllowedDomains) == 0 && c.AllowedGroup == "" {
-		errs = append(errs, errors.New("set at least one of PUBLISHER_ALLOWED_EMAILS, PUBLISHER_ALLOWED_DOMAINS or PUBLISHER_ALLOWED_GROUP"))
+		errs = append(errs, errors.New("set at least one of SLIPWAY_ALLOWED_EMAILS, SLIPWAY_ALLOWED_DOMAINS or SLIPWAY_ALLOWED_GROUP"))
 	}
 	if len(c.AdminEmails) == 0 {
-		errs = append(errs, errors.New("PUBLISHER_ADMIN_EMAILS is required (at least one admin)"))
+		errs = append(errs, errors.New("SLIPWAY_ADMIN_EMAILS is required (at least one admin)"))
 	}
 	return errs
 }

@@ -1,6 +1,6 @@
-## Releases (PublisherMCP)
+## Releases (Slipway)
 
-This project is released with PublisherMCP as project `{project}`.
+This project is released with Slipway as project `{project}`.
 After every commit, call the `release_policy` tool with `project: {project}` and follow it. When it
 says to release, do it yourself without asking: build, write the changelog per `changelog_guide`,
 and publish (`publish_prepare`, upload, `publish_commit` with `source`). Wait for the user only

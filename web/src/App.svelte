@@ -72,7 +72,7 @@
   });
 
   $effect(() => {
-    document.title = session.signedIn ? pageTitle(route) : 'Sign in · PublisherMCP';
+    document.title = session.signedIn ? pageTitle(route) : 'Sign in · Slipway';
   });
 
   void loadSession();
@@ -86,7 +86,7 @@
   {@const me = session.me}
   <header class="app-header">
     <div class="inner">
-      <a class="brand" href={href()}><Logo /><span>PublisherMCP</span></a>
+      <a class="brand" href={href()}><Logo /><span>Slipway</span></a>
       <span class="page-name" aria-hidden="true">{routeLabel(route)}</span>
 
       <nav class="main-nav" aria-label="Main">
@@ -184,7 +184,7 @@
     {#if onAdminPage && !session.admin}
       <PageHead title="Admins only" />
       <Empty>
-        This page is for administrators of PublisherMCP.
+        This page is for administrators of Slipway.
         {#snippet action()}<Button icon="boxes" href={href()}>Back to projects</Button>{/snippet}
       </Empty>
     {:else if route.name === 'projects'}

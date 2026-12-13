@@ -1,6 +1,6 @@
 # Agent workflow
 
-PublisherMCP stores versioned build artifacts with human-readable changelogs, shows them on your
+Slipway stores versioned build artifacts with human-readable changelogs, shows them on your
 team's website and notifies listeners (for example Discord). Follow these steps.
 
 ## 1. Register the project (once)
@@ -21,7 +21,7 @@ Then run the release setup (below).
 
 The user decides once per project how and when it is released; agents then release on their own.
 
-- After every commit in a project released with PublisherMCP, call `release_policy` with
+- After every commit in a project released with Slipway, call `release_policy` with
   `project` and follow it. The project's CLAUDE.md release block names the project; otherwise find
   it with `list_projects` (match the repository) and confirm it during the setup. When it says to release, do steps 2-4 without asking the user; choose the channel and version
   as it says.
@@ -37,7 +37,7 @@ The user decides once per project how and when it is released; agents then relea
 ## 2. Build
 
 Build the artifact the user wants to publish (for example the jar). Choose the version per
-`publisher://rules/versioning`; check it with `validate_version` if unsure.
+`slipway://rules/versioning`; check it with `validate_version` if unsure.
 
 ## 3. Write the changelog
 
@@ -54,7 +54,7 @@ Build the artifact the user wants to publish (for example the jar). Choose the v
    - Without checkpoints: for the first release describe what the project offers; otherwise the
      changes since the latest published version's date.
    - Without git: use what you know about the changes from this session and the project files.
-3. Write the changelog per `publisher://rules/changelog-format`: for users, Keep a Changelog sections.
+3. Write the changelog per `slipway://rules/changelog-format`: for users, Keep a Changelog sections.
    Translate commits into what users notice; leave out internal work.
 4. Call `preview_changelog` to validate and render it.
 5. **If the release policy has review on** (or, without a policy, unless the user runs you in auto

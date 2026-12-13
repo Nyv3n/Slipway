@@ -7,8 +7,8 @@ import (
 	"strings"
 )
 
-const fallbackPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>PublisherMCP</title></head>
-<body><h1>PublisherMCP</h1><p>The website was not built into this binary. Build with
+const fallbackPage = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Slipway</title></head>
+<body><h1>Slipway</h1><p>The website was not built into this binary. Build with
 <code>-tags embedweb</code> after <code>pnpm --dir web build</code>. The API is available under
 <a href="/api/v1/healthz">/api/v1</a>.</p></body></html>`
 
