@@ -6,8 +6,10 @@
 #   pnpmstore  pnpm content store   pnpm store path (holds the linux-musl bindings thanks to
 #                                   supportedArchitectures in web/pnpm-workspace.yaml)
 #
-# Build with:  powershell -ExecutionPolicy Bypass -File ./scripts/dev.ps1 docker
-# (also builds the development identity provider image from the "devidp" target, for compose.dev.yaml)
+# Build with (scripts/setup.ps1 and scripts/setup.sh prepare the three inputs and run it):
+#   docker buildx build --platform linux/amd64 --load --build-context vendor=.cache/docker/vendor \
+#     --build-context pnpmexe=.cache/docker/pnpm --build-context pnpmstore=<pnpm store path> \
+#     -t slipway:dev .
 # The vendored native packages are linux/amd64, so the image is built for that platform.
 #
 # No "# syntax=" directive on purpose: it would pull the Dockerfile frontend image. The frontend
@@ -52,22 +54,6 @@ ARG VERSION=dev
 RUN --network=none --mount=type=cache,target=/root/.cache/go-build \
     go build -trimpath -tags embedweb -ldflags "-s -w -X main.version=${VERSION}" -o /out/slipway ./cmd/slipway \
  && mkdir -p /out/data
-
-# --- Development identity provider (target "devidp"; never part of Slipway image) ----------
-FROM golang:1.27.4-trixie@sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28 AS devidp-build
-WORKDIR /src
-ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-mod=vendor
-COPY go.mod go.sum ./
-COPY --from=vendor / ./vendor/
-COPY cmd ./cmd
-COPY internal ./internal
-RUN --network=none --mount=type=cache,target=/root/.cache/go-build     go build -trimpath -ldflags "-s -w" -o /out/slipway-devidp ./cmd/slipway-devidp
-
-FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS devidp
-COPY --from=devidp-build /out/slipway-devidp /slipway-devidp
-USER 65532:65532
-EXPOSE 8495
-ENTRYPOINT ["/slipway-devidp"]
 
 # --- Runtime (default target) ---------------------------------------------------------------------
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
