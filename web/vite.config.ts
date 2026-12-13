@@ -1,10 +1,23 @@
 /// <reference types="vitest/config" />
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { svelteTesting } from '@testing-library/svelte/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
+
+// In production the Go server serves the kit's theme.js at a hashed /_kit/ path and rewrites index.html;
+// the dev server serves the package's file at the plain path instead.
+const kitThemeScript: Plugin = {
+  name: 'kit-theme-script',
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      const r = req as unknown as { url?: string }; // node's request type; @types/node is not installed
+      if (r.url === '/_kit/theme.js') r.url = '/node_modules/@webmcp-kit/ui/theme.js';
+      next();
+    });
+  },
+};
 
 export default defineConfig({
-  plugins: [svelte(), svelteTesting()],
+  plugins: [svelte(), svelteTesting(), kitThemeScript],
   build: {
     outDir: 'dist',
     emptyOutDir: true,
