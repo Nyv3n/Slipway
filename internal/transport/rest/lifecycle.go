@@ -52,6 +52,7 @@ type AuditView struct {
 	Actor   string         `json:"actor"`
 	Action  string         `json:"action"`
 	Target  string         `json:"target"`
+	Outcome string         `json:"outcome"`
 	Details map[string]any `json:"details"`
 }
 
@@ -153,9 +154,6 @@ func (a *API) registerLifecycle() {
 			return nil
 		}
 	}
-	a.HandleFunc("GET /api/v1/audit", audit(func(r *http.Request, before int64, limit int) (service.AuditPage, error) {
-		return svc.Audit(r.Context(), service.PrincipalFrom(r.Context()), before, limit)
-	}))
 	a.HandleFunc("GET /api/v1/projects/{project}/audit", audit(func(r *http.Request, before int64, limit int) (service.AuditPage, error) {
 		return svc.ProjectAudit(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project"), before, limit)
 	}))
@@ -165,7 +163,7 @@ func (a *API) registerLifecycle() {
 func writeAuditPage(w http.ResponseWriter, page service.AuditPage) {
 	out := ListView[AuditView]{Items: make([]AuditView, len(page.Items))}
 	for i, e := range page.Items {
-		out.Items[i] = AuditView{ID: e.ID, At: e.At, Actor: e.Actor, Action: e.Action, Target: e.Target, Details: e.Details}
+		out.Items[i] = AuditView{ID: e.ID, At: e.At, Actor: e.Actor, Action: e.Action, Target: e.Target, Outcome: e.Outcome, Details: e.Details}
 		if out.Items[i].Details == nil {
 			out.Items[i].Details = map[string]any{}
 		}

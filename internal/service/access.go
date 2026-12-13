@@ -138,7 +138,7 @@ func (s *Access) CreateDeployToken(ctx context.Context, p Principal, project, na
 	t, err := s.store.CreateDeployToken(ctx, domain.DeployToken{
 		ProjectID: proj.ID, ProjectName: proj.Name, Name: name, Hint: auth.Hint(plain), Scope: scope, CreatedBy: p.AccountID,
 		CreatorName: p.Login, CreatedAt: now, ExpiresAt: now.Add(time.Duration(days) * 24 * time.Hour),
-	}, hash, s.audit(p, "deploy-token.create", project))
+	}, hash, s.audit(p, "credential.issue", project))
 	return t, plain, err
 }
 
@@ -148,7 +148,7 @@ func (s *Access) RevokeDeployToken(ctx context.Context, p Principal, project str
 	if err != nil {
 		return err
 	}
-	ok, err := s.store.RevokeDeployToken(ctx, proj.ID, id, s.now().UTC(), s.audit(p, "deploy-token.revoke", project))
+	ok, err := s.store.RevokeDeployToken(ctx, proj.ID, id, s.now().UTC(), s.audit(p, "credential.revoke", project))
 	if err == nil && !ok {
 		err = domain.NotFound("This project has no active deploy token with that id.")
 	}

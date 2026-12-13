@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Nyv3n/webmcp-kit/audit"
 	"github.com/Nyv3n/webmcp-kit/auth/breakglass"
 	"github.com/Nyv3n/webmcp-kit/auth/handlers"
 	"github.com/Nyv3n/webmcp-kit/auth/oauthas"
@@ -155,6 +156,7 @@ var kitAPIRoutes = []string{
 	"DELETE /api/v1/allowlist/{email}", "POST /api/v1/allowlist/{email}/binding-reset", "PATCH /api/v1/accounts/{id}",
 	"GET /api/v1/oauth/request", "POST /api/v1/oauth/approve", "POST /api/v1/oauth/deny",
 	"GET /api/v1/agents", "DELETE /api/v1/agents/{id}",
+	"GET /api/v1/audit",
 }
 
 // HandleFunc registers an API route (Go 1.22+ pattern, e.g. "GET /api/v1/projects/{project}").
@@ -202,6 +204,7 @@ func Root(d Deps, api *API, mcpServer *sdk.Server, web http.Handler) (http.Handl
 	httpx.Handle(mux, "/api/v1/allowlist", al)
 	httpx.Handle(mux, "/api/v1/allowlist/", al)
 	httpx.Handle(mux, "/api/v1/accounts/", al)
+	httpx.Handle(mux, "GET /api/v1/audit", audit.Handler(k.Handlers.Audit))
 	k.OAuth.Routes(mux)
 	k.OAuth.API(mux, oauthCaller)
 	base := strings.TrimSuffix(d.PublicBaseURL, "/")

@@ -189,6 +189,7 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	sw.Register(sweeper.BlobsJob(db, blobs, opt.Now, log))
 	sw.Register(sweeper.OrphansJob(db, blobs, opt.Now, log))
 	sw.Register(sweeper.AccessJob(accessSweep{db: db, sessions: kit.sessions, oauth: kit.stores.OAuth}, opt.Now, log))
+	sw.Register(sweeper.AuditJob(kit.stores.Audit, cfg.AuditRetentionDays, opt.Now, log))
 	return &App{Handler: handler, Routes: routes, DB: db, Blobs: blobs, MCP: mcpServer, Publish: publish, Sweeper: sw,
 		Dispatcher: dispatcher, Hub: hub, Signal: signal, Allow: kit.allow, Tokens: auth.Tokens}, nil
 }

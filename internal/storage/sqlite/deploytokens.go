@@ -21,7 +21,7 @@ func (d *DB) CreateDeployToken(ctx context.Context, t domain.DeployToken, hash [
 		}
 		audit.ProjectID = t.ProjectID
 		audit.Target = "deploy-token:" + strconv.FormatInt(t.ID, 10)
-		audit.Details = map[string]any{"name": t.Name, "scope": t.Scope, "expires_at": t.ExpiresAt}
+		audit.Details = map[string]any{"kind": "deploy", "name": t.Name, "scope": t.Scope, "expires_at": t.ExpiresAt}
 		return AppendAudit(ctx, tx, audit)
 	})
 	return t, err
@@ -70,6 +70,7 @@ func (d *DB) RevokeDeployToken(ctx context.Context, projectID, id int64, now tim
 		found = true
 		audit.ProjectID = projectID
 		audit.Target = "deploy-token:" + strconv.FormatInt(id, 10)
+		audit.Details = map[string]any{"kind": "deploy"}
 		return AppendAudit(ctx, tx, audit)
 	})
 	return found, err

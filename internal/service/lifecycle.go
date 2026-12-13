@@ -17,7 +17,6 @@ type LifecycleStore interface {
 	TrashProject(ctx context.Context, name, actor string, now time.Time) (domain.Project, error)
 	RestoreProject(ctx context.Context, name, actor string, now time.Time) (domain.Project, error)
 	ListTrash(ctx context.Context) (domain.Trash, error)
-	ListAudit(ctx context.Context, beforeID int64, limit int) ([]domain.AuditEntry, error)
 	ListProjectAudit(ctx context.Context, projectID, beforeID int64, limit int) ([]domain.AuditEntry, error)
 }
 
@@ -165,19 +164,6 @@ func (s *Lifecycle) Trash(ctx context.Context, p Principal) (domain.Trash, error
 type AuditPage struct {
 	Items      []domain.AuditEntry
 	NextBefore int64
-}
-
-// Audit returns audit entries older than beforeID (0 = newest) (admin).
-func (s *Lifecycle) Audit(ctx context.Context, p Principal, beforeID int64, limit int) (AuditPage, error) {
-	if err := p.RequireAdmin(); err != nil {
-		return AuditPage{}, err
-	}
-	limit, err := pageLimit(limit)
-	if err != nil {
-		return AuditPage{}, err
-	}
-	items, err := s.store.ListAudit(ctx, beforeID, limit+1)
-	return auditPage(items, limit, err)
 }
 
 // ProjectAudit returns the audit entries of one project older than beforeID (0 = newest), for

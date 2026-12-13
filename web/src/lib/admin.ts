@@ -96,22 +96,6 @@ export interface TrashView {
   versions: TrashedVersion[];
 }
 
-export interface AuditEntry {
-  id: number;
-  at: string;
-  actor: string;
-  action: string;
-  target: string;
-  details: Record<string, unknown>;
-}
-
-/** detailsText renders audit details as "key=value" pairs. */
-export function detailsText(details: Record<string, unknown>): string {
-  return Object.entries(details)
-    .map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`)
-    .join(' · ');
-}
-
 export function versionPath(project: string, version: string): string {
   return `/projects/${encodeURIComponent(project)}/versions/${encodeURIComponent(version)}`;
 }
