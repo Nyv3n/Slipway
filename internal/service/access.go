@@ -116,6 +116,9 @@ func (s *Access) CreateDeployToken(ctx context.Context, p Principal, project, na
 	if err != nil {
 		return domain.DeployToken{}, "", err
 	}
+	if p.AccountID == 0 {
+		return domain.DeployToken{}, "", domain.Forbidden("A deploy token belongs to the person who creates it; sign in on the website to create one.")
+	}
 	days, err = domain.ValidateDeployToken(name, scope, days)
 	if err != nil {
 		return domain.DeployToken{}, "", err
