@@ -125,9 +125,7 @@ $EmailList = '^[^@,\s]+@[^@,\s]+(,[^@,\s]+@[^@,\s]+)*$'
 $CheckHost = { param($v) if ($v -notmatch '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$') { 'A host name like slipway.example.com, without https://.' } }
 $CheckIssuer = { param($v) if ($v -notmatch '^https://\S+$') { 'The issuer URL starts with https://.' } }
 $CheckRequired = { param($v) if (-not $v) { 'This value is required.' } }
-$CheckEmails = { param($v) if ($v -and $v -notmatch $EmailList) { 'Email addresses, separated by commas, without spaces.' } }
 $CheckEmailsRequired = { param($v) if ($v -notmatch $EmailList) { 'At least one email address; several separated by commas, without spaces.' } }
-$CheckDomains = { param($v) if ($v -and $v -notmatch '^[A-Za-z0-9.-]+(,[A-Za-z0-9.-]+)*$') { 'Domains like example.com, separated by commas, without spaces.' } }
 
 # --- Steps --------------------------------------------------------------------------------------
 $StepNo = 0
@@ -190,9 +188,6 @@ function Show-Settings {
   Write-Host "      host name:       $(Get-Saved 'host')"
   Write-Host "      issuer:          $(Get-Saved 'issuer')"
   Write-Host "      client ID:       $(Get-Saved 'client_id')"
-  Write-Host "      allowed emails:  $(Get-Saved 'allowed_emails')"
-  Write-Host "      allowed domains: $(Get-Saved 'allowed_domains')"
-  Write-Host "      allowed group:   $(Get-Saved 'allowed_group')"
   Write-Host "      admins:          $(Get-Saved 'admin_emails')"
 }
 
@@ -230,32 +225,9 @@ $StepSettings = {
     Write-Warn 'Google client IDs normally end in .apps.googleusercontent.com; keeping what you entered.'
   }
   Write-Host ''
-  Write-Host '    Who may sign in? Fill in at least one of the next three; Enter skips one.'
-  Write-Host '      emails:  exact addresses, for example you@example.com,colleague@example.com'
-  Write-Host '      domains: everyone with an address at that domain, for example yourcompany.com'
-  Write-Host '               (not gmail.com: that would let every Gmail user in)'
-  Write-Host '      group:   one group name; only works if the provider sends a "groups" claim (Google does not)'
-  while ($true) {
-    $null = Read-Answer 'allowed_emails' 'Allowed emails (comma-separated)' '' $CheckEmails
-    $null = Read-Answer 'allowed_domains' 'Allowed email domains (comma-separated)' '' $CheckDomains
-    $null = Read-Answer 'allowed_group' 'Allowed provider group' ''
-    if ((Get-Saved 'allowed_emails') + (Get-Saved 'allowed_domains') + (Get-Saved 'allowed_group')) { break }
-    if ($Yes) { throw 'Nobody is allowed to sign in. Run again without -Yes.' }
-    Write-Warn 'Allow at least one email, domain or group, otherwise nobody can sign in.'
-  }
-  Write-Host ''
-  Write-Host '    Administrators manage users, settings and all projects. Use your own address; it must'
-  Write-Host '    also be allowed to sign in by the answers above.'
-  $admins = Read-Answer 'admin_emails' 'Administrator emails (comma-separated)' '' $CheckEmailsRequired
-  if (-not (Get-Saved 'allowed_group')) {
-    $allowedEmails = @((Get-Saved 'allowed_emails') -split ',')
-    $allowedDomains = @((Get-Saved 'allowed_domains') -split ',')
-    foreach ($admin in ($admins -split ',')) {
-      if ($allowedEmails -notcontains $admin -and $allowedDomains -notcontains ($admin -replace '^.*@', '')) {
-        Write-Warn "$admin is not on the allow-list above and will not be able to sign in. Fix it with -Redo settings."
-      }
-    }
-  }
+  Write-Host '    Administrators manage people, settings and all projects. Use your own address: admins may'
+  Write-Host '    sign in from the start and add everyone else on the People screen.'
+  $null = Read-Answer 'admin_emails' 'Administrator emails (comma-separated)' '' $CheckEmailsRequired
   Write-Host ''
   Write-Host '    The client secret is asked for in step 5 and stored only in secrets\oidc_client_secret.'
   Set-Saved 'settings_mode' (Get-Saved 'mode')
@@ -378,9 +350,6 @@ $StepConfig = {
     "SLIPWAY_HOST=$(Get-Saved 'host')"
     "SLIPWAY_OIDC_ISSUER=$(Get-Saved 'issuer')"
     "SLIPWAY_OIDC_CLIENT_ID=$(Get-Saved 'client_id')"
-    "SLIPWAY_ALLOWED_EMAILS=$(Get-Saved 'allowed_emails')"
-    "SLIPWAY_ALLOWED_DOMAINS=$(Get-Saved 'allowed_domains')"
-    "SLIPWAY_ALLOWED_GROUP=$(Get-Saved 'allowed_group')"
     "SLIPWAY_ADMIN_EMAILS=$(Get-Saved 'admin_emails')"
   ) -join "`n"
   if ((Test-Path $envFile) -and ([IO.File]::ReadAllText($envFile).Trim() -ne $content)) {

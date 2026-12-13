@@ -116,7 +116,6 @@ v_issuer() { [[ "$1" =~ ^https://[^[:space:]]+$ ]] || { warn "The issuer URL sta
 v_required() { [ -n "$1" ] || { warn "This value is required."; return 1; }; }
 v_emails() { [[ -z "$1" || "$1" =~ ^[^@,[:space:]]+@[^@,[:space:]]+(,[^@,[:space:]]+@[^@,[:space:]]+)*$ ]] || { warn "Email addresses, separated by commas, without spaces."; return 1; }; }
 v_emails_required() { v_required "$1" && v_emails "$1"; }
-v_domains() { [[ -z "$1" || "$1" =~ ^[A-Za-z0-9.-]+(,[A-Za-z0-9.-]+)*$ ]] || { warn "Domains like example.com, separated by commas, without spaces."; return 1; }; }
 
 # --- Steps --------------------------------------------------------------------------------------
 STEP_NO=0
@@ -205,9 +204,6 @@ settings_summary() {
   echo "      host name:       $(state_get host)"
   echo "      issuer:          $(state_get issuer)"
   echo "      client ID:       $(state_get client_id)"
-  echo "      allowed emails:  $(state_get allowed_emails)"
-  echo "      allowed domains: $(state_get allowed_domains)"
-  echo "      allowed group:   $(state_get allowed_group)"
   echo "      admins:          $(state_get admin_emails)"
 }
 
@@ -248,33 +244,10 @@ EOF
   if [[ "$(state_get issuer)" == *accounts.google.com* && "$ANSWER" != *.apps.googleusercontent.com ]]; then
     warn "Google client IDs normally end in .apps.googleusercontent.com; keeping what you entered."
   fi
-  cat <<'EOF'
-
-    Who may sign in? Fill in at least one of the next three; Enter skips one.
-      emails:  exact addresses, for example you@example.com,colleague@example.com
-      domains: everyone with an address at that domain, for example yourcompany.com
-               (not gmail.com: that would let every Gmail user in)
-      group:   one group name; only works if the provider sends a "groups" claim (Google does not)
-EOF
-  while :; do
-    ask allowed_emails "Allowed emails (comma-separated)" "" v_emails
-    ask allowed_domains "Allowed email domains (comma-separated)" "" v_domains
-    ask allowed_group "Allowed provider group" ""
-    [ -z "$(state_get allowed_emails)$(state_get allowed_domains)$(state_get allowed_group)" ] || break
-    [ "$YES" = 0 ] || die "Nobody is allowed to sign in. Run again without --yes."
-    warn "Allow at least one email, domain or group, otherwise nobody can sign in."
-  done
   echo
-  echo "    Administrators manage users, settings and all projects. Use your own address; it must"
-  echo "    also be allowed to sign in by the answers above."
+  echo "    Administrators manage people, settings and all projects. Use your own address: admins may"
+  echo "    sign in from the start and add everyone else on the People screen."
   ask admin_emails "Administrator emails (comma-separated)" "" v_emails_required
-  if [ -z "$(state_get allowed_group)" ]; then
-    for admin in ${ANSWER//,/ }; do
-      if [[ ",$(state_get allowed_emails)," != *",$admin,"* && ",$(state_get allowed_domains)," != *",${admin#*@},"* ]]; then
-        warn "$admin is not on the allow-list above and will not be able to sign in. Fix it with --redo settings."
-      fi
-    done
-  fi
   echo
   echo "    The client secret is asked for in step 5 and stored only in secrets/oidc_client_secret."
   state_set settings_mode "$(state_get mode)"
@@ -377,9 +350,6 @@ env_content() {
 SLIPWAY_HOST=$(state_get host)
 SLIPWAY_OIDC_ISSUER=$(state_get issuer)
 SLIPWAY_OIDC_CLIENT_ID=$(state_get client_id)
-SLIPWAY_ALLOWED_EMAILS=$(state_get allowed_emails)
-SLIPWAY_ALLOWED_DOMAINS=$(state_get allowed_domains)
-SLIPWAY_ALLOWED_GROUP=$(state_get allowed_group)
 SLIPWAY_ADMIN_EMAILS=$(state_get admin_emails)
 EOF
 }

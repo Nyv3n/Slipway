@@ -34,17 +34,16 @@ Then:
    - the redirect URI `https://<your host>/auth/callback`
    - the scopes `openid email profile`
 
-   and note the **issuer URL**, the **client ID** and the **client secret**. To allow people by
-   group, the provider must put a `groups` claim into the ID token.
-3. A decision on who may sign in (exact emails, whole email domains, one provider group) and who
-   is an administrator.
+   and note the **issuer URL**, the **client ID** and the **client secret**.
+3. The email addresses of the administrators. They may sign in from the start and add everyone
+   else on the People screen.
 
 ## What the script does
 
 | Step | What happens | Skipped when |
 |---|---|---|
 | 1. `docker` | checks Docker, its daemon and the Buildx and Compose plugins; offers to install or start Docker | never (the check is quick); nothing present is installed again |
-| 2. `settings` | asks for the host name, issuer, client ID, allow-list and admins | answers are saved: it shows them and asks only "Use these settings?" |
+| 2. `settings` | asks for the host name, issuer, client ID and admins | answers are saved: it shows them and asks only "Use these settings?" |
 | 3. `inputs` | prepares the three inputs of the offline image build: the pnpm executable, the Go modules, the website's packages | each input separately, when present and its lock file is unchanged |
 | 4. `images` | builds `slipway:dev` | the image exists and the source is unchanged |
 | 5. `config` | writes `.env` and `secrets/oidc_client_secret` | the client secret is asked only when the file is missing |
@@ -76,7 +75,7 @@ Common cases:
 
 | You want to | Run the script with |
 |---|---|
-| change a setting (host, allow-list, admins) | `-Redo settings` / `--redo settings` |
+| change a setting (host, admins) | `-Redo settings` / `--redo settings` |
 | replace the client secret | `-Redo config` / `--redo config` |
 | update after pulling new source | no option: the changed source is rebuilt and restarted |
 | force a rebuild | `-Redo images` / `--redo images` |
@@ -108,7 +107,7 @@ Next: [connect an agent](README.md#connect-an-agent) and
 | "The pnpm executable changed since the first run" | the downloaded file differs from the one of the first run; if you did not replace it yourself, do not continue. Otherwise delete `.cache/docker/pnpm` and run again |
 | the build fails in the "Images" step | run again with `-ContainerInputs` / `--container-inputs`, which rebuilds the inputs from the lock files instead of using the machine's own tools |
 | the browser shows a certificate error | DNS does not point at the server yet, or ports 80 and 443 are not reachable; check `docker compose logs caddy` |
-| "Access not granted" after sign-in | the account is not on the allow-list; run the script with `-Redo settings` / `--redo settings` |
+| "Access not granted" after sign-in | the account is not on the allow-list; an admin adds it on the People screen |
 
 ## Doing it by hand
 
