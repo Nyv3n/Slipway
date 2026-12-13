@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { Button, Status } from '@webmcp-kit/ui';
+  import { Button, Icon, Status } from '@webmcp-kit/ui';
+  import { logo, productName } from '../brand';
   import { session, signIn } from '../lib/session.svelte';
-  import Logo from '../ui/Logo.svelte';
 </script>
 
 <main class="signin-page">
   <section class="signin" aria-labelledby="signin-title">
     <div class="edge" aria-hidden="true"></div>
     <div class="stack body">
-      <div class="row brand"><Logo size={28} /><h1 id="signin-title">Slipway</h1></div>
+      <div class="row brand"><span class="logo"><Icon name={logo} size={28} /></span><h1 id="signin-title">{productName}</h1></div>
       <p>
         <strong>Builds and changelogs</strong> of your team's projects. Sign in with your organization account to continue.
       </p>
@@ -43,6 +43,10 @@
   }
   .brand {
     gap: var(--space-3);
+  }
+  .logo {
+    display: inline-flex;
+    color: var(--accent-text);
   }
   h1 {
     font-size: var(--text-2xl);
