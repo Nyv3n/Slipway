@@ -14,7 +14,7 @@ type AccessStore interface {
 // AccessInterval is how often expired sessions and invitations are removed.
 const AccessInterval = 15 * time.Minute
 
-// AccessJob deletes expired sessions (FR-104) and pending invitations (FR-106). Expired rows are
+// AccessJob deletes expired sessions and pending invitations. Expired rows are
 // already ignored on every read; this only keeps the tables small.
 func AccessJob(store AccessStore, now func() time.Time, log *slog.Logger) Job {
 	if now == nil {

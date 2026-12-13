@@ -1,12 +1,12 @@
 /*
- * Icon drawing data for the shared Icon component (design-guide.md section 9).
+ * Icon drawing data for the shared Icon component.
  *
  * Source: Lucide, https://github.com/lucide-icons/lucide, release 1.89.0 (git tag 1.89.0),
  * files icons/<name>.svg, fetched 2026-12-10. Only the child shape elements and their geometry
  * attributes were kept; the Icon component supplies viewBox, stroke and size. Nothing from Lucide
- * is loaded at build or run time. tests/icons.test.ts checks the allowed elements and attributes.
+ * is loaded at build or run time.
  *
- * Names follow the icon map of the design guide. Release 1.89.0 keeps these map names only as
+ * Names are the ones the website uses. Release 1.89.0 keeps these map names only as
  * aliases, so they were taken from the file the alias points to:
  *   history <- icons/rotate-ccw-clock.svg
  *   building-2 <- icons/building-complex.svg

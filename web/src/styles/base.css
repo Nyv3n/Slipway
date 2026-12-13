@@ -98,7 +98,7 @@ ol {
   padding-left: var(--space-5);
 }
 
-/* Emphasis (design-guide.md section 6.1): strong, accent, status, highlight. */
+/* Emphasis: strong, accent, status, highlight. */
 strong {
   font-weight: 600;
   color: var(--fg);

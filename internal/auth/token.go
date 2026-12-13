@@ -19,14 +19,13 @@ const (
 	KindProject TokenKind = "pmp_"
 	KindAdmin   TokenKind = "pma_"
 	KindUpload  TokenKind = "pmu_"
-	// KindAccess and KindRefresh are OAuth tokens of approved agents (FR-096).
+	// KindAccess and KindRefresh are OAuth tokens of approved agents.
 	KindAccess  TokenKind = "pmo_"
 	KindRefresh TokenKind = "pmr_"
-	// KindSession is a website session cookie value; KindDeploy a per-project deploy token (FR-104,
-	// FR-108).
+	// KindSession is a website session cookie value; KindDeploy a per-project deploy token.
 	KindSession TokenKind = "pms_"
 	KindDeploy  TokenKind = "pmd_"
-	// KindDownload is a single-use download link for the clipboard helper (FR-065).
+	// KindDownload is a single-use download link for the clipboard helper.
 	KindDownload TokenKind = "pml_"
 )
 

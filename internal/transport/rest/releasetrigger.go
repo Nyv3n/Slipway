@@ -8,7 +8,7 @@ import (
 	"slipway/internal/service"
 )
 
-// ReleaseTriggerView is an entry of the release trigger catalog (FR-098).
+// ReleaseTriggerView is an entry of the release trigger catalog.
 type ReleaseTriggerView struct {
 	Name        string     `json:"name"`
 	Description string     `json:"description"`

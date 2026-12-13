@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 )
 
-// Guide limits (data-model.md, guide_revision).
+// Guide limits.
 const (
 	MaxGuideTextBytes = 32 << 10
 	MaxGuideNoteRunes = 200
@@ -87,7 +87,7 @@ func ValidateGuideNote(note string) (string, error) {
 	return note, nil
 }
 
-// StaleRevision reports that an edit was based on an outdated head revision (FR-044).
+// StaleRevision reports that an edit was based on an outdated head revision.
 func StaleRevision(scope string, baseRev, head int) *Error {
 	return &Error{Code: ProblemStaleRevision, Rule: RuleGuideBaseRev, Field: "base_rev",
 		Value: strconv.Itoa(baseRev), Suggestion: strconv.Itoa(head),
@@ -104,7 +104,7 @@ type GuideLayer struct {
 
 // MergeGuide combines the default guide, the global rules and (if project is not empty) the
 // project's rules, in that order, each under its own heading, and states the precedence
-// explicitly so the model resolves conflicts the same way the user intended (FR-041).
+// explicitly so the model resolves conflicts the same way the user intended.
 func MergeGuide(defaultGuide string, global GuideLayer, project string, proj GuideLayer) string {
 	var b strings.Builder
 	b.Grow(len(defaultGuide) + len(global.Text) + len(proj.Text) + 512)

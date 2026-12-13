@@ -8,7 +8,7 @@ import (
 	"slipway/internal/domain"
 )
 
-// ReleasePolicy returns a project's release policy; ok is false when none is configured (FR-094).
+// ReleasePolicy returns a project's release policy; ok is false when none is configured.
 func (d *DB) ReleasePolicy(ctx context.Context, projectID int64) (domain.ReleasePolicy, bool, error) {
 	var (
 		p  domain.ReleasePolicy

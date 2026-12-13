@@ -37,8 +37,8 @@ type DB struct {
 	knobs  atomic.Pointer[TestingKnobs]
 }
 
-// TestingKnobs inject faults for crash tests (tests/integration/faults_test.go). Production code
-// never sets them; nil fields do nothing.
+// TestingKnobs inject faults for crash tests. Production code never sets them; nil fields do
+// nothing.
 type TestingKnobs struct {
 	// BeforeCommit runs inside every write transaction right before COMMIT.
 	BeforeCommit func()

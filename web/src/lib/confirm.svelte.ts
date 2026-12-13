@@ -1,4 +1,4 @@
-// Confirmations (design-guide.md section 8, Dialog): one dialog that names the object and the
+// Confirmations (Dialog): one dialog that names the object and the
 // consequence. Screens call confirmAction(); ConfirmHost in the app shell renders the request.
 import type { IconName } from '../ui/icons';
 

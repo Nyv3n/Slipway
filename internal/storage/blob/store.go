@@ -41,7 +41,7 @@ type Store struct {
 	knobs atomic.Pointer[TestingKnobs]
 }
 
-// TestingKnobs inject faults for crash and fault-injection tests (tests/integration/faults_test.go).
+// TestingKnobs inject faults for crash and fault-injection tests.
 // Production code never sets them; nil fields do nothing.
 type TestingKnobs struct {
 	// WrapWrite wraps the temp file writer, e.g. to fail with "no space left on device".

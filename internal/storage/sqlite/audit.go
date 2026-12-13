@@ -38,7 +38,7 @@ func (d *DB) ListAudit(ctx context.Context, beforeID int64, limit int) ([]domain
 }
 
 // ListProjectAudit returns up to limit entries about one project older than beforeID (0 = newest),
-// newest first (FR-105).
+// newest first.
 func (d *DB) ListProjectAudit(ctx context.Context, projectID, beforeID int64, limit int) ([]domain.AuditEntry, error) {
 	return d.listAudit(ctx, projectID, beforeID, limit)
 }

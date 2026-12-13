@@ -1,5 +1,5 @@
-// Toasts: the one consistent place for results that have no control to sit next to
-// (design-guide.md section 8). Confirmations leave after four seconds; errors stay until dismissed.
+// Toasts: the one consistent place for results that have no control to sit next to.
+// Confirmations leave after four seconds; errors stay until dismissed.
 
 export interface Toast {
   id: number;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The shared release trigger catalog (FR-098, FR-099): authors and usage; edit and delete custom ones.
+  // The shared release trigger catalog: authors and usage; edit and delete custom ones.
   import { actorLabel } from '../lib/browse';
   import { confirmAction } from '../lib/confirm.svelte';
   import { TRIGGERS_PATH, triggerPath, type TriggerView } from '../lib/releasepolicy';

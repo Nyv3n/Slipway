@@ -90,7 +90,7 @@ func (d *DB) ListAccounts(ctx context.Context) ([]domain.Account, error) {
 
 // UpdateAccount changes the admin flag and/or disables or enables an account. The last active
 // admin can be neither demoted nor disabled. Disabling ends the account's sessions and revokes its
-// agents and the deploy tokens it created in the same transaction (FR-103).
+// agents and the deploy tokens it created in the same transaction.
 func (d *DB) UpdateAccount(ctx context.Context, id int64, admin, disabled *bool, now time.Time, audit domain.AuditEntry) (domain.Account, error) {
 	var a domain.Account
 	err := d.WithTx(ctx, func(tx Tx) error {
@@ -149,7 +149,7 @@ func disableAccount(ctx context.Context, tx Tx, id int64, now time.Time) error {
 	return err
 }
 
-// OrphanedProjects returns active projects without an active maintainer (FR-106).
+// OrphanedProjects returns active projects without an active maintainer.
 func (d *DB) OrphanedProjects(ctx context.Context) ([]domain.ProjectRef, error) {
 	var out []domain.ProjectRef
 	err := scanRows(ctx, d.reader, func(r rowScanner) error {

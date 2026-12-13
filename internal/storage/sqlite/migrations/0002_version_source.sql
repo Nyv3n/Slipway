@@ -1,4 +1,4 @@
--- Source commit checkpoints (FR-057, FR-058): the commit a version was built from.
+-- Source commit checkpoints: the commit a version was built from.
 
 ALTER TABLE version ADD COLUMN source_commit TEXT
     CHECK (source_commit IS NULL OR (length(source_commit) IN (40, 64) AND source_commit NOT GLOB '*[^0-9a-f]*'));

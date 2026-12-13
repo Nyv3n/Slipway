@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Policy is the retry policy of failed deliveries (research.md D7): delay 5 s·2^n with ±20 %
+// Policy is the retry policy of failed deliveries: delay 5 s·2^n with ±20 %
 // jitter, capped at 30 min; a delivery fails for good once the nominal delays add up to MaxRetry.
 type Policy struct {
 	Base     time.Duration

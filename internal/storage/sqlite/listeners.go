@@ -352,7 +352,7 @@ func (r *Listeners) RecordAttempt(ctx context.Context, deliveryID int64, u domai
 	})
 }
 
-// SaveProgress checkpoints a multi-message delivery after each confirmed message (FR-075a).
+// SaveProgress checkpoints a multi-message delivery after each confirmed message.
 func (r *Listeners) SaveProgress(ctx context.Context, deliveryID int64, progress string) error {
 	return r.db.WithTx(ctx, func(tx Tx) error {
 		_, err := tx.ExecContext(ctx, "UPDATE delivery SET progress = ? WHERE id = ?", progress, deliveryID)
@@ -452,7 +452,7 @@ func (r *Listeners) ListDeliveries(ctx context.Context, listenerID, beforeID int
 }
 
 // LatestPublishedEvent returns the newest version.published event of a project, or of any project
-// when project is "" (Discord previews, FR-093). It walks the event log from the newest end.
+// when project is "" (Discord previews). It walks the event log from the newest end.
 func (d *DB) LatestPublishedEvent(ctx context.Context, project string) (domain.Event, bool, error) {
 	var (
 		e        domain.Event

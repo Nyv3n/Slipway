@@ -11,7 +11,7 @@ const RuleSourceCommit = "source.commit"
 // MaxCheckpoints is how many checkpoints the changelog guide returns.
 const MaxCheckpoints = 20
 
-// Source is the commit a version's artifacts were built from (FR-057). The zero value means "no
+// Source is the commit a version's artifacts were built from. The zero value means "no
 // source recorded" (for example a project without git).
 type Source struct {
 	Commit string // full commit id, lowercase hex (40 for SHA-1, 64 for SHA-256 repositories)
@@ -44,8 +44,7 @@ func NormalizeSource(commit string, dirty bool) (Source, error) {
 	return Source{Commit: c, Dirty: dirty}, nil
 }
 
-// Checkpoint is a published version's recorded source: the point the next changelog starts from
-// (FR-058).
+// Checkpoint is a published version's recorded source: the point the next changelog starts from.
 type Checkpoint struct {
 	Version     string
 	Source      Source

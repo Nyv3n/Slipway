@@ -22,7 +22,7 @@ type AccessManagementStore interface {
 	TouchDeployToken(ctx context.Context, id int64, now time.Time) error
 }
 
-// Access manages who may use a project: members, deploy tokens and visibility (FR-105-FR-108).
+// Access manages who may use a project: members, deploy tokens and visibility.
 type Access struct {
 	store AccessManagementStore
 	authz *Authorizer

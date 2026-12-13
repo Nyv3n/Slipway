@@ -13,7 +13,7 @@ type AccessStore interface {
 	ReadableProjects(ctx context.Context, scope domain.ReadScope) (names map[string]struct{}, all bool, err error)
 }
 
-// Authorizer decides project access for every surface (research D15): it loads the project and
+// Authorizer decides project access for every surface: it loads the project and
 // the caller's role, then applies domain.Allowed. One indexed lookup per check.
 type Authorizer struct{ store AccessStore }
 
@@ -21,8 +21,7 @@ type Authorizer struct{ store AccessStore }
 func NewAuthorizer(s AccessStore) *Authorizer { return &Authorizer{store: s} }
 
 // Project returns the named project if p may do act on it. A project p may not read, and a trashed
-// project for anyone but an admin, is reported as not found, so private projects stay invisible
-// (FR-105).
+// project for anyone but an admin, is reported as not found, so private projects stay invisible.
 func (a *Authorizer) Project(ctx context.Context, p Principal, name string, act domain.Action) (domain.Project, error) {
 	if p.Kind == Anonymous {
 		return domain.Project{}, errSignIn

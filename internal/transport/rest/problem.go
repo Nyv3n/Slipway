@@ -13,7 +13,7 @@ import (
 const problemTypeBase = "https://slipway.local/problems/"
 
 // Problem is an RFC 9457 problem document extended with the rule/value/suggestion fields that let
-// agents correct their input (constitution Principle V).
+// agents correct their input.
 type Problem struct {
 	Type       string `json:"type"`
 	Title      string `json:"title"`

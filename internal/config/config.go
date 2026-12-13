@@ -14,8 +14,7 @@ import (
 	"time"
 )
 
-// Config is the process configuration of the hosted service (constitution Principle VI,
-// contracts/hosted-mode.md). The sign-in settings, the public base URL and the allow-list are
+// Config is the process configuration of the hosted service. The sign-in settings, the public base URL and the allow-list are
 // required; everything else has a safe default. Precedence: environment > JSON file > default.
 type Config struct {
 	// ListenAddr is the HTTP listen address inside the container, reached through the TLS proxy.
@@ -46,11 +45,11 @@ type Config struct {
 	AdminTokenFile     string `json:"-"`
 	AdminTokenDisabled bool   `json:"-"`
 
-	// SessionIdle and SessionMax limit website sessions (FR-104).
+	// SessionIdle and SessionMax limit website sessions.
 	SessionIdle Duration `json:"session_idle"`
 	SessionMax  Duration `json:"session_max"`
 
-	// Sign-in through an OpenID Connect provider (FR-102, FR-103; contracts/hosted-mode.md).
+	// Sign-in through an OpenID Connect provider.
 	OIDCIssuer       string   `json:"oidc_issuer"`
 	OIDCClientID     string   `json:"oidc_client_id"`
 	OIDCClientSecret string   `json:"-"` // environment or secret file only

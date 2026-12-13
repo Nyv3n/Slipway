@@ -21,7 +21,7 @@ const maxJSONBody = 256 << 10
 type Deps struct {
 	Log         *slog.Logger
 	AllowedHost func(hostport string) bool
-	// BreakGlass verifies the optional break-glass admin token (FR-109).
+	// BreakGlass verifies the optional break-glass admin token.
 	BreakGlass     AdminVerifier
 	RatePerSec     int // default 20
 	RateBurst      int // default 40
@@ -31,24 +31,24 @@ type Deps struct {
 	Handshake *service.Projects
 	Publish   *service.Publish
 	Browse    *service.Browse
-	// DownloadLinks issues single-use links for the clipboard helper (FR-065).
+	// DownloadLinks issues single-use links for the clipboard helper.
 	DownloadLinks *service.DownloadLinks
 	Preview       *service.Preview
 	Guide         *service.Guide
 	Listeners     *service.Listeners
 	Lifecycle     *service.Lifecycle
 	Settings      *service.Settings
-	// ReleasePolicies serves the project release policy (FR-094).
+	// ReleasePolicies serves the project release policy.
 	ReleasePolicies *service.ReleasePolicies
-	// ReleaseTriggers serves the release trigger catalog (FR-098).
+	// ReleaseTriggers serves the release trigger catalog.
 	ReleaseTriggers *service.ReleaseTriggers
-	// OAuth authorizes agents on the MCP endpoint (FR-096); nil leaves /mcp open (focused tests).
+	// OAuth authorizes agents on the MCP endpoint; nil leaves /mcp open (focused tests).
 	OAuth *service.OAuth
 	// Events serves GET /events and the SSE stream (events.Hub).
 	Events EventFeed
 	// SSEHeartbeat is the interval of ": ping" comments on the event stream (default 15 s).
 	SSEHeartbeat time.Duration
-	// Hosted service (FR-102-FR-111). SignIn nil leaves /auth/* unregistered (focused tests).
+	// Hosted service. SignIn nil leaves /auth/* unregistered (focused tests).
 	SignIn   SignInProvider
 	Sealer   oidc.Sealer
 	Accounts *service.Accounts
@@ -147,7 +147,7 @@ func NewAPI(d Deps) *API {
 
 // HandleFunc registers an API route (Go 1.22+ pattern, e.g. "GET /api/v1/projects/{project}").
 // Handlers return an error, which is rendered as a problem document. Every route except the public
-// and upload-link ones answers anonymous callers with 401 before the handler runs (FR-104); the
+// and upload-link ones answers anonymous callers with 401 before the handler runs; the
 // services check the caller's rights again.
 func (a *API) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request) error) {
 	a.routes = append(a.routes, pattern)

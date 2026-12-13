@@ -1,4 +1,4 @@
--- Switch from the single-user version (T172, contracts/hosted-mode.md). Project tokens become
+-- Switch from the single-user version. Project tokens become
 -- 'publish' deploy tokens that expire after 90 days, agent grants without an owner are revoked and
 -- the stored admin credential (generated or copied from the environment) is removed: the break-glass
 -- token is only read from the environment now. The pending maintainer membership for the first

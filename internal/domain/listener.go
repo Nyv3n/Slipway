@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-// Event types (contracts/events.md).
+// Event types.
 const (
 	EventVersionYanked   = "version.yanked"
 	EventVersionUnyanked = "version.unyanked"
@@ -49,7 +49,7 @@ const (
 	OutcomeRejected     = "rejected"
 )
 
-// DefaultAttachmentLimit is the Discord listener's default maximum attachment size (FR-077).
+// DefaultAttachmentLimit is the Discord listener's default maximum attachment size.
 const DefaultAttachmentLimit = 10 << 20
 
 // Listener rule identifiers.
@@ -70,13 +70,13 @@ type ListenerFilter struct {
 	Channels []string `json:"channels,omitempty"`
 }
 
-// ListenerSettings are stored encrypted (data-model listener.settings_enc).
+// ListenerSettings are stored encrypted (column listener.settings_enc).
 type ListenerSettings struct {
 	URL             string         `json:"url"`                        // webhook target or Discord webhook URL
 	Secret          string         `json:"secret,omitempty"`           // webhook signing secret (whsec_...)
 	AttachmentLimit int64          `json:"attachment_limit,omitempty"` // Discord; 0 = default
 	PublicBaseURL   string         `json:"public_base_url,omitempty"`  // links in Discord messages; empty = none
-	Discord         *DiscordFormat `json:"discord,omitempty"`          // Discord message format; nil = built-in (FR-092)
+	Discord         *DiscordFormat `json:"discord,omitempty"`          // Discord message format; nil = built-in
 }
 
 // Listener is a configured event target.
@@ -86,7 +86,7 @@ type Listener struct {
 	Kind    string
 	Scope   string // "global" or "project:<name>"
 	Enabled bool
-	// IncludePrivate lets a global listener receive events of private projects (FR-104); a
+	// IncludePrivate lets a global listener receive events of private projects; a
 	// project listener always receives its own project's events.
 	IncludePrivate bool
 	Filter         ListenerFilter
@@ -129,7 +129,7 @@ type EventMeta struct {
 }
 
 // Matches reports whether the listener receives the event: its scope, its filter, and, for
-// Discord listeners without a type filter, only version.published (contracts/events.md).
+// Discord listeners without a type filter, only version.published.
 func (l Listener) Matches(e EventMeta) bool {
 	p, _ := ParseGuideScope(l.Scope)
 	if p != "" && p != e.Project {

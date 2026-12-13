@@ -1,7 +1,7 @@
 package domain
 
 // Problem codes. They are the stable, machine-readable error identifiers shared by the REST API
-// (RFC 9457 "type" suffix) and MCP tool errors. See specs/001-artifact-publisher/contracts/rest-api.md.
+// (RFC 9457 "type" suffix) and MCP tool errors.
 const (
 	ProblemInvalidVersion     = "invalid-version"
 	ProblemVersionExists      = "version-exists"
@@ -26,7 +26,7 @@ const (
 )
 
 // Rule identifiers name the exact rule a value violated, so agents can look it up in the rules
-// documents and fix their input (constitution Principle V).
+// documents and fix their input.
 const (
 	RuleVersionFormat  = "version.format"
 	RuleVersionNumber  = "version.number"

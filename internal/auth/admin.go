@@ -10,7 +10,7 @@ import (
 
 const minBreakGlassLen = 32
 
-// BreakGlass verifies the configured break-glass admin token (FR-109). The token comes from the
+// BreakGlass verifies the configured break-glass admin token. The token comes from the
 // environment or a file at start; it is never generated, stored or revealed. Only its hash is kept
 // in memory.
 type BreakGlass struct {

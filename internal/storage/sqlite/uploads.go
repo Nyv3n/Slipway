@@ -151,7 +151,7 @@ func (d *DB) ExpireUploadSessions(ctx context.Context, now time.Time, retain tim
 
 // CommitPublish atomically turns an open upload session into a published version: version and file
 // rows, the version.published outbox event and the session state change commit together or not at
-// all (FR-004).
+// all.
 func (d *DB) CommitPublish(ctx context.Context, c domain.PublishCommit) (domain.VersionRecord, domain.Event, error) {
 	var (
 		rec domain.VersionRecord

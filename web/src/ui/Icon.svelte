@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The one icon component (design-guide.md section 9): outline, 24 x 24 grid, 1.75px stroke.
+  // The one icon component: outline, 24 x 24 grid, 1.75px stroke.
   import { icons, type IconName, type Shape } from './icons';
 
   interface Props {

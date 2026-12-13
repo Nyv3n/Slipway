@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Consent page of the OAuth flow (FR-097, FR-107): the signed-in person approves or denies an agent,
+  // Consent page of the OAuth flow: the signed-in person approves or denies an agent,
   // which then acts with their rights within the requested scope.
   import { consentQuery, isLocalRedirect, type ConsentRequest } from '../lib/agents';
   import { href } from '../lib/router';

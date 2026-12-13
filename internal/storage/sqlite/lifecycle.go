@@ -141,7 +141,7 @@ func purgeVersionTx(ctx context.Context, tx Tx, id int64, project string, v doma
 }
 
 // autoPruneTx trashes the oldest versions of a channel beyond the project's keep_last limit when
-// auto_prune is on (FR-081). It runs inside the publish commit.
+// auto_prune is on. It runs inside the publish commit.
 func autoPruneTx(ctx context.Context, tx Tx, projectID int64, project string, channel domain.Channel, now time.Time) error {
 	s, err := effectiveSettings(ctx, tx, project)
 	if err != nil || !s.AutoPrune || s.KeepLast[channel] <= 0 {
@@ -216,8 +216,8 @@ func (d *DB) UpdateProject(ctx context.Context, name, display, description strin
 	return p, err
 }
 
-// TrashProject moves a project (and so all its versions) to the trash
-// (FR-009a). The name stays reserved until the project is purged.
+// TrashProject moves a project (and so all its versions) to the trash.
+// The name stays reserved until the project is purged.
 func (d *DB) TrashProject(ctx context.Context, name, actor string, now time.Time) (domain.Project, error) {
 	var p domain.Project
 	err := d.WithTx(ctx, func(tx Tx) error {
@@ -323,7 +323,7 @@ func (d *DB) ListTrash(ctx context.Context) (domain.Trash, error) {
 }
 
 // PurgeExpired permanently removes up to limit trashed versions and projects whose purge time has
-// passed (FR-084). A purged project releases its name: its versions, settings and guide revisions go
+// passed. A purged project releases its name: its versions, settings and guide revisions go
 // with it.
 func (d *DB) PurgeExpired(ctx context.Context, now time.Time, limit int) (versions, projects int, err error) {
 	err = d.WithTx(ctx, func(tx Tx) error {
@@ -400,7 +400,7 @@ func purgeProjectTx(ctx context.Context, tx Tx, id int64, name string, now time.
 // CollectBlobs deletes up to limit blobs that no file and no staged file references and that are
 // older than createdBefore. remove deletes the content on disk; it runs while the write lock is
 // held, so an upload of the same content either commits its reference first (and the blob is kept)
-// or commits after the content is gone and sees that (FR-086).
+// or commits after the content is gone and sees that.
 func (d *DB) CollectBlobs(ctx context.Context, createdBefore time.Time, limit int, remove func([32]byte) error) (int, error) {
 	n := 0
 	err := d.WithTx(ctx, func(tx Tx) error {

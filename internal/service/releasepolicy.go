@@ -13,7 +13,7 @@ type ReleasePolicyStore interface {
 	SetReleasePolicy(ctx context.Context, projectID int64, p domain.ReleasePolicy, audit domain.AuditEntry) error
 }
 
-// ReleasePolicies reads and sets projects' release policies (FR-094).
+// ReleasePolicies reads and sets projects' release policies.
 type ReleasePolicies struct {
 	store ReleasePolicyStore
 	authz *Authorizer

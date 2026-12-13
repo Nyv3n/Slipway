@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// Setting keys (data-model "setting").
+// Setting keys.
 const (
 	SettingMaxFileSize     = "max_file_size"
 	SettingKeepLastAlpha   = "keep_last.alpha"
@@ -28,7 +28,7 @@ const (
 	MaxFileSizeLimit = 64 << 30 // 64 GiB: an upper bound for a sane per-file limit
 	MaxKeepLast      = 10_000
 	MaxTrashDays     = 3650
-	// DefaultMaxFileSize and DefaultTrashDays are the built-in defaults (FR-080).
+	// DefaultMaxFileSize and DefaultTrashDays are the built-in defaults.
 	DefaultMaxFileSize = 512 << 20
 	DefaultTrashDays   = 14
 	// RuleSetting identifies setting validation problems.
@@ -169,7 +169,7 @@ type PruneCandidate struct {
 }
 
 // SelectPrune returns the IDs of the versions to move to the trash so that at most keep versions of
-// the channel remain (FR-081): the oldest by version order. Published and yanked versions count;
+// the channel remain: the oldest by version order. Published and yanked versions count;
 // trashed ones neither count nor are selected. keep <= 0 means unlimited.
 func SelectPrune(candidates []PruneCandidate, channel Channel, keep int) []int64 {
 	if keep <= 0 {
@@ -256,7 +256,7 @@ func EventTypeFor(action string) string {
 	return EventVersionDeleted
 }
 
-// LifecycleData is the data of visibility-change events (contracts/events.md "Other types").
+// LifecycleData is the data of visibility-change events.
 type LifecycleData struct {
 	Version       string     `json:"version,omitempty"`
 	Actor         string     `json:"actor"`

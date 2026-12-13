@@ -1,4 +1,4 @@
--- Link existing audit entries to their project for the project audit view (FR-105), with the same
+-- Link existing audit entries to their project for the project audit view, with the same
 -- rule as domain.AuditProject: targets "project:<name>" and "<name>@<version>", or a bare project
 -- name for project, version, member and deploy-token actions. New entries are linked on insert.
 UPDATE audit_entry SET project_id = (

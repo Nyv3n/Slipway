@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The person's approved agents with revoke (FR-097, FR-107); admins see everyone's.
+  // The person's approved agents with revoke; admins see everyone's.
   import type { AgentView } from '../lib/agents';
   import { confirmAction } from '../lib/confirm.svelte';
   import { api } from '../lib/session.svelte';

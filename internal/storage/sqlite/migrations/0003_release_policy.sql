@@ -1,4 +1,4 @@
--- Release policy per project (FR-094): how and when agents release on their own.
+-- Release policy per project: how and when agents release on their own.
 
 CREATE TABLE release_policy (
     project_id INTEGER PRIMARY KEY REFERENCES project (id) ON DELETE CASCADE,

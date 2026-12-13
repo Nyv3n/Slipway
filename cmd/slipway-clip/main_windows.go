@@ -1,6 +1,6 @@
 //go:build windows
 
-// Command slipway-clip is the optional Windows clipboard helper (contracts/clipboard-helper.md):
+// Command slipway-clip is the optional Windows clipboard helper:
 // the website's "Copy file" button opens a slipway://copy link, and the helper downloads that
 // file from the configured local service, verifies its SHA-256 and puts the file itself on the
 // clipboard, ready to paste into Explorer, Discord or an upload field.

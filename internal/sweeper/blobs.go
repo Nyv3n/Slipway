@@ -26,7 +26,7 @@ const (
 )
 
 // BlobsJob reclaims stored content that no version (including trashed ones) and no upload session
-// references (FR-086).
+// references.
 func BlobsJob(store BlobCollector, blobs BlobRemover, now func() time.Time, log *slog.Logger) Job {
 	if now == nil {
 		now = time.Now

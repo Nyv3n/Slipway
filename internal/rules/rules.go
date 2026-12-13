@@ -41,7 +41,7 @@ var (
 func Instructions() string { return strings.TrimSpace(instructions) }
 
 // AgentInstructions returns the block agents keep in a project's CLAUDE.md/AGENTS.md so they check
-// the release policy after every commit (FR-095).
+// the release policy after every commit.
 func AgentInstructions(project string) string {
 	return strings.ReplaceAll(agentInstructions, "{project}", project)
 }

@@ -35,12 +35,12 @@ type ListenerDeps struct {
 	NewSecret   func() (string, error)
 	CheckSecret func(string) error
 	Now         func() time.Time
-	// Previewer and Samples render draft Discord messages (FR-093); nil disables previews.
+	// Previewer and Samples render draft Discord messages; nil disables previews.
 	Previewer ListenerPreviewer
 	Samples   SampleEvents
 }
 
-// Listeners is the admin service for publish listeners (US5).
+// Listeners is the admin service for publish listeners.
 type Listeners struct{ d ListenerDeps }
 
 // NewListeners creates the service.
@@ -68,7 +68,7 @@ type ListenerInput struct {
 	RotateSecret    bool    // webhook: generate a new secret (returned once)
 	AttachmentLimit int64
 	PublicBaseURL   string
-	Discord         *domain.DiscordFormat // Discord message format; nil = built-in (FR-092)
+	Discord         *domain.DiscordFormat // Discord message format; nil = built-in
 }
 
 // ListenerResult is a stored listener plus, once, a newly generated or supplied secret.
@@ -168,7 +168,7 @@ func (s *Listeners) get(ctx context.Context, id int64) (domain.Listener, error) 
 }
 
 // Create adds a listener (admin). A webhook gets a generated signing secret unless one is supplied;
-// it is returned once and only masked afterwards (FR-079).
+// it is returned once and only masked afterwards.
 func (s *Listeners) Create(ctx context.Context, p Principal, in ListenerInput) (ListenerResult, error) {
 	if err := p.RequireAdmin(); err != nil {
 		return ListenerResult{}, err
@@ -271,7 +271,7 @@ func (s *Listeners) Deliveries(ctx context.Context, p Principal, id, beforeID in
 	return page, nil
 }
 
-// Retry re-triggers a failed or waiting delivery now (admin, FR-078).
+// Retry re-triggers a failed or waiting delivery now (admin).
 func (s *Listeners) Retry(ctx context.Context, p Principal, deliveryID int64) (domain.Delivery, error) {
 	if err := p.RequireAdmin(); err != nil {
 		return domain.Delivery{}, err
@@ -332,7 +332,7 @@ func validateTarget(kind, raw string) error {
 }
 
 // MaskURL shows scheme and host of a target URL and only the last 4 characters of the rest, which
-// for Discord is the webhook token (FR-079).
+// for Discord is the webhook token.
 func MaskURL(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {

@@ -8,7 +8,7 @@ import (
 	"slipway/internal/service"
 )
 
-// JSON views of domain objects. They are the public wire format (contracts/rest-api.md) and are
+// JSON views of domain objects. They are the public wire format and are
 // shared with the MCP tools, so both transports return identical shapes.
 
 // ProjectView is a project.
@@ -63,7 +63,7 @@ type VersionView struct {
 	WebPath           string            `json:"web_path"`
 }
 
-// SourceView is the commit a version was built from (FR-057).
+// SourceView is the commit a version was built from.
 type SourceView struct {
 	Commit string `json:"commit"`
 	Dirty  bool   `json:"dirty"`

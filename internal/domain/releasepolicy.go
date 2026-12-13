@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// RuleReleasePolicy is the rule of release policy errors (FR-094).
+// RuleReleasePolicy is the rule of release policy errors.
 const RuleReleasePolicy = "release_policy"
 
 // Release triggers: when an agent releases on its own.
@@ -25,7 +25,7 @@ const (
 // Versionings lists the valid versioning strategies.
 var Versionings = []string{VersioningAuto, VersioningBuildFile}
 
-// ReleasePolicy is how and when a project is released, decided by the user once (FR-094). A project
+// ReleasePolicy is how and when a project is released, decided by the user once. A project
 // without one behaves as manual.
 type ReleasePolicy struct {
 	Trigger    string

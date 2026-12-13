@@ -1,4 +1,4 @@
-// Agent authorization (FR-096, FR-097): consent request and approved agents (pure; unit-tested).
+// Agent authorization: consent request and approved agents (pure; unit-tested).
 
 export interface ConsentRequest {
   client_name: string;

@@ -34,13 +34,13 @@ type PublishDeps struct {
 	Limits   LimitResolver
 	Notifier Notifier
 	Now      func() time.Time
-	// UploadTTL is the lifetime of an upload session (FR-056, default 1 h).
+	// UploadTTL is the lifetime of an upload session (default 1 h).
 	UploadTTL time.Duration
 	// MaxConcurrentUploads bounds parallel upload streams (default 4).
 	MaxConcurrentUploads int
 }
 
-// Publish implements staged, atomic publishing (FR-050..FR-056).
+// Publish implements staged, atomic publishing.
 type Publish struct {
 	d   PublishDeps
 	sem chan struct{}
@@ -197,9 +197,9 @@ func (s *Publish) Upload(ctx context.Context, sessionID, name, uploadToken strin
 	return UploadResult{Name: name, Size: file.Size, SHA256: file.SHA256Hex(), Created: created}, nil
 }
 
-// Commit publishes an upload session as a version, atomically (FR-051). The changelog has already
+// Commit publishes an upload session as a version, atomically. The changelog has already
 // been validated by the caller (domain.NewChangelog / ParseChangelog), the source by
-// domain.NormalizeSource (zero = none recorded, FR-057).
+// domain.NormalizeSource (zero = none recorded).
 func (s *Publish) Commit(ctx context.Context, p Principal, sessionID, version string, changelog domain.Changelog, source domain.Source) (domain.VersionRecord, error) {
 	sess, err := s.sessionFor(ctx, p, sessionID)
 	if err != nil {
@@ -315,7 +315,7 @@ func WebPath(project string, v domain.Version) string {
 	return "/#/projects/" + url.PathEscape(project) + "/versions/" + url.PathEscape(CanonicalVersion(v))
 }
 
-// publishedEventData builds the immutable version.published snapshot (contracts/events.md).
+// publishedEventData builds the immutable version.published snapshot.
 func publishedEventData(rec domain.VersionRecord) ([]byte, error) {
 	type file struct {
 		Name         string `json:"name"`

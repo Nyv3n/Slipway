@@ -25,8 +25,8 @@ type setReleasePolicyInput struct {
 	Versioning string `json:"versioning"`
 }
 
-// setupQuestions is the one-time release setup the agent runs with the user (FR-095); question 1
-// offers the whole trigger catalog (FR-098).
+// setupQuestions is the one-time release setup the agent runs with the user; question 1
+// offers the whole trigger catalog.
 func setupQuestions(catalog []domain.ReleaseTrigger) string {
 	var b strings.Builder
 	b.WriteString("Release policy: not configured yet. Run the release setup now, once: ask the user these four " +
@@ -161,7 +161,7 @@ func (t *tools) projectOf(req *sdk.CallToolRequest, project string) (service.Pri
 	return p, project, nil
 }
 
-// RegisterReleaseTools registers the release policy tools (FR-094, FR-095).
+// RegisterReleaseTools registers the release policy tools.
 func RegisterReleaseTools(s *Server, d Deps) {
 	if d.ReleasePolicies == nil {
 		return

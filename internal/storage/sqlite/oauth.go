@@ -133,7 +133,7 @@ func (d *DB) RotateOAuthGrant(ctx context.Context, refresh [32]byte, now time.Ti
 }
 
 // OAuthGrantByAccess returns the active grant of an unexpired access token with its owner; grants
-// of disabled people are not returned (FR-107).
+// of disabled people are not returned.
 func (d *DB) OAuthGrantByAccess(ctx context.Context, access [32]byte, now time.Time) (domain.OAuthGrant, bool, error) {
 	var (
 		g        domain.OAuthGrant

@@ -33,7 +33,7 @@ type Identity struct {
 	Groups        []string
 }
 
-// AccountsConfig is the sign-in policy (FR-103, FR-104).
+// AccountsConfig is the sign-in policy.
 type AccountsConfig struct {
 	Allow       domain.AllowList
 	AdminEmails []string
@@ -49,7 +49,7 @@ type Accounts struct {
 	now    func() time.Time
 }
 
-// sessionTouchEvery throttles last-seen writes so reads stay write-free (research D14).
+// sessionTouchEvery throttles last-seen writes so reads stay write-free.
 const sessionTouchEvery = time.Minute
 
 // NewAccounts creates the accounts service.
@@ -68,7 +68,7 @@ func NewAccounts(store AccountStore, cfg AccountsConfig, now func() time.Time) *
 }
 
 // AdoptSingleUserData hands the projects of a single-user data directory to the first configured
-// admin email (T172); it does nothing once done. It returns how many projects were adopted (-1:
+// admin email; it does nothing once done. It returns how many projects were adopted (-1:
 // nothing to do).
 func (s *Accounts) AdoptSingleUserData(ctx context.Context) (int, error) {
 	if len(s.admins) == 0 {

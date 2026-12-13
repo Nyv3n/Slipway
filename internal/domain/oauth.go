@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// OAuth scope and rule (FR-096).
+// OAuth scope and rule.
 const (
 	ScopePublish = "publish"
 	RuleOAuth    = "oauth"
@@ -114,7 +114,7 @@ func ValidScope(scope string) bool {
 }
 
 // GrantedScope is the scope granted for a valid request: publish unless only read was asked for
-// (publish includes read; FR-107).
+// (publish includes read).
 func GrantedScope(scope string) string {
 	f := strings.Fields(scope)
 	if len(f) > 0 && !slices.Contains(f, ScopePublish) {

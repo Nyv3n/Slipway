@@ -41,7 +41,7 @@ type BlobStore interface {
 }
 
 // LimitResolver returns the effective maximum file size for a project. The first implementation
-// returns the global setting; per-project overrides (T104) plug in here without changing services.
+// returns the global setting; per-project overrides plug in here without changing services.
 type LimitResolver interface {
 	MaxFileSize(ctx context.Context, projectID int64) (int64, error)
 }

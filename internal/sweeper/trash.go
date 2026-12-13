@@ -17,7 +17,7 @@ const (
 	trashPurgeBatch = 200 // per transaction; the job loops until nothing is due
 )
 
-// TrashJob permanently removes trashed versions and projects at their purge time (FR-084, FR-009a);
+// TrashJob permanently removes trashed versions and projects at their purge time;
 // a purged project releases its name.
 func TrashJob(store TrashStore, notify func(), now func() time.Time, log *slog.Logger) Job {
 	if now == nil {

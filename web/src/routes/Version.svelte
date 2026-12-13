@@ -36,7 +36,7 @@
   let error = $state('');
   let showHelperNote = $state(false);
 
-  // copyFile asks for a single-use download link, then hands it to the clipboard helper (FR-065).
+  // copyFile asks for a single-use download link, then hands it to the clipboard helper.
   let copyError = $state('');
   async function copyFile(f: FileInfo) {
     showHelperNote = true;

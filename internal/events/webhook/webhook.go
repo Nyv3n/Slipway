@@ -1,5 +1,5 @@
 // Package webhook delivers events to generic HTTP endpoints following the Standard Webhooks
-// specification (contracts/events.md).
+// specification.
 package webhook
 
 import (

@@ -8,7 +8,7 @@ import (
 	"slipway/internal/service"
 )
 
-// ReleasePolicyView is a project's release policy (FR-094).
+// ReleasePolicyView is a project's release policy.
 type ReleasePolicyView struct {
 	Trigger    string    `json:"trigger"`
 	Channel    string    `json:"channel"`

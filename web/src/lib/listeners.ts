@@ -17,7 +17,7 @@ export const CHANNELS = ['release', 'rc', 'beta', 'alpha'] as const;
 /** Event types with a notice template (every type but version.published, plus the test message). */
 export const NOTICE_TYPES = [...EVENT_TYPES.slice(1), 'slipway.test'] as const;
 
-/** Placeholders Discord templates may use (FR-092). */
+/** Placeholders Discord templates may use. */
 export const RELEASE_PLACEHOLDERS = [
   'project',
   'project_name',
@@ -163,7 +163,7 @@ export interface ListenerView {
   kind: Kind;
   scope: string;
   enabled: boolean;
-  /** Global listeners: also events of private projects (FR-105). */
+  /** Global listeners: also events of private projects. */
   include_private: boolean;
   filter: ListenerFilter;
   settings: {

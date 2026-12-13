@@ -1,4 +1,4 @@
-// Package oidc is the service's OpenID Connect relying party (FR-103, research D13): the
+// Package oidc is the service's OpenID Connect relying party: the
 // authorization code flow with PKCE, state and nonce, and ID token verification through go-oidc.
 // The provider is discovered lazily, so an unreachable provider blocks only new sign-ins, never the
 // start of the service or existing sessions.

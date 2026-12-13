@@ -12,7 +12,7 @@ export interface Project {
   name: string;
   display_name: string;
   description: string;
-  /** internal: every signed-in person reads it; private: members and admins only (FR-105). */
+  /** internal: every signed-in person reads it; private: members and admins only. */
   visibility: 'internal' | 'private';
   state: string;
   created_at: string;
@@ -93,7 +93,7 @@ export function isNewerLine(pre: string, release: string): boolean {
 
 /**
  * prereleases lists, per channel (rc, beta, alpha), the latest pre-release that is newer than the
- * latest final release (spec US4 scenario 1); all of them when there is no release yet.
+ * latest final release; all of them when there is no release yet.
  */
 export function prereleases(p: Project): { channel: Channel; ref: VersionRef }[] {
   const out: { channel: Channel; ref: VersionRef }[] = [];
@@ -137,14 +137,14 @@ export interface DownloadLink {
   sha256: string;
 }
 
-/** downloadLinkPath is where to ask for a download link to a file (FR-065). */
+/** downloadLinkPath is where to ask for a download link to a file. */
 export function downloadLinkPath(f: FileInfo): string {
   return `${f.download_path}/download-link`;
 }
 
 /**
- * helperLink builds the clipboard helper link from an issued download link
- * (contracts/clipboard-helper.md). The helper fetches only from its configured service.
+ * helperLink builds the clipboard helper link from an issued download link.
+ * The helper fetches only from its configured service.
  */
 export function helperLink(l: DownloadLink): string {
   const q = new URLSearchParams({ token: l.token, file: l.file, sha256: l.sha256 });
@@ -180,7 +180,7 @@ const COVER_ANGLES = [105, 135, 165, 195] as const;
 
 /**
  * coverAngle picks the gradient angle of a project's card cover from its name, so a project always
- * has the same cover and neighbouring cards differ (design-guide.md section 3.4).
+ * has the same cover and neighbouring cards differ.
  */
 export function coverAngle(name: string): number {
   let h = 0;

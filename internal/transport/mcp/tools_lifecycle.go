@@ -16,7 +16,7 @@ type lifecycleInput struct {
 
 const descLifecycleVersion = "Exact version to change (build metadata after `+` is ignored for lookup): " + descVersionGrammar
 
-// RegisterLifecycleTools registers the User Story 6 version tools (yank, unyank, delete, restore).
+// RegisterLifecycleTools registers the version lifecycle tools (yank, unyank, delete, restore).
 func RegisterLifecycleTools(s *Server, d Deps) {
 	t := &tools{d: d}
 	srv := s.SDK()

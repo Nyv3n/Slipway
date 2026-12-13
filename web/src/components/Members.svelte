@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Project members and invitations (FR-105). Maintainers add people by email, change roles and
+  // Project members and invitations. Maintainers add people by email, change roles and
   // remove them; everyone who reads the project sees the list.
   import type { Role } from '../lib/account';
   import { isLastMaintainer, memberPath, membersPath, sortMembers, validEmail, type Member } from '../lib/access';

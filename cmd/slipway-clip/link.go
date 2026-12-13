@@ -22,8 +22,8 @@ const DefaultBaseURL = "http://127.0.0.1:8484"
 
 const maxLinkLength = 2048
 
-// Link is a validated "copy file" link (contracts/clipboard-helper.md). Token is a single-use
-// download link the website issued to the signed-in person (FR-065); it is a credential, so it is
+// Link is a validated "copy file" link. Token is a single-use
+// download link the website issued to the signed-in person; it is a credential, so it is
 // never logged.
 type Link struct {
 	Token  string // pml_ plus 43 base64url characters

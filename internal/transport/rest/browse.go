@@ -121,7 +121,7 @@ func (a *API) registerBrowse() {
 	})
 }
 
-// DownloadLinkView is a single-use, 60-second link to one file (FR-065).
+// DownloadLinkView is a single-use, 60-second link to one file.
 type DownloadLinkView struct {
 	URL       string    `json:"url"`
 	Token     string    `json:"token"`

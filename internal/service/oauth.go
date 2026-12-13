@@ -14,7 +14,7 @@ import (
 	"slipway/internal/domain"
 )
 
-// OAuth lifetimes (FR-096).
+// OAuth lifetimes.
 const (
 	OAuthCodeTTL    = 5 * time.Minute
 	OAuthAccessTTL  = time.Hour
@@ -36,7 +36,7 @@ type OAuthStore interface {
 	RevokeOAuthGrant(ctx context.Context, id, owner int64, now time.Time, audit domain.AuditEntry) (bool, error)
 }
 
-// OAuth is the authorization server for the MCP endpoint (FR-096, FR-097).
+// OAuth is the authorization server for the MCP endpoint.
 type OAuth struct {
 	store OAuthStore
 	now   func() time.Time
@@ -186,7 +186,7 @@ func redirect(r AuthRequest, issuer string, params url.Values) string {
 	return r.RedirectURI + sep + params.Encode()
 }
 
-// RequireApprover allows signed-in people only: an agent acts with its approver's rights (FR-107),
+// RequireApprover allows signed-in people only: an agent acts with its approver's rights,
 // so the break-glass token, which belongs to nobody, cannot approve one.
 func RequireApprover(p Principal) error {
 	switch p.Kind {
@@ -200,7 +200,7 @@ func RequireApprover(p Principal) error {
 }
 
 // Approve issues an authorization code for a request the signed-in person approved, and returns
-// where to send the browser. The agent will act with that person's rights (FR-107).
+// where to send the browser. The agent will act with that person's rights.
 func (s *OAuth) Approve(ctx context.Context, p Principal, r AuthRequest, resource, issuer string) (string, error) {
 	if err := RequireApprover(p); err != nil {
 		return "", err

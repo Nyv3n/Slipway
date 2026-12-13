@@ -19,8 +19,8 @@ type SignInProvider interface {
 	Finish(ctx context.Context, st oidc.LoginState, state, code string) (oidc.Identity, error)
 }
 
-// Cookie names. With an https public base URL the __Host- prefix pins them to this origin
-// (FR-104); plain-http loopback development cannot use it.
+// Cookie names. With an https public base URL the __Host- prefix pins them to this origin;
+// plain-http loopback development cannot use it.
 const (
 	sessionCookie       = "__Host-slipway"
 	loginCookie         = "__Host-slipway-login"
@@ -66,9 +66,8 @@ func safeReturnPath(p string) string {
 
 // authPage is the page shown when a sign-in does not succeed. It is served outside the website
 // bundle, so its styles are inline (the Content Security Policy allows inline styles, no scripts).
-// The colours are the hex values of specs/001-artifact-publisher/shared-palette.md (neutrals and
-// the Slipway accent, light and dark); the look follows design-guide.md (sign-in card with the
-// gradient edge on the stripe texture, buttons with an icon and a word). The icons are the logo
+// The colours are the hex values of the website's design tokens (neutrals and the Slipway accent,
+// light and dark); the look follows the website (sign-in card with the gradient edge on the stripe texture, buttons with an icon and a word). The icons are the logo
 // mark and Lucide's refresh-cw (see THIRD_PARTY_NOTICES.md).
 var authPage = template.Must(template.New("auth").Parse(`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

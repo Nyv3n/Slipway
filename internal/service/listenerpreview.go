@@ -29,7 +29,7 @@ const (
 	SampleExample = "example"
 )
 
-// ListenerPreview is a rendered draft (FR-093).
+// ListenerPreview is a rendered draft.
 type ListenerPreview struct {
 	Sample   string // SampleLatest or SampleExample
 	Messages []domain.DiscordPreview

@@ -1,4 +1,4 @@
-// Members, deploy tokens and accounts (FR-105, FR-108): API shapes and pure helpers (unit-tested).
+// Members, deploy tokens and accounts: API shapes and pure helpers (unit-tested).
 
 import type { Role } from './account';
 

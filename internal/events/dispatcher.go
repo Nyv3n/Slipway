@@ -24,7 +24,7 @@ type Store interface {
 	SaveProgress(ctx context.Context, deliveryID int64, progress string) error
 	DisableListener(ctx context.Context, id int64, now time.Time, reason string) error
 	ResetInFlight(ctx context.Context) (int64, error)
-	// PrivateProjects names the private projects (FR-104).
+	// PrivateProjects names the private projects.
 	PrivateProjects(ctx context.Context) (map[string]bool, error)
 }
 
@@ -316,7 +316,7 @@ func (d *Dispatcher) outcome(job domain.Delivery, res Result, now time.Time) dom
 var ErrUnknownKind = errors.New("unknown listener kind")
 
 // Test sends a synthetic slipway.test event to l right now, without storing anything, and
-// returns the attempt (FR-078 test button). The event names the listener's project, or
+// returns the attempt (the test button). The event names the listener's project, or
 // "slipway" for a global listener.
 func (d *Dispatcher) Test(ctx context.Context, l domain.Listener) (domain.DeliveryAttempt, error) {
 	sender := d.senders[l.Kind]

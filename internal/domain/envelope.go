@@ -17,7 +17,7 @@ type envelope struct {
 }
 
 // EventEnvelope renders an event as the JSON envelope shared by GET /events, the SSE stream and
-// webhook bodies (contracts/events.md).
+// webhook bodies.
 func EventEnvelope(e Event) ([]byte, error) {
 	data := json.RawMessage(e.Payload)
 	if len(data) == 0 {

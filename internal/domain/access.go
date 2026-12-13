@@ -9,10 +9,10 @@ import (
 	"unicode/utf8"
 )
 
-// Access rules of the hosted service (FR-102-FR-111, research D15). Everything here is pure: the
+// Access rules of the hosted service. Everything here is pure: the
 // service loads who the caller is and their role in the project, then asks Allowed.
 
-// Role is a person's role in one project (FR-106).
+// Role is a person's role in one project.
 type Role string
 
 // Roles. RoleNone means no membership.
@@ -22,7 +22,7 @@ const (
 	RoleMaintainer Role = "maintainer"
 )
 
-// Visibility says who may read a project (FR-105).
+// Visibility says who may read a project.
 type Visibility string
 
 // Visibilities.
@@ -73,9 +73,9 @@ type SubjectKind uint8
 const (
 	SubjectNone SubjectKind = iota
 	SubjectPerson
-	SubjectAgent       // acts for the person who approved it, capped by its scope (FR-107)
-	SubjectDeployToken // one project, capped by its scope (FR-108)
-	SubjectBreakGlass  // the configured admin token (FR-109)
+	SubjectAgent       // acts for the person who approved it, capped by its scope
+	SubjectDeployToken // one project, capped by its scope
+	SubjectBreakGlass  // the configured admin token
 )
 
 // Subject is the caller as far as access decisions need it.
@@ -106,7 +106,7 @@ const (
 	ActAdmin
 )
 
-// ReadScope selects the projects a caller may read in listings and event streams (FR-105). The zero
+// ReadScope selects the projects a caller may read in listings and event streams. The zero
 // value selects nothing.
 type ReadScope struct {
 	All       bool  // admins, agents approved by one, and the break-glass token
@@ -161,7 +161,7 @@ func Allowed(s Subject, a Action, p ProjectAccess) bool {
 	}
 }
 
-// CanCreateProject reports whether s may register a project (FR-002, FR-106).
+// CanCreateProject reports whether s may register a project.
 func (s Subject) CanCreateProject() bool {
 	switch s.Kind {
 	case SubjectPerson, SubjectBreakGlass:
@@ -173,7 +173,7 @@ func (s Subject) CanCreateProject() bool {
 	}
 }
 
-// CanEditGlobalGuide reports whether s may change the global guide rules (FR-042).
+// CanEditGlobalGuide reports whether s may change the global guide rules.
 func (s Subject) CanEditGlobalGuide() bool {
 	switch s.Kind {
 	case SubjectBreakGlass:
@@ -187,7 +187,7 @@ func (s Subject) CanEditGlobalGuide() bool {
 	}
 }
 
-// AllowList decides who may sign in (FR-103). Emails and domains are compared case-insensitively.
+// AllowList decides who may sign in. Emails and domains are compared case-insensitively.
 type AllowList struct {
 	Emails  []string
 	Domains []string
@@ -224,7 +224,7 @@ func (l AllowList) Allows(email string, emailVerified bool, groups []string) boo
 // NormalizeEmail lowercases and trims an email address.
 func NormalizeEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
 
-// ValidateEmail checks a member email (FR-106) and returns it normalized.
+// ValidateEmail checks a member email and returns it normalized.
 func ValidateEmail(field, s string) (string, error) {
 	e := NormalizeEmail(s)
 	a, err := mail.ParseAddress(e)
@@ -234,7 +234,7 @@ func ValidateEmail(field, s string) (string, error) {
 	return e, nil
 }
 
-// ValidateDeployToken checks a deploy token request (FR-108); days 0 means the default.
+// ValidateDeployToken checks a deploy token request; days 0 means the default.
 func ValidateDeployToken(name, scope string, days int) (int, error) {
 	n := strings.TrimSpace(name)
 	if n == "" || utf8.RuneCountInString(n) > maxDeployTokenName || strings.ContainsAny(n, "\r\n") {
@@ -252,7 +252,7 @@ func ValidateDeployToken(name, scope string, days int) (int, error) {
 	return days, nil
 }
 
-// AgentActor is the audit actor of an agent acting for a person (FR-107).
+// AgentActor is the audit actor of an agent acting for a person.
 func AgentActor(client, login string) string { return "agent:" + client + " (user:" + login + ")" }
 
 // PersonActor is the audit actor of a signed-in person.

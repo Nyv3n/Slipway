@@ -35,8 +35,8 @@ type HandshakeResult struct {
 	NextSteps string
 }
 
-// Handshake registers a new project (FR-001..FR-003); an existing name is rejected. The signed-in
-// person, or the person behind the agent, becomes its maintainer (FR-106).
+// Handshake registers a new project; an existing name is rejected. The signed-in
+// person, or the person behind the agent, becomes its maintainer.
 func (s *Projects) Handshake(ctx context.Context, p Principal, in HandshakeInput) (HandshakeResult, error) {
 	switch {
 	case p.Kind == Anonymous:

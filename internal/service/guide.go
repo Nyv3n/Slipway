@@ -16,7 +16,7 @@ type GuideStore interface {
 	AppendGuideRevision(ctx context.Context, g domain.GuideRevision, audit domain.AuditEntry) (domain.GuideRevision, error)
 }
 
-// Guide implements the layered changelog guide (FR-040–FR-044).
+// Guide implements the layered changelog guide.
 type Guide struct {
 	guides       GuideStore
 	authz        *Authorizer
@@ -46,7 +46,7 @@ type MergedGuide struct {
 	ProjectRev int // 0 if no project revision exists yet (or Project is empty)
 	// GlobalText and ProjectText are the raw head texts, the starting point for edits.
 	GlobalText, ProjectText string
-	// Checkpoints are the project's recorded source commits, newest first (FR-058); nil without a
+	// Checkpoints are the project's recorded source commits, newest first; nil without a
 	// project.
 	Checkpoints []domain.Checkpoint
 }
@@ -163,7 +163,7 @@ type GuideUpdate struct {
 }
 
 // Update stores a new revision: project rules by the project's maintainers and their publish
-// agents, global rules by admins (FR-042). A stale BaseRev is rejected (FR-044).
+// agents, global rules by admins. A stale BaseRev is rejected.
 func (s *Guide) Update(ctx context.Context, p Principal, in GuideUpdate) (domain.GuideRevision, error) {
 	project, err := domain.ParseGuideScope(in.Scope)
 	if err != nil {

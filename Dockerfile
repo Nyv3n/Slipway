@@ -1,4 +1,4 @@
-# Slipway container image. The build is fully offline (constitution Principle I): every RUN
+# Slipway container image. The build is fully offline: every RUN
 # step uses --network=none and all inputs come from the host through named build contexts:
 #
 #   vendor     Go modules           go mod vendor -o .cache/docker/vendor

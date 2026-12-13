@@ -2,7 +2,7 @@ package domain
 
 import "time"
 
-// Account is a person who signed in through the identity provider (FR-103).
+// Account is a person who signed in through the identity provider.
 type Account struct {
 	ID          int64
 	Subject     string // issuer + " " + sub
@@ -20,7 +20,7 @@ func (a Account) Disabled() bool { return !a.DisabledAt.IsZero() }
 // Login is the audit name of the account.
 func (a Account) Login() string { return a.Email }
 
-// Session is a signed-in browser session (FR-104), stored by hash.
+// Session is a signed-in browser session, stored by hash.
 type Session struct {
 	Hash       [32]byte
 	AccountID  int64
@@ -38,7 +38,7 @@ func SessionExpiry(created, seen time.Time, idle, maxAge time.Duration) time.Tim
 	return e
 }
 
-// Member is a person's role in a project, or a pending invitation by email (FR-106).
+// Member is a person's role in a project, or a pending invitation by email.
 type Member struct {
 	ID        int64
 	ProjectID int64
@@ -55,7 +55,7 @@ type Member struct {
 // Pending reports whether the membership waits for the person's first sign-in.
 func (m Member) Pending() bool { return m.AccountID == 0 }
 
-// DeployToken is a per-project token for servers and CI (FR-108), stored by hash.
+// DeployToken is a per-project token for servers and CI, stored by hash.
 type DeployToken struct {
 	ID          int64
 	ProjectID   int64

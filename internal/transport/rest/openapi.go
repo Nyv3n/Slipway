@@ -9,7 +9,7 @@ import (
 	"sync"
 )
 
-// Access levels of an operation (contracts/rest-api.md, Authentication). REST callers are signed-in
+// Access levels of an operation. REST callers are signed-in
 // people (session cookie), deploy tokens and the break-glass admin token.
 const (
 	accessPublic        = "public"        // no credentials (health checks only)

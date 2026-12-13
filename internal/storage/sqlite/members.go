@@ -51,7 +51,7 @@ func scanMember(r rowScanner) (domain.Member, error) {
 }
 
 // AddMember adds the account with that email to the project, or a pending invitation that binds on
-// the person's first sign-in (FR-106).
+// the person's first sign-in.
 func (d *DB) AddMember(ctx context.Context, projectID int64, email string, role domain.Role, now time.Time, audit domain.AuditEntry) (domain.Member, error) {
 	var m domain.Member
 	err := d.WithTx(ctx, func(tx Tx) error {
@@ -162,7 +162,7 @@ func insertMaintainer(ctx context.Context, tx Tx, projectID, accountID int64, ad
 	return err
 }
 
-// SetProjectVisibility changes who may read a project (FR-105) with its audit entry.
+// SetProjectVisibility changes who may read a project with its audit entry.
 func (d *DB) SetProjectVisibility(ctx context.Context, projectID int64, v domain.Visibility, now time.Time, audit domain.AuditEntry) error {
 	return d.WithTx(ctx, func(tx Tx) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE project SET visibility = ?, updated_at = ? WHERE id = ?", v, ms(now), projectID); err != nil {
@@ -187,7 +187,7 @@ func (d *DB) AccountRoles(ctx context.Context, accountID int64) (map[string]doma
 	return out, err
 }
 
-// AdoptSingleUserData finishes the switch from the single-user version (T172) while migration 0008
+// AdoptSingleUserData finishes the switch from the single-user version while migration 0008
 // left its marker: every project without members gets email as maintainer (pending until that
 // person first signs in, or bound at once to an existing account), one audit entry records the
 // counts, and the marker is removed. adopted is -1 when there was nothing to do.

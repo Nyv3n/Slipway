@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The one button (design-guide.md section 8): always an icon and a word. With `href` it renders a
+  // The one button: always an icon and a word. With `href` it renders a
   // link that looks the same. `iconOnly` is for the few places section 9.2 allows.
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';

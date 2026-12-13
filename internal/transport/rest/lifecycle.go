@@ -14,7 +14,7 @@ import (
 type ProjectPatchInput struct {
 	DisplayName *string `json:"display_name"`
 	Description *string `json:"description"`
-	// Visibility is set by maintainers (FR-105); the other fields by admins.
+	// Visibility is set by maintainers; the other fields by admins.
 	Visibility *string `json:"visibility"`
 }
 

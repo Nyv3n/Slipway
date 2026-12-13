@@ -29,7 +29,7 @@ const (
 	readableRetry   = 2 * time.Second
 )
 
-// readableSet limits events to the projects the caller may read (FR-105).
+// readableSet limits events to the projects the caller may read.
 type readableSet struct {
 	load   func(ctx context.Context) (map[string]struct{}, bool, error)
 	names  map[string]struct{}

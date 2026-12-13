@@ -29,7 +29,7 @@ const descGuideScope = "Which rules to change. `project`: rules for this project
 	"feedback about this project's changelogs). `global`: rules for ALL projects of the user. Use `global` ONLY when " +
 	"the user explicitly asked for a rule that applies to all projects; never decide that on your own."
 
-// RegisterGuideTools registers the User Story 3 tools.
+// RegisterGuideTools registers the changelog guide tools.
 func RegisterGuideTools(s *Server, d Deps) {
 	t := &tools{d: d}
 	srv := s.SDK()
@@ -79,7 +79,7 @@ func (t *tools) changelogGuide(ctx context.Context, req *sdk.CallToolRequest, in
 	}, nil, nil
 }
 
-// checkpointText tells the agent which changes the changelog covers (FR-058), written to be followed
+// checkpointText tells the agent which changes the changelog covers, written to be followed
 // without user input.
 func checkpointText(cps []domain.Checkpoint) string {
 	var b strings.Builder

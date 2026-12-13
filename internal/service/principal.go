@@ -12,14 +12,14 @@ type PrincipalKind uint8
 // Principal kinds.
 const (
 	Anonymous PrincipalKind = iota
-	// AdminPrincipal is the configured break-glass admin token (FR-109).
+	// AdminPrincipal is the configured break-glass admin token.
 	AdminPrincipal
-	// AgentPrincipal is an agent approved via OAuth (FR-097); it acts with the rights of the
-	// approving person, capped by Scope (FR-107).
+	// AgentPrincipal is an agent approved via OAuth; it acts with the rights of the
+	// approving person, capped by Scope.
 	AgentPrincipal
-	// PersonPrincipal is a signed-in person (FR-103).
+	// PersonPrincipal is a signed-in person.
 	PersonPrincipal
-	// DeployPrincipal is a deploy token of one project (FR-108).
+	// DeployPrincipal is a deploy token of one project.
 	DeployPrincipal
 )
 

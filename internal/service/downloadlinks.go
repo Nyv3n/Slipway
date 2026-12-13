@@ -9,7 +9,7 @@ import (
 	"slipway/internal/domain"
 )
 
-// Download links for the clipboard helper (FR-065): the website asks for one for a file the signed-in
+// Download links for the clipboard helper: the website asks for one for a file the signed-in
 // person may read; the helper redeems it once within DownloadLinkTTL. Links live in memory only
 // (a restart simply invalidates them) and the store is bounded.
 const (

@@ -21,8 +21,7 @@ type LifecycleStore interface {
 	ListProjectAudit(ctx context.Context, projectID, beforeID int64, limit int) ([]domain.AuditEntry, error)
 }
 
-// Lifecycle implements yank, trash, restore and purge of versions and the admin project actions
-// (US6).
+// Lifecycle implements yank, trash, restore and purge of versions and the admin project actions.
 type Lifecycle struct {
 	store    LifecycleStore
 	authz    *Authorizer
@@ -63,7 +62,7 @@ func (s *Lifecycle) versionAction(ctx context.Context, p Principal, project, ver
 		Now: s.now().UTC()}, nil
 }
 
-// ChangeVersion yanks, unyanks, trashes or restores a version (publishers of the project, FR-082).
+// ChangeVersion yanks, unyanks, trashes or restores a version (publishers of the project).
 // A change to the current state is a no-op and returns the version unchanged.
 func (s *Lifecycle) ChangeVersion(ctx context.Context, p Principal, project, version, action string) (domain.VersionRecord, error) {
 	a, err := s.versionAction(ctx, p, project, version, action, domain.ActPublish)
@@ -80,7 +79,7 @@ func (s *Lifecycle) ChangeVersion(ctx context.Context, p Principal, project, ver
 	return rec, nil
 }
 
-// PurgeVersion deletes a version permanently at once (admin, FR-085).
+// PurgeVersion deletes a version permanently at once (admin).
 func (s *Lifecycle) PurgeVersion(ctx context.Context, p Principal, project, version string) error {
 	if err := p.RequireAdmin(); err != nil {
 		return err
@@ -129,7 +128,7 @@ func (s *Lifecycle) UpdateProject(ctx context.Context, p Principal, name string,
 		Action: "project.update", Target: name, Details: map[string]any{"display_name": display}})
 }
 
-// TrashProject moves a project to the trash (admin, FR-009a).
+// TrashProject moves a project to the trash (admin).
 func (s *Lifecycle) TrashProject(ctx context.Context, p Principal, name string) (domain.Project, error) {
 	if err := p.RequireAdmin(); err != nil {
 		return domain.Project{}, err
@@ -168,7 +167,7 @@ type AuditPage struct {
 	NextBefore int64
 }
 
-// Audit returns audit entries older than beforeID (0 = newest) (admin, FR-087).
+// Audit returns audit entries older than beforeID (0 = newest) (admin).
 func (s *Lifecycle) Audit(ctx context.Context, p Principal, beforeID int64, limit int) (AuditPage, error) {
 	if err := p.RequireAdmin(); err != nil {
 		return AuditPage{}, err
@@ -182,7 +181,7 @@ func (s *Lifecycle) Audit(ctx context.Context, p Principal, beforeID int64, limi
 }
 
 // ProjectAudit returns the audit entries of one project older than beforeID (0 = newest), for
-// everyone who may read the project (FR-105).
+// everyone who may read the project.
 func (s *Lifecycle) ProjectAudit(ctx context.Context, p Principal, project string, beforeID int64, limit int) (AuditPage, error) {
 	proj, err := s.authz.Project(ctx, p, project, domain.ActRead)
 	if err != nil {

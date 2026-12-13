@@ -1,4 +1,4 @@
--- OAuth for the MCP endpoint (FR-096, FR-097): registered clients, authorization codes and
+-- OAuth for the MCP endpoint: registered clients, authorization codes and
 -- approved agents (grants). Tokens and codes are stored as SHA-256 hashes only.
 
 CREATE TABLE oauth_client (

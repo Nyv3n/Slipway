@@ -14,7 +14,7 @@ type SettingsStore interface {
 	ReplaceSettings(ctx context.Context, scope string, values domain.SettingValues, audit domain.AuditEntry) error
 }
 
-// Settings manages global settings and per-project overrides (FR-080). It is also the publish
+// Settings manages global settings and per-project overrides. It is also the publish
 // service's LimitResolver.
 type Settings struct {
 	store    SettingsStore

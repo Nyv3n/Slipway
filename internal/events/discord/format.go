@@ -74,7 +74,7 @@ type Options struct {
 	Limit      int64  // attachment limit in bytes
 	PublicBase string // without trailing slash; "" = no links
 	At         time.Time
-	Format     *domain.DiscordFormat // nil = built-in messages (FR-092)
+	Format     *domain.DiscordFormat // nil = built-in messages
 }
 
 func (o Options) format() *domain.DiscordFormat {
@@ -100,8 +100,8 @@ var channelColors = map[string]int{"release": 0x2EA043, "rc": 0x1F6FEB, "beta": 
 // PlanPublished turns a published version into the messages to post, in order: the first carries
 // the embed and the configured content line, the changelog is split over as many messages as needed
 // (each content <= 2000 characters, split between sections and entries), and the last attaches the
-// primary file if it is within the limit, or names it with size and checksum otherwise (FR-077).
-// A download link is added only with a public base URL. The listener's format (FR-092) replaces
+// primary file if it is within the limit, or names it with size and checksum otherwise.
+// A download link is added only with a public base URL. The listener's format replaces
 // texts and drops parts; empty fields keep the built-in message.
 func PlanPublished(o Options, p Published) []Message {
 	f := o.format()

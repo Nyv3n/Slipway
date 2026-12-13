@@ -16,7 +16,7 @@ func keyArgs(k domain.VersionKey) []any {
 	return []any{k.Release, k.Major, k.Minor, uint8(k.Channel), k.Counter}
 }
 
-// ListVersions lists a project's versions newest first (data-model ordering). Changelogs carry the
+// ListVersions lists a project's versions newest first (by version order). Changelogs carry the
 // summary only; files are not loaded.
 func (d *DB) ListVersions(ctx context.Context, projectID int64, f domain.VersionFilter) ([]domain.VersionRecord, error) {
 	var (
@@ -140,7 +140,7 @@ func versionFiles(ctx context.Context, q querier, versionID int64) ([]domain.Fil
 }
 
 // SourceCheckpoints returns the recorded sources of a project's most recent non-trashed versions,
-// newest first (FR-058). Yanked versions count: their changes were released and described.
+// newest first. Yanked versions count: their changes were released and described.
 func (d *DB) SourceCheckpoints(ctx context.Context, projectID int64, limit int) ([]domain.Checkpoint, error) {
 	var out []domain.Checkpoint
 	err := scanRows(ctx, d.reader, func(r rowScanner) error {

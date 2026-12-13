@@ -16,14 +16,14 @@ type ListenerFilterView struct {
 	Channels []string `json:"channels"`
 }
 
-// ListenerSettingsView shows settings with the target URL and secret masked (FR-079).
+// ListenerSettingsView shows settings with the target URL and secret masked.
 type ListenerSettingsView struct {
 	URL             string                `json:"url"` // masked
 	SecretSet       bool                  `json:"secret_set"`
 	SecretHint      string                `json:"secret_hint,omitempty"`
 	AttachmentLimit int64                 `json:"attachment_limit"`
 	PublicBaseURL   string                `json:"public_base_url"`
-	Discord         *domain.DiscordFormat `json:"discord,omitempty"` // message format (FR-092); absent = built-in
+	Discord         *domain.DiscordFormat `json:"discord,omitempty"` // message format; absent = built-in
 }
 
 // ListenerView is a listener as returned by the API.
@@ -95,7 +95,7 @@ func (in ListenerInputView) toService() service.ListenerInput {
 	}
 }
 
-// previewRequest is the body of POST /listeners/preview (FR-093).
+// previewRequest is the body of POST /listeners/preview.
 type previewRequest struct {
 	Scope     string `json:"scope"`
 	EventType string `json:"event_type"`

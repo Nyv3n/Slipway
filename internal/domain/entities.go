@@ -21,7 +21,7 @@ const (
 	RuleFileUnique      = "file.unique"
 )
 
-// MaxFilesPerVersion bounds the files of one version (FR-052).
+// MaxFilesPerVersion bounds the files of one version.
 const MaxFilesPerVersion = 20
 
 // Project states.
@@ -149,7 +149,7 @@ type StagedFile struct {
 	Uploaded bool
 }
 
-// Event is an outbox event (contracts/events.md). Payload is the envelope's "data" JSON.
+// Event is an outbox event. Payload is the envelope's "data" JSON.
 type Event struct {
 	Position       int64
 	ID             string // UUIDv7
@@ -184,7 +184,7 @@ type PublishCommit struct {
 	Source      Source
 	PublishedBy string
 	Now         time.Time
-	// Event builds the version.published payload from the committed record (contracts/events.md).
+	// Event builds the version.published payload from the committed record.
 	Event func(VersionRecord) ([]byte, error)
 }
 

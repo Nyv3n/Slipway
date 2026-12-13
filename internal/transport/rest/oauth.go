@@ -48,7 +48,7 @@ func writeOAuthError(w http.ResponseWriter, err error) {
 	writeOAuthJSON(w, http.StatusInternalServerError, map[string]string{"error": "server_error", "error_description": "Internal error."})
 }
 
-// OAuthHandler serves the OAuth metadata and endpoints outside /api/v1 (FR-096).
+// OAuthHandler serves the OAuth metadata and endpoints outside /api/v1.
 func (a *API) OAuthHandler() http.Handler {
 	mux := http.NewServeMux()
 	svc := a.deps.OAuth
@@ -141,7 +141,7 @@ func errorDetail(err error) string {
 	return "internal error"
 }
 
-// MCPAuth requires authorization on the MCP endpoint (FR-096): OAuth access tokens of approved
+// MCPAuth requires authorization on the MCP endpoint: OAuth access tokens of approved
 // agents, or the break-glass admin token. The caller is passed to tools in TokenInfo.Extra.
 func (a *API) MCPAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -190,7 +190,7 @@ func PrincipalOf(info *mcpauth.TokenInfo) (service.Principal, bool) {
 	return p, ok
 }
 
-// AgentView is an approved agent (FR-097).
+// AgentView is an approved agent.
 type AgentView struct {
 	ID         int64  `json:"id"`
 	ClientName string `json:"client_name"`

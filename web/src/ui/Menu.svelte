@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A menu that opens on click, never on hover (design-guide.md section 5.1). It closes on Escape,
+  // A menu that opens on click, never on hover. It closes on Escape,
   // on a click outside and when an item is chosen, and returns focus to its button.
   import type { Snippet } from 'svelte';
   import Icon from './Icon.svelte';

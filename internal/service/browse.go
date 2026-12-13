@@ -9,13 +9,13 @@ import (
 	"slipway/internal/domain"
 )
 
-// Pagination limits (contracts/rest-api.md).
+// Pagination limits.
 const (
 	DefaultPageSize = 50
 	MaxPageSize     = 200
 )
 
-// Browse implements read access to projects, versions and files (FR-060).
+// Browse implements read access to projects, versions and files.
 type Browse struct {
 	projects ProjectStore
 	versions VersionStore
@@ -41,7 +41,7 @@ func (s *Browse) GetProject(ctx context.Context, p Principal, name string) (doma
 	return s.authz.Project(ctx, p, name, domain.ActRead)
 }
 
-// ProjectSummary returns a visible project with its latest release and pre-releases (FR-061).
+// ProjectSummary returns a visible project with its latest release and pre-releases.
 func (s *Browse) ProjectSummary(ctx context.Context, p Principal, name string) (domain.ProjectSummary, error) {
 	proj, err := s.GetProject(ctx, p, name)
 	if err != nil {

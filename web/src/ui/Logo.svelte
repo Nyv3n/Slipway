@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The logo mark: a package cube, drawn by hand in the icon style (design-guide.md section 9.1).
+  // The logo mark: a package cube, drawn by hand in the icon style.
   let { size = 24 }: { size?: number } = $props();
 </script>
 

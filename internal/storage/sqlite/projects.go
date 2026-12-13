@@ -93,7 +93,7 @@ func (d *DB) ListProjects(ctx context.Context, includeTrashed bool, scope domain
 }
 
 // ProjectSummary returns a project with its latest release and latest version per pre-release
-// channel (FR-061).
+// channel.
 func (d *DB) ProjectSummary(ctx context.Context, p domain.Project) (domain.ProjectSummary, error) {
 	s := domain.ProjectSummary{Project: p}
 	err := d.latestVersions(ctx, p.ID, func(int64) *domain.ProjectSummary { return &s })
@@ -152,7 +152,7 @@ func (d *DB) latestVersions(ctx context.Context, projectID int64, target func(pr
 	return rows.Err()
 }
 
-// readScopeWhere is the SQL condition on project rows selecting what scope may read (FR-105).
+// readScopeWhere is the SQL condition on project rows selecting what scope may read.
 func readScopeWhere(s domain.ReadScope) (string, []any) {
 	switch {
 	case s.All:

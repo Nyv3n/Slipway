@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Discord message format editor with a live preview rendered by the server's formatter (FR-092, FR-093).
+  // Discord message format editor with a live preview rendered by the server's formatter.
   import { formatBytes } from '../lib/browse';
   import {
     colorHex,
@@ -154,7 +154,7 @@
 <style>
   /*
    * The preview imitates Discord's dark theme on purpose, in both themes. These are the only colour
-   * literals outside the token file (shared-palette.md section 1, GUI specification 7.2).
+   * literals outside the token file.
    */
   .msg {
     padding: var(--space-3) var(--space-4);

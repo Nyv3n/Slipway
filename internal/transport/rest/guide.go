@@ -19,7 +19,7 @@ type GuideView struct {
 	// GlobalRules and ProjectRules are the raw head texts of the editable layers.
 	GlobalRules  string  `json:"global_rules"`
 	ProjectRules *string `json:"project_rules,omitempty"`
-	// Checkpoints are the project's recorded source commits, newest first (FR-058); present (possibly
+	// Checkpoints are the project's recorded source commits, newest first; present (possibly
 	// empty) whenever Project is set.
 	Checkpoints *[]CheckpointView `json:"checkpoints,omitempty"`
 }

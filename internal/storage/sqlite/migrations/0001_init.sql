@@ -1,4 +1,4 @@
--- Initial schema. See specs/001-artifact-publisher/data-model.md.
+-- Initial schema.
 -- Times are Unix milliseconds (UTC). STRICT tables enforce column types.
 
 CREATE TABLE project (

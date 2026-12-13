@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Accounts of everyone who signed in (admins, FR-106): make admins, disable people, and find
+  // Accounts of everyone who signed in (admins): make admins, disable people, and find
   // projects that lost their last maintainer.
   import type { Account } from '../lib/access';
   import { confirmAction, type ConfirmRequest } from '../lib/confirm.svelte';

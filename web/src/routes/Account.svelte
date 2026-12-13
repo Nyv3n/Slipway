@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The signed-in person: who they are, their projects and their agents (FR-106, FR-107).
+  // The signed-in person: who they are, their projects and their agents.
   import Agents from '../components/Agents.svelte';
   import { href } from '../lib/router';
   import { session } from '../lib/session.svelte';

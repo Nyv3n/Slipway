@@ -71,7 +71,7 @@ func (d *DB) ListGuideRevisions(ctx context.Context, scope string, beforeRev, li
 }
 
 // AppendGuideRevision stores g as the next revision of its scope if g.BaseRev is still the head
-// (optimistic concurrency, FR-044), together with the audit entry. The head check and the insert
+// (optimistic concurrency), together with the audit entry. The head check and the insert
 // run in one writer transaction, so two concurrent edits on the same base cannot both succeed.
 // It returns the stored revision with Rev set.
 func (d *DB) AppendGuideRevision(ctx context.Context, g domain.GuideRevision, audit domain.AuditEntry) (domain.GuideRevision, error) {

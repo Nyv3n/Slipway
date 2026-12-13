@@ -1,4 +1,4 @@
-// Typed REST client. The website uses only the public REST API (constitution Principle IV).
+// Typed REST client. The website uses only the public REST API.
 
 export interface Problem {
   type?: string;

@@ -29,7 +29,7 @@ func customTriggers(ctx context.Context, q querier) ([]domain.ReleaseTrigger, er
 }
 
 // ReleaseTriggers returns the catalog: built-in triggers first, then custom ones by name, each with
-// the projects using it (FR-098).
+// the projects using it.
 func (d *DB) ReleaseTriggers(ctx context.Context) ([]domain.ReleaseTrigger, error) {
 	custom, err := customTriggers(ctx, d.reader)
 	if err != nil {
@@ -57,7 +57,7 @@ func (d *DB) ReleaseTriggers(ctx context.Context) ([]domain.ReleaseTrigger, erro
 }
 
 // AddReleaseTrigger stores the custom trigger prepare returns for the whole catalog, in
-// one transaction so concurrent additions cannot both pass the duplicate checks (FR-099).
+// one transaction so concurrent additions cannot both pass the duplicate checks.
 func (d *DB) AddReleaseTrigger(ctx context.Context, prepare TriggerPrepare) (domain.ReleaseTrigger, error) {
 	var t domain.ReleaseTrigger
 	err := d.WithTx(ctx, func(tx Tx) error {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Deploy tokens of a project (FR-108), for maintainers: servers and CI read or publish with them.
+  // Deploy tokens of a project, for maintainers: servers and CI read or publish with them.
   // A new token is shown once.
   import { daysLeft, deployTokenPath, deployTokensPath, type DeployToken, type NewDeployToken, type TokenScope } from '../lib/access';
   import { actorLabel } from '../lib/browse';

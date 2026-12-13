@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A project's release policy (FR-094): shown to everyone, editable by maintainers and admins.
+  // A project's release policy: shown to everyone, editable by maintainers and admins.
   import { untrack } from 'svelte';
   import { actorLabel } from '../lib/browse';
   import {

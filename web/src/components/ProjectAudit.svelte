@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The project's audit entries (FR-105): who changed what, newest first.
+  // The project's audit entries: who changed what, newest first.
   import { projectAuditPath, type AuditEntry } from '../lib/access';
   import { actorLabel } from '../lib/browse';
   import type { Page } from '../lib/guide';

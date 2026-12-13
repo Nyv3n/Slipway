@@ -21,15 +21,15 @@ type Deps struct {
 	Preview   *service.Preview
 	Guide     *service.Guide
 	Lifecycle *service.Lifecycle
-	// ReleasePolicies serves the release policy tools (FR-094); nil leaves them unregistered.
+	// ReleasePolicies serves the release policy tools; nil leaves them unregistered.
 	ReleasePolicies *service.ReleasePolicies
-	// ReleaseTriggers serves the trigger catalog tools (FR-098); nil leaves them unregistered.
+	// ReleaseTriggers serves the trigger catalog tools; nil leaves them unregistered.
 	ReleaseTriggers *service.ReleaseTriggers
 	// BaseURL is the service's public base URL, the base of links handed to agents.
 	BaseURL string
 }
 
-// Shared parameter descriptions (contracts/mcp.md; normative, this is what the model reads).
+// Shared parameter descriptions (normative, this is what the model reads).
 const (
 	descVersion = "Version to publish: " + descVersionGrammar
 	// descVersionGrammar is the normative version grammar shared by every `version` parameter.
@@ -91,7 +91,7 @@ type commitInput struct {
 	Source    *rest.SourceView `json:"source,omitempty"`
 }
 
-// descSource tells agents to record the source themselves (FR-057).
+// descSource tells agents to record the source themselves.
 const descSource = "The commit the files were built from. Determine it yourself, never ask the user: `commit` = " +
 	"`git rev-parse HEAD` (full id), `dirty` = true if `git status --porcelain` printed anything (uncommitted changes " +
 	"were built in). Omit `source` only when the project is not a git repository. The next changelog is written from " +
@@ -116,7 +116,7 @@ type getVersionInput struct {
 
 func boolPtr(b bool) *bool { return &b }
 
-// RegisterPublishTools registers the User Story 1 tools.
+// RegisterPublishTools registers the project and publishing tools.
 func RegisterPublishTools(s *Server, d Deps) {
 	t := &tools{d: d}
 	srv := s.SDK()

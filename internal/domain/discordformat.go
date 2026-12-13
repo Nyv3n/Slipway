@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 )
 
-// RuleListenerDiscord is the rule of Discord message format errors (FR-092).
+// RuleListenerDiscord is the rule of Discord message format errors.
 const RuleListenerDiscord = "listener.discord"
 
 // Discord limits (https://discord.com/developers/docs/resources/message, webhook).
@@ -19,7 +19,7 @@ const (
 	DiscordMaxUsername    = 80
 )
 
-// DiscordFormat is a Discord listener's message format (FR-092). The zero value, and every empty
+// DiscordFormat is a Discord listener's message format. The zero value, and every empty
 // field, keeps the built-in message.
 type DiscordFormat struct {
 	Username  string `json:"username,omitempty"`
@@ -223,7 +223,7 @@ func truncateRunes(s string, n int) string {
 	return string([]rune(s)[:n])
 }
 
-// DiscordPreview is one rendered Discord message, as the website previews it (FR-093).
+// DiscordPreview is one rendered Discord message, as the website previews it.
 type DiscordPreview struct {
 	Content    string
 	Username   string

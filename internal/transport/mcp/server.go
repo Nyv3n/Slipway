@@ -16,8 +16,8 @@ import (
 // to upload links), so JSON-RPC messages stay small.
 const maxRequestBody = 4 << 20
 
-// Server is the MCP surface. Tools are thin adapters over the service layer (constitution
-// Principle IV); each user story registers its tools on it.
+// Server is the MCP surface. Tools are thin adapters over the service layer; each feature
+// registers its tools on it.
 type Server struct {
 	sdk *sdk.Server
 	log *slog.Logger

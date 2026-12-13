@@ -1,4 +1,4 @@
--- Hosted service (FR-102-FR-111): people, sessions, project membership, deploy tokens and project
+-- Hosted service: people, sessions, project membership, deploy tokens and project
 -- visibility. Secrets (session cookies, deploy tokens) are stored as SHA-256 hashes only.
 
 CREATE TABLE account (
@@ -23,7 +23,7 @@ CREATE TABLE session (
 CREATE INDEX session_expires ON session (expires_at);
 CREATE INDEX session_account ON session (account_id);
 
--- A member is either an account (account_id) or a pending invitation by email (FR-106).
+-- A member is either an account (account_id) or a pending invitation by email.
 CREATE TABLE project_member (
     id         INTEGER PRIMARY KEY,
     project_id INTEGER NOT NULL REFERENCES project (id) ON DELETE CASCADE,
@@ -60,12 +60,12 @@ CREATE INDEX deploy_token_creator ON deploy_token (created_by) WHERE created_by 
 
 ALTER TABLE project ADD COLUMN visibility TEXT NOT NULL DEFAULT 'internal' CHECK (visibility IN ('internal', 'private'));
 
--- Agents belong to the person who approved them (FR-107).
+-- Agents belong to the person who approved them.
 ALTER TABLE oauth_grant ADD COLUMN account_id INTEGER REFERENCES account (id);
 CREATE INDEX oauth_grant_account ON oauth_grant (account_id) WHERE account_id IS NOT NULL;
 
 ALTER TABLE listener ADD COLUMN include_private INTEGER NOT NULL DEFAULT 0 CHECK (include_private IN (0, 1));
 
--- Per-project audit view for members (FR-105).
+-- Per-project audit view for members.
 ALTER TABLE audit_entry ADD COLUMN project_id INTEGER;
 CREATE INDEX audit_entry_project ON audit_entry (project_id, id) WHERE project_id IS NOT NULL;

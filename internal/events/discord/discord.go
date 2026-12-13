@@ -1,4 +1,4 @@
-// Package discord delivers events to Discord webhooks (contracts/events.md "Discord delivery").
+// Package discord delivers events to Discord webhooks.
 package discord
 
 import (
@@ -51,7 +51,7 @@ func New(version string, transport http.RoundTripper, open OpenBlob) *Sender {
 
 // Send implements events.Sender. For version.published it posts the planned messages in order,
 // starting after the checkpoint of earlier attempts, and checkpoints after each confirmed post, so a
-// retry continues instead of reposting (FR-075a). Other events post a one-line notice.
+// retry continues instead of reposting. Other events post a one-line notice.
 func (s *Sender) Send(ctx context.Context, l domain.Listener, d domain.Delivery, checkpoint func(string) error) events.Result {
 	msgs, err := s.plan(l, d.Event)
 	if err != nil {
@@ -97,7 +97,7 @@ func (s *Sender) plan(l domain.Listener, e domain.Event) ([]Message, error) {
 	return PlanPublished(o, p), nil
 }
 
-// Preview renders the messages a listener would post for an event, without sending (FR-093).
+// Preview renders the messages a listener would post for an event, without sending.
 func (s *Sender) Preview(l domain.Listener, e domain.Event) ([]domain.DiscordPreview, error) {
 	msgs, err := s.plan(l, e)
 	if err != nil {

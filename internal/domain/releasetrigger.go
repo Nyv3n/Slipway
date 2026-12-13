@@ -7,10 +7,10 @@ import (
 	"unicode/utf8"
 )
 
-// RuleReleaseTrigger is the rule of release trigger catalog errors (FR-098, FR-099).
+// RuleReleaseTrigger is the rule of release trigger catalog errors.
 const RuleReleaseTrigger = "release_trigger"
 
-// More built-in release triggers (FR-098); see also ReleaseManual and friends.
+// More built-in release triggers; see also ReleaseManual and friends.
 const (
 	ReleaseFeatureComplete = "feature_complete" // after a finished feature that needs a new build
 	ReleaseGitTag          = "git_tag"          // when a version tag is created and not yet published

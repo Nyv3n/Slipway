@@ -21,7 +21,7 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-// Changelog rules (data-model.md "changelog").
+// Changelog rules.
 const (
 	maxEntryChars     = 2000
 	maxSummaryChars   = 500

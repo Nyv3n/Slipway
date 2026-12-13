@@ -3,7 +3,7 @@ package domain
 import "strings"
 
 // CheckVersion parses s like ParseVersion and, when s is invalid, attaches the most likely intended
-// version as the error's Suggestion (FR-014). Every user-facing path validates versions with it.
+// version as the error's Suggestion. Every user-facing path validates versions with it.
 func CheckVersion(s string) (Version, error) {
 	v, err := ParseVersion(s)
 	if err == nil {
@@ -26,7 +26,7 @@ var (
 )
 
 // SuggestVersion repairs common mistakes in a version string. The rules, applied in order
-// (data-model.md "Suggestion rules"): trim and drop a leading "v"; lowercase the channel; map
+// are: trim and drop a leading "v"; lowercase the channel; map
 // release/final/stable/ga to "no channel"; map aliases and misspellings (edit distance <= 2) of
 // alpha, beta, rc to the nearest channel; strip leading zeros; pad missing parts (1.2 → 1.2.0);
 // separate a glued counter (-beta1 → -beta.1); raise counter 0 to 1; sanitize build metadata. It

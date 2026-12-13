@@ -1,5 +1,5 @@
 /*
- * The shared look of every component (design-guide.md section 8). Screens use these classes through
+ * The shared look of every component. Screens use these classes through
  * the components in src/ui and never define their own buttons, tables, forms, badges or cards.
  */
 

@@ -1,4 +1,4 @@
-// Release policy and trigger catalog types and wording (FR-094, FR-098; pure, unit-tested).
+// Release policy and trigger catalog types and wording (pure, unit-tested).
 
 export type Versioning = 'auto' | 'build_file';
 

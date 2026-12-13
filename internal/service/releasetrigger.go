@@ -20,7 +20,7 @@ type ReleaseTriggerStore interface {
 	DeleteReleaseTrigger(ctx context.Context, name string, audit domain.AuditEntry) (bool, []string, error)
 }
 
-// ReleaseTriggers manages the shared release trigger catalog (FR-098, FR-099).
+// ReleaseTriggers manages the shared release trigger catalog.
 type ReleaseTriggers struct {
 	store ReleaseTriggerStore
 	now   func() time.Time

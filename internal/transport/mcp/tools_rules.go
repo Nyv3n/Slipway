@@ -24,7 +24,7 @@ type previewChangelogInput struct {
 	Changelog changelogInput `json:"changelog"`
 }
 
-// RegisterRulesTools registers the User Story 2 tools and the rules resources.
+// RegisterRulesTools registers the rules tools and the rules resources.
 func RegisterRulesTools(s *Server, d Deps) {
 	t := &tools{d: d}
 	srv := s.SDK()

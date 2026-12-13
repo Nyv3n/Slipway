@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// AuditEntry records a management, deletion or configuration action (FR-087).
+// AuditEntry records a management, deletion or configuration action.
 type AuditEntry struct {
 	ID      int64
 	At      time.Time
@@ -25,7 +25,7 @@ const (
 	ActorDispatcher = "system:dispatcher"
 )
 
-// AuditProject names the project an audit entry is about, for the project's audit view (FR-105), or
+// AuditProject names the project an audit entry is about, for the project's audit view, or
 // "" when it is about none: targets "project:<name>" and "<name>@<version>", or a bare project name
 // for project, version, member and deploy-token actions.
 func AuditProject(action, target string) string {

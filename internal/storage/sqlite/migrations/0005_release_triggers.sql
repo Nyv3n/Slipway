@@ -1,4 +1,4 @@
--- Release trigger catalog (FR-098, FR-099): custom triggers; built-in ones are defined in code.
+-- Release trigger catalog: custom triggers; built-in ones are defined in code.
 
 CREATE TABLE release_trigger (
     name        TEXT    PRIMARY KEY CHECK (length(name) BETWEEN 3 AND 40),

@@ -27,7 +27,7 @@ const (
 	tempFileMaxAge = 3 * time.Hour
 )
 
-// UploadsJob expires abandoned upload sessions (FR-056) and removes orphaned temp files.
+// UploadsJob expires abandoned upload sessions and removes orphaned temp files.
 func UploadsJob(store UploadStore, temp TempCleaner, now func() time.Time, log *slog.Logger) Job {
 	if now == nil {
 		now = time.Now
