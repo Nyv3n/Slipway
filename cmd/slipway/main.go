@@ -22,6 +22,7 @@ import (
 
 	"slipway/internal/app"
 	"slipway/internal/config"
+	"slipway/internal/ops"
 	"slipway/internal/storage/sqlite"
 	webui "slipway/web"
 )
@@ -41,6 +42,12 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "check-config" {
 		os.Exit(checkConfig(config.OSEnv(), os.Stdout))
 	}
+	if len(os.Args) > 1 && (os.Args[1] == "backup" || os.Args[1] == "restore") {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		code := opsCommand(ctx, os.Args[1], os.Args[2:], config.OSEnv(), os.Stdout)
+		stop()
+		os.Exit(code)
+	}
 	if len(os.Args) > 1 && os.Args[1] == "version" {
 		fmt.Println(version)
 		return
@@ -51,6 +58,36 @@ func main() {
 		fmt.Fprintln(os.Stderr, "slipway:", err)
 		os.Exit(1)
 	}
+}
+
+// opsCommand runs `slipway backup <dir>` or `slipway restore <dir>` with the instance's settings
+// (SLIPWAY_DATA_DIR, SLIPWAY_SECRET_KEY_FILE). Exit 0 on success, 1 on failure, 2 on wrong usage.
+func opsCommand(ctx context.Context, name string, args []string, env config.Env, w io.Writer) int {
+	if len(args) != 1 || args[0] == "" {
+		_, _ = fmt.Fprintf(w, "usage: slipway %s <dir>\n", name)
+		return 2
+	}
+	cfg, err := config.Load(env)
+	if err != nil {
+		_, _ = fmt.Fprintln(w, "slipway:", err)
+		return 1
+	}
+	paths := ops.Paths{DataDir: cfg.DataDir, SecretKeyFile: cfg.SecretKeyFile}
+	if name == "backup" {
+		m, err := ops.Backup(ctx, paths, args[0], time.Now)
+		if err != nil {
+			_, _ = fmt.Fprintln(w, "slipway backup:", err)
+			return 1
+		}
+		_, _ = fmt.Fprintf(w, "backup written to %s: %d versions, %d files, %d blobs (%d bytes)\n", args[0], m.Versions, m.Files, m.Blobs, m.Bytes)
+		return 0
+	}
+	if err := ops.Restore(ctx, args[0], paths); err != nil {
+		_, _ = fmt.Fprintln(w, "slipway restore:", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(w, "restored %s into %s; start the service\n", args[0], cfg.DataDir)
+	return 0
 }
 
 // run starts the service and blocks until ctx is cancelled. ready, if non-nil, receives the bound

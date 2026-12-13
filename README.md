@@ -53,11 +53,9 @@ Only Caddy is reachable from outside; it adds HSTS and forwards the client addre
 Slipway trusts from the Docker network only. Health: `GET /api/v1/healthz` (process up) and
 `GET /api/v1/readyz` (database reachable); the image's `HEALTHCHECK` runs `/slipway healthcheck`.
 
-**Backups.** Everything is in the `slipway_data` volume: `slipway.db` (with `-wal`/`-shm`),
-`blobs/` and `secret.key` (needed to read listener secrets). For a consistent copy, stop
-Slipway briefly (`docker compose stop slipway`), copy the volume, start it again; or copy the
-database online with `sqlite3 slipway.db ".backup backup.db"` and then `blobs/` and `secret.key`.
-Restore by putting the files back into an empty volume.
+**Backups.** `slipway backup <dir>` writes a consistent copy of the database, every blob (hash-checked)
+and the secret key while Slipway runs; `slipway restore <dir>` puts it into an empty data directory.
+See [docs/operations/backup.md](docs/operations/backup.md) for the Docker Compose commands.
 
 **Updating.** Build the new image, `docker compose up -d`; database migrations run at start.
 Slipway 3.0.0 starts on a fresh data volume: it refuses a data directory written by Slipway 2.x or
