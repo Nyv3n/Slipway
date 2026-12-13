@@ -26,12 +26,11 @@ once) and the key that encrypts listener secrets.
 - [Configuration](#configuration)
 - [Security notes](#security-notes)
 - [Building from source](#building-from-source)
-- [Development](#development)
 
 ## Hosting for a team
 
 **Quick start:** [SETUP.md](SETUP.md) describes an interactive script for Windows and Linux that does
-the steps below (and a local test instance) with Docker alone. The rest of this section is the
+the steps below with Docker alone. The rest of this section is the
 same setup by hand.
 
 You need a server with Docker, a DNS name pointing at it (ports 80 and 443 reachable, so Caddy can
@@ -42,11 +41,8 @@ Authentik, ...).
    redirect URI `https://<your host>/auth/callback` and the scopes `openid email profile`. Note the
    issuer URL, client ID and client secret. To allow people by group, make the provider put a
    `groups` claim into the ID token (or set `SLIPWAY_OIDC_GROUPS_CLAIM`).
-2. **Build the image** (offline, see [Building from source](#building-from-source)) and copy it to
-   the server, or build there:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File ./scripts/dev.ps1 docker
-   ```
+2. **Build the image** `slipway:dev` (offline, see [Building from source](#building-from-source))
+   and copy it to the server, or build there.
 3. **Configure**: copy `.env.example` to `.env` and fill in the host name, issuer, client ID, the
    allow-list (emails, domains and/or one group) and at least one admin email. Put the client secret
    into `secrets/oidc_client_secret` (one line, readable only by you).
@@ -229,7 +225,7 @@ period) and of content orphaned by a crash (at start and every 6 hours).
 - **Audit log.** Every change (publishes, lifecycle actions, members, tokens, settings, listener
   changes) is recorded with actor and time (Audit log for admins, History on each project page).
 - **Crash safety.** Publishing is atomic: a crash or full disk at any step leaves no partial versions
-  and loses no events; leftovers are cleaned at start (tested in `tests/integration/faults_test.go`).
+  and loses no events; leftovers are cleaned at start.
   The database uses WAL with `synchronous=NORMAL`: a process crash loses nothing that was
   acknowledged, a power loss may lose the last moments before it.
 - **Supply chain.** All dependencies are pinned to exact versions (Go modules in `go.mod`/`go.sum`,
@@ -246,7 +242,6 @@ project's release page):
 | Go | 1.27.4 (`GOTOOLCHAIN=local`) |
 | Node.js | 26.14.0 (website only) |
 | pnpm | 12.26.0 |
-| golangci-lint | 2.15.0 |
 | Docker images | `node:26.14.0-alpine3.25`, `golang:1.27.4-trixie`, `gcr.io/distroless/static-debian13:nonroot`, all by digest in the `Dockerfile`; `caddy:2.11.9-alpine` in `compose.yaml` |
 
 After reviewing the pinned lists, fetch dependencies once:
@@ -258,37 +253,24 @@ New-Item -ItemType Directory -Force .cache/docker/pnpm
 npm pack @pnpm/exe.linux-x64-musl@12.26.0 --pack-destination .cache/docker/pnpm   # for the image build
 ```
 
-Then everything builds offline:
+Then the image builds offline (this is what the setup script runs):
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File ./scripts/dev.ps1 all      # fmt, vet, lint, tests, web checks, builds
-powershell -ExecutionPolicy Bypass -File ./scripts/dev.ps1 docker   # images slipway:dev and slipway-devidp:dev
+$env:GOFLAGS = '-mod=mod'; go mod vendor -o .cache/docker/vendor
+docker buildx build --platform linux/amd64 --load `
+  --build-context vendor=.cache/docker/vendor `
+  --build-context pnpmexe=.cache/docker/pnpm `
+  --build-context "pnpmstore=$(pnpm store path)" `
+  -t slipway:dev .
 ```
 
-Without Docker: `dev.ps1 web` builds the website into `web/dist`, then
+Without Docker: `pnpm --dir web build` builds the website into `web/dist`, then
 `go build -tags embedweb -o bin/slipway.exe ./cmd/slipway` embeds it into one binary.
 
-## Development
-
-Locally, a development identity provider replaces the real one: it lists fixed test people (Alice
-is the admin; Bob, Carol, and Mallory, who is not on the allow-list) and signs you in as the one you
-pick. It only listens on loopback; never expose it.
-
-```powershell
-powershell -ExecutionPolicy Bypass -File ./scripts/dev.ps1 demo-reset   # all in one, demo data on http://127.0.0.1:8485/
-powershell -ExecutionPolicy Bypass -File ./scripts/dev.ps1 devidp       # terminal 1: provider on http://127.0.0.1:8495
-powershell -ExecutionPolicy Bypass -File ./scripts/dev.ps1 serve        # terminal 2: the real server on http://127.0.0.1:8484
-powershell -ExecutionPolicy Bypass -File ./scripts/dev.ps1 docker-up    # both images (after dev.ps1 docker), compose.dev.yaml
-```
-
-The demo seeds five projects (one with 1,000 versions) through the real API, signed in as Alice.
-Targets of `scripts/dev.ps1`: `all`, `build`, `test`, `bench`, `lint`, `fmt`, `web`, `web-check`,
-`web-test`, `demo`, `demo-reset`, `devidp`, `serve`, `docker`, `docker-up`.
-
-Layout: `cmd/` (server, demo, development identity provider, clipboard helper), `internal/domain` (pure rules), `internal/service`
+Layout: `cmd/` (server, clipboard helper), `internal/domain` (pure rules), `internal/service`
 (use cases), `internal/storage` (SQLite, blob store), `internal/transport` (REST, MCP, website),
 `internal/events` (outbox dispatcher, Discord, webhooks, SSE), `internal/sweeper` (background jobs),
-`web/` (Svelte 5 website), `tests/` (contract and integration tests).
+`web/` (Svelte 5 website).
 
 Vulnerability scans query online databases, so they are run by hand before a release:
 `govulncheck ./...` and `pnpm --dir web audit`.

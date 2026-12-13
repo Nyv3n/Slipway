@@ -4,7 +4,7 @@
 name: slipway
 services:
   slipway:
-    image: slipway:dev # built offline with scripts/dev.ps1 docker
+    image: slipway:dev # built offline: docker buildx build ... -t slipway:dev . (README "Building from source")
     restart: unless-stopped
     environment:
       SLIPWAY_PUBLIC_BASE_URL: https://${SLIPWAY_HOST:?set SLIPWAY_HOST in .env}
