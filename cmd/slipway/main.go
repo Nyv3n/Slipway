@@ -63,7 +63,7 @@ func run(ctx context.Context, env config.Env, logOut io.Writer, ready chan<- net
 	if err := checkData(ctx, cfg); err != nil {
 		return err
 	}
-	log := newLogger(logOut, cfg.LogLevel)
+	log := app.NewLogger(cfg, logOut)
 	if v, _ := env.Lookup("GOMEMLIMIT"); v == "" {
 		debug.SetMemoryLimit(defaultMemoryLimit)
 	}
@@ -118,10 +118,6 @@ func run(ctx context.Context, env config.Env, logOut io.Writer, ready chan<- net
 		return err
 	}
 	return nil
-}
-
-func newLogger(w io.Writer, level slog.Level) *slog.Logger {
-	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level}))
 }
 
 // checkConfig is "slipway check-config": it loads the configuration exactly as the server does and
