@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, Empty, Field, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
+  import { Button, Dialog, Empty, Field, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
   // Project members and invitations. Maintainers add people by email, change roles and
   // remove them; everyone who reads the project sees the list.
   import type { Role } from '../lib/account';
@@ -17,6 +17,7 @@
   let email = $state('');
   let role = $state<Role>('viewer');
   let busy = $state(false);
+  let adding = $state(false);
 
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -46,6 +47,13 @@
     }
   }
 
+  function startAdd() {
+    email = '';
+    role = 'viewer';
+    emailError = '';
+    adding = true;
+  }
+
   function add(e: SubmitEvent) {
     e.preventDefault();
     emailError = '';
@@ -57,7 +65,7 @@
     const as = role;
     void act(async () => {
       await api.post(membersPath(project), { email: who, role: as });
-      email = '';
+      adding = false;
     }, `${who} added as ${as}.`);
   }
 
@@ -88,38 +96,7 @@
 <section class="stack" aria-labelledby="members-heading">
   <h2 id="members-heading">Members</h2>
   {#if canEdit && members}
-    <form class="panel stack-sm" onsubmit={add} novalidate>
-      <div class="form-inline">
-        <Field label="Email" error={emailError}>
-          {#snippet children({ id, describedby, invalid })}
-            <input
-              {id}
-              class="input"
-              type="email"
-              bind:value={email}
-              placeholder="name@example.com"
-              required
-              disabled={busy}
-              aria-describedby={describedby}
-              aria-invalid={invalid}
-            />
-          {/snippet}
-        </Field>
-        <Field label="Role">
-          {#snippet children({ id })}
-            <select {id} class="input" bind:value={role} disabled={busy}>
-              <option value="viewer">viewer</option>
-              <option value="maintainer">maintainer</option>
-            </select>
-          {/snippet}
-        </Field>
-        <Button icon="plus" variant="primary" type="submit" disabled={busy}>Add member</Button>
-      </div>
-      <p class="field-help">
-        <strong>Viewers</strong> read the project; <strong>maintainers</strong> also publish, change its settings, members and deploy
-        tokens. People who have not signed in yet are invited for 30 days.
-      </p>
-    </form>
+    <div><Button icon="plus" variant="primary" onclick={startAdd}>Add member</Button></div>
   {/if}
   {#if error}<Status>{error}</Status>{/if}
   {#if members && members.length === 0}
@@ -182,3 +159,42 @@
     <Skeleton kind="rows" count={3} label="Loading members…" />
   {/if}
 </section>
+
+{#if adding}
+  <Dialog open title="Add member" size="sm" onclose={() => (adding = false)}>
+    <form id="add-member" class="stack" onsubmit={add} novalidate>
+      <Field label="Email" error={emailError}>
+        {#snippet children({ id, describedby, invalid })}
+          <input
+            {id}
+            class="input"
+            type="email"
+            bind:value={email}
+            placeholder="name@example.com"
+            required
+            disabled={busy}
+            aria-describedby={describedby}
+            aria-invalid={invalid}
+          />
+        {/snippet}
+      </Field>
+      <Field label="Role">
+        {#snippet children({ id })}
+          <select {id} class="input" bind:value={role} disabled={busy}>
+            <option value="viewer">viewer</option>
+            <option value="maintainer">maintainer</option>
+          </select>
+        {/snippet}
+      </Field>
+      <p class="field-help">
+        <strong>Viewers</strong> read the project; <strong>maintainers</strong> also publish, change its settings, members and
+        deploy tokens. People who have not signed in yet are invited for 30 days.
+      </p>
+      {#if error}<Status>{error}</Status>{/if}
+    </form>
+    {#snippet actions()}
+      <Button icon="x" onclick={() => (adding = false)} disabled={busy}>Cancel</Button>
+      <Button icon="plus" variant="primary" type="submit" form="add-member" disabled={busy}>Add member</Button>
+    {/snippet}
+  </Dialog>
+{/if}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, Empty, Field, Secret, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
+  import { Button, Dialog, Empty, Field, Secret, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
   // Deploy tokens of a project, for maintainers: servers and CI read or publish with them.
   // A new token is shown once.
   import { daysLeft, deployTokenPath, deployTokensPath, type DeployToken, type NewDeployToken, type TokenScope } from '../lib/access';
@@ -17,6 +17,8 @@
   let scope = $state<TokenScope>('read');
   let days = $state(90);
   let busy = $state(false);
+  let creating = $state(false);
+  let formError = $state('');
 
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -32,16 +34,24 @@
     void load();
   });
 
+  function startCreate() {
+    name = '';
+    scope = 'read';
+    days = 90;
+    formError = '';
+    creating = true;
+  }
+
   async function create(e: SubmitEvent) {
     e.preventDefault();
     busy = true;
-    error = '';
+    formError = '';
     try {
       created = await api.post<NewDeployToken>(deployTokensPath(project), { name: name.trim(), scope, expires_in_days: days });
-      name = '';
+      creating = false;
       await load();
     } catch (err) {
-      error = message(err);
+      formError = message(err);
     } finally {
       busy = false;
     }
@@ -79,25 +89,7 @@
     For servers and CI: send <code>Authorization: Bearer pmd_…</code> to the REST API. <strong>read</strong> lists and downloads this
     project's versions; <strong>publish</strong> also publishes.
   </p>
-  <form class="panel form-inline" onsubmit={create}>
-    <Field label="Name">
-      {#snippet children({ id })}
-        <input {id} class="input" bind:value={name} placeholder="e.g. game server" required maxlength="100" disabled={busy} />
-      {/snippet}
-    </Field>
-    <Field label="Scope">
-      {#snippet children({ id })}
-        <select {id} class="input" bind:value={scope} disabled={busy}>
-          <option value="read">read</option>
-          <option value="publish">publish</option>
-        </select>
-      {/snippet}
-    </Field>
-    <Field label="Expires in days">
-      {#snippet children({ id })}<input {id} class="input" type="number" min="1" max="365" bind:value={days} required disabled={busy} />{/snippet}
-    </Field>
-    <Button icon="plus" variant="primary" type="submit" disabled={busy}>Create token</Button>
-  </form>
+  <div><Button icon="plus" variant="primary" onclick={startCreate}>New deploy token</Button></div>
   {#if error}<Status>{error}</Status>{/if}
   {#if created}
     {@const c = created}
@@ -138,3 +130,31 @@
     <Skeleton kind="rows" count={2} label="Loading deploy tokens…" />
   {/if}
 </section>
+
+{#if creating}
+  <Dialog open title="New deploy token" size="sm" onclose={() => (creating = false)}>
+    <form id="new-deploy-token" class="stack" onsubmit={create}>
+      <Field label="Name">
+        {#snippet children({ id })}
+          <input {id} class="input" bind:value={name} placeholder="e.g. game server" required maxlength="100" disabled={busy} />
+        {/snippet}
+      </Field>
+      <Field label="Scope">
+        {#snippet children({ id })}
+          <select {id} class="input" bind:value={scope} disabled={busy}>
+            <option value="read">read</option>
+            <option value="publish">publish</option>
+          </select>
+        {/snippet}
+      </Field>
+      <Field label="Expires in days">
+        {#snippet children({ id })}<input {id} class="input" type="number" min="1" max="365" bind:value={days} required disabled={busy} />{/snippet}
+      </Field>
+      {#if formError}<Status>{formError}</Status>{/if}
+    </form>
+    {#snippet actions()}
+      <Button icon="x" onclick={() => (creating = false)} disabled={busy}>Cancel</Button>
+      <Button icon="plus" variant="primary" type="submit" form="new-deploy-token" disabled={busy}>Create token</Button>
+    {/snippet}
+  </Dialog>
+{/if}

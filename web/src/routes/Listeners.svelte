@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Badge, Button, Empty, Field, Icon, Menu, PageHead, Pager, Secret, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
+  import { Badge, Button, Dialog, Empty, Field, Icon, Menu, PageHead, Pager, Secret, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
   import DiscordFormat from '../components/DiscordFormat.svelte';
   import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
   import type { Page } from '../lib/guide';
@@ -190,95 +190,113 @@
   </Secret>
 {/if}
 
-{#if form}
-  {@const f = form}
-  {@const creating = editingID === null}
-  <form class="panel stack" onsubmit={save} aria-label={creating ? 'New listener' : 'Edit listener'}>
-    <h2>{creating ? `New ${f.kind === 'discord' ? 'Discord listener' : 'webhook'}` : `Edit ${f.name}`}</h2>
+{#snippet basicFields(f: ListenerForm, creating: boolean)}
+  <div class="form-grid">
+    <Field label="Name">
+      {#snippet children({ id })}<input {id} class="input" bind:value={f.name} required maxlength="100" />{/snippet}
+    </Field>
+    <Field
+      label={f.kind === 'discord' ? 'Discord webhook URL' : 'Target URL'}
+      help={creating ? undefined : 'Leave empty to keep the current URL; the stored URL is never shown.'}
+    >
+      {#snippet children({ id, describedby })}
+        <input
+          {id}
+          class="input"
+          aria-describedby={describedby}
+          bind:value={f.url}
+          type="url"
+          required={creating}
+          placeholder={creating ? (f.kind === 'discord' ? 'https://discord.com/api/webhooks/…' : 'https://example.com/hooks/slipway') : ''}
+          autocomplete="off"
+        />
+      {/snippet}
+    </Field>
+    <Field label="Projects">
+      {#snippet children({ id })}
+        <select {id} class="input" bind:value={f.project}>
+          <option value="">All projects</option>
+          {#each projects as p (p.name)}
+            <option value={p.name}>{p.display_name} ({p.name})</option>
+          {/each}
+        </select>
+      {/snippet}
+    </Field>
+  </div>
+  {#if f.project === ''}
+    <div class="stack-sm">
+      <label class="check">
+        <input type="checkbox" bind:checked={f.includePrivate} />
+        Include private projects
+      </label>
+      <p class="status status-warning">
+        <Icon name="triangle-alert" /><strong class="warn">Their events reach everyone who sees this channel or endpoint.</strong>
+      </p>
+    </div>
+  {/if}
+
+  <fieldset class="group">
+    <legend>Events <span class="muted">{f.kind === 'discord' ? '(none selected: releases only)' : '(none selected: all)'}</span></legend>
+    <div class="check-grid">
+      {#each EVENT_TYPES as t (t)}
+        <label class="check">
+          <input type="checkbox" checked={f.types.includes(t)} onchange={() => (f.types = toggle(f.types, t))} />
+          {t}
+        </label>
+      {/each}
+    </div>
+  </fieldset>
+  <fieldset class="group">
+    <legend>Channels <span class="muted">(none selected: all)</span></legend>
+    <div class="row-lg">
+      {#each CHANNELS as c (c)}
+        <label class="check">
+          <input type="checkbox" checked={f.channels.includes(c)} onchange={() => (f.channels = toggle(f.channels, c))} />
+          <Badge tone={c}>{c}</Badge>
+        </label>
+      {/each}
+    </div>
+  </fieldset>
+  {#if f.kind === 'webhook'}
     <div class="form-grid">
-      <Field label="Name">
-        {#snippet children({ id })}<input {id} class="input" bind:value={f.name} required maxlength="100" />{/snippet}
-      </Field>
-      <Field
-        label={f.kind === 'discord' ? 'Discord webhook URL' : 'Target URL'}
-        help={creating ? undefined : 'Leave empty to keep the current URL; the stored URL is never shown.'}
-      >
-        {#snippet children({ id, describedby })}
-          <input
-            {id}
-            class="input"
-            aria-describedby={describedby}
-            bind:value={f.url}
-            type="url"
-            required={creating}
-            placeholder={creating ? (f.kind === 'discord' ? 'https://discord.com/api/webhooks/…' : 'https://example.com/hooks/slipway') : ''}
-            autocomplete="off"
-          />
-        {/snippet}
-      </Field>
-      <Field label="Projects">
+      <Field label="Signing">
         {#snippet children({ id })}
-          <select {id} class="input" bind:value={f.project}>
-            <option value="">All projects</option>
-            {#each projects as p (p.name)}
-              <option value={p.name}>{p.display_name} ({p.name})</option>
-            {/each}
+          <select {id} class="input" bind:value={f.secretMode}>
+            {#if creating}
+              <option value="generate">Generate a secret (recommended)</option>
+            {:else}
+              <option value="keep">Keep the current secret</option>
+              <option value="rotate">Rotate: generate a new secret</option>
+            {/if}
+            <option value="none">Unsigned</option>
           </select>
         {/snippet}
       </Field>
     </div>
-    {#if f.project === ''}
-      <div class="stack-sm">
-        <label class="check">
-          <input type="checkbox" bind:checked={f.includePrivate} />
-          Include private projects
-        </label>
-        <p class="status status-warning">
-          <Icon name="triangle-alert" /><strong class="warn">Their events reach everyone who sees this channel or endpoint.</strong>
-        </p>
-      </div>
-    {/if}
+  {/if}
+{/snippet}
 
-    <fieldset class="group">
-      <legend>Events <span class="muted">{f.kind === 'discord' ? '(none selected: releases only)' : '(none selected: all)'}</span></legend>
-      <div class="check-grid">
-        {#each EVENT_TYPES as t (t)}
-          <label class="check">
-            <input type="checkbox" checked={f.types.includes(t)} onchange={() => (f.types = toggle(f.types, t))} />
-            {t}
-          </label>
-        {/each}
-      </div>
-    </fieldset>
-    <fieldset class="group">
-      <legend>Channels <span class="muted">(none selected: all)</span></legend>
-      <div class="row-lg">
-        {#each CHANNELS as c (c)}
-          <label class="check">
-            <input type="checkbox" checked={f.channels.includes(c)} onchange={() => (f.channels = toggle(f.channels, c))} />
-            <Badge tone={c}>{c}</Badge>
-          </label>
-        {/each}
-      </div>
-    </fieldset>
-
-    {#if f.kind === 'webhook'}
-      <div class="form-grid">
-        <Field label="Signing">
-          {#snippet children({ id })}
-            <select {id} class="input" bind:value={f.secretMode}>
-              {#if creating}
-                <option value="generate">Generate a secret (recommended)</option>
-              {:else}
-                <option value="keep">Keep the current secret</option>
-                <option value="rotate">Rotate: generate a new secret</option>
-              {/if}
-              <option value="none">Unsigned</option>
-            </select>
-          {/snippet}
-        </Field>
-      </div>
-    {:else}
+{#if form && editingID === null}
+  {@const f = form}
+  <Dialog open title={f.kind === 'discord' ? 'New Discord listener' : 'New webhook'} onclose={() => (form = null)}>
+    <form id="new-listener" class="stack" onsubmit={save}>
+      {@render basicFields(f, true)}
+      {#if f.kind === 'discord'}
+        <p class="field-help">The message format, attachment size and link base URL are set with Edit after creating.</p>
+      {/if}
+      {#if formError}<Status>{formError}</Status>{/if}
+    </form>
+    {#snippet actions()}
+      <Button icon="x" onclick={() => (form = null)} disabled={saving}>Cancel</Button>
+      <Button icon="check" variant="primary" type="submit" form="new-listener" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+    {/snippet}
+  </Dialog>
+{:else if form}
+  {@const f = form}
+  <form class="panel stack" onsubmit={save} aria-label="Edit listener">
+    <h2>Edit {f.name}</h2>
+    {@render basicFields(f, false)}
+    {#if f.kind === 'discord'}
       <div class="form-grid">
         <Field label="Attach the jar up to (MiB)">
           {#snippet children({ id })}<input {id} class="input" type="number" bind:value={f.attachmentMiB} min="0" max="500" step="0.5" />{/snippet}
