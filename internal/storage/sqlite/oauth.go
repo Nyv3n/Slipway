@@ -18,8 +18,8 @@ func (d *DB) CreateOAuthClient(ctx context.Context, c domain.OAuthClient) error 
 		return err
 	}
 	return d.WithTx(ctx, func(tx Tx) error {
-		_, err := tx.ExecContext(ctx, "INSERT INTO oauth_client (id, name, redirect_uris, created_at) VALUES (?, ?, ?, ?)",
-			c.ID, c.Name, string(uris), ms(c.CreatedAt))
+		_, err := tx.ExecContext(ctx, "INSERT INTO oauth_client (id, name, redirect_uris, created_at, last_used_at) VALUES (?, ?, ?, ?, ?)",
+			c.ID, c.Name, string(uris), ms(c.CreatedAt), ms(c.CreatedAt))
 		return err
 	})
 }
@@ -49,8 +49,8 @@ func (d *DB) CreateOAuthCode(ctx context.Context, c domain.OAuthCode, now time.T
 		if _, err := tx.ExecContext(ctx, "DELETE FROM oauth_code WHERE expires_at <= ?", ms(now)); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO oauth_code (code_hash, client_id, redirect_uri, challenge, resource, scope, approved_by, expires_at, account_id)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, c.Hash[:], c.ClientID, c.RedirectURI, c.Challenge, c.Resource, c.Scope, c.ApprovedBy, ms(c.ExpiresAt), nullID(c.AccountID))
+		_, err := tx.ExecContext(ctx, `INSERT INTO oauth_code (hash, client_id, redirect_uri, challenge, resource, scope, expires_at, account_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, c.Hash[:], c.ClientID, c.RedirectURI, c.Challenge, c.Resource, c.Scope, ms(c.ExpiresAt), c.AccountID)
 		return err
 	})
 }
@@ -60,8 +60,16 @@ func (d *DB) ConsumeOAuthCode(ctx context.Context, hash [32]byte, now time.Time)
 	c := domain.OAuthCode{Hash: hash}
 	var exp int64
 	err := d.WithTx(ctx, func(tx Tx) error {
-		return tx.QueryRowContext(ctx, `DELETE FROM oauth_code WHERE code_hash = ? RETURNING client_id, redirect_uri, challenge,
-			resource, scope, approved_by, expires_at, coalesce(account_id, 0)`, hash[:]).Scan(&c.ClientID, &c.RedirectURI, &c.Challenge, &c.Resource, &c.Scope, &c.ApprovedBy, &exp, &c.AccountID)
+		if err := tx.QueryRowContext(ctx, `DELETE FROM oauth_code WHERE hash = ? RETURNING client_id, redirect_uri, challenge,
+			resource, scope, expires_at, account_id`, hash[:]).Scan(&c.ClientID, &c.RedirectURI, &c.Challenge, &c.Resource, &c.Scope, &exp, &c.AccountID); err != nil {
+			return err
+		}
+		var email string
+		if err := tx.QueryRowContext(ctx, "SELECT email FROM account WHERE id = ?", c.AccountID).Scan(&email); err != nil {
+			return err
+		}
+		c.ApprovedBy = domain.PersonActor(email)
+		return nil
 	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, false, nil
@@ -77,10 +85,10 @@ func (d *DB) ConsumeOAuthCode(ctx context.Context, hash [32]byte, now time.Time)
 func (d *DB) CreateOAuthGrant(ctx context.Context, g domain.OAuthGrant, t domain.OAuthTokens, audit domain.AuditEntry) (int64, error) {
 	var id int64
 	err := d.WithTx(ctx, func(tx Tx) error {
-		err := tx.QueryRowContext(ctx, `INSERT INTO oauth_grant (client_id, client_name, resource, scope, approved_by, created_at, last_used_at,
-			access_hash, access_expires_at, refresh_hash, refresh_expires_at, account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-			g.ClientID, g.ClientName, g.Resource, g.Scope, g.ApprovedBy, ms(g.CreatedAt), ms(g.CreatedAt),
-			t.Access[:], ms(t.AccessExpires), t.Refresh[:], ms(t.RefreshExpires), nullID(g.AccountID)).Scan(&id)
+		err := tx.QueryRowContext(ctx, `INSERT INTO oauth_grant (client_id, resource, scope, created_at, last_used_at,
+			access_hash, access_expires_at, refresh_hash, refresh_expires_at, account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+			g.ClientID, g.Resource, g.Scope, ms(g.CreatedAt), ms(g.CreatedAt),
+			t.Access[:], ms(t.AccessExpires), t.Refresh[:], ms(t.RefreshExpires), g.AccountID).Scan(&id)
 		if err != nil {
 			return err
 		}
@@ -100,8 +108,8 @@ func (d *DB) RotateOAuthGrant(ctx context.Context, refresh [32]byte, now time.Ti
 	reused := false
 	err := d.WithTx(ctx, func(tx Tx) error {
 		var exp int64
-		err := tx.QueryRowContext(ctx, `SELECT id, client_id, client_name, resource, scope, refresh_expires_at FROM oauth_grant
-			WHERE refresh_hash = ? AND revoked_at IS NULL`, refresh[:]).Scan(&g.ID, &g.ClientID, &g.ClientName, &g.Resource, &g.Scope, &exp)
+		err := tx.QueryRowContext(ctx, `SELECT g.id, g.client_id, c.name, g.resource, g.scope, g.refresh_expires_at FROM oauth_grant g
+			JOIN oauth_client c ON c.id = g.client_id WHERE g.refresh_hash = ? AND g.revoked_at IS NULL`, refresh[:]).Scan(&g.ID, &g.ClientID, &g.ClientName, &g.Resource, &g.Scope, &exp)
 		if errors.Is(err, sql.ErrNoRows) {
 			res, err := tx.ExecContext(ctx, "UPDATE oauth_grant SET revoked_at = ? WHERE prev_refresh_hash = ? AND revoked_at IS NULL",
 				ms(now), refresh[:])
@@ -140,9 +148,9 @@ func (d *DB) OAuthGrantByAccess(ctx context.Context, access [32]byte, now time.T
 		exp, use int64
 		admin    int
 	)
-	err := d.reader.QueryRowContext(ctx, `SELECT g.id, g.client_id, g.client_name, g.resource, g.scope, g.access_expires_at, g.last_used_at,
-			coalesce(g.account_id, 0), coalesce(a.email, ''), coalesce(a.admin, 0)
-		FROM oauth_grant g LEFT JOIN account a ON a.id = g.account_id
+	err := d.reader.QueryRowContext(ctx, `SELECT g.id, g.client_id, c.name, g.resource, g.scope, g.access_expires_at, g.last_used_at,
+			g.account_id, a.email, a.admin
+		FROM oauth_grant g JOIN account a ON a.id = g.account_id JOIN oauth_client c ON c.id = g.client_id
 		WHERE g.access_hash = ? AND g.revoked_at IS NULL AND a.disabled_at IS NULL`, access[:]).
 		Scan(&g.ID, &g.ClientID, &g.ClientName, &g.Resource, &g.Scope, &exp, &use, &g.AccountID, &g.Owner, &admin)
 	g.OwnerAdmin = admin == 1
@@ -173,13 +181,13 @@ func (d *DB) ListOAuthGrants(ctx context.Context, owner int64) ([]domain.OAuthGr
 			g             domain.OAuthGrant
 			created, used int64
 		)
-		err := r.Scan(&g.ID, &g.ClientID, &g.ClientName, &g.Scope, &g.ApprovedBy, &created, &used, &g.AccountID, &g.Owner)
+		err := r.Scan(&g.ID, &g.ClientID, &g.ClientName, &g.Scope, &created, &used, &g.AccountID, &g.Owner)
+		g.ApprovedBy = domain.PersonActor(g.Owner)
 		g.CreatedAt, g.LastUsedAt = fromMS(created), fromMS(used)
 		out = append(out, g)
 		return err
-	}, `SELECT g.id, g.client_id, g.client_name, g.scope, g.approved_by, g.created_at, g.last_used_at,
-			coalesce(g.account_id, 0), coalesce(a.email, '')
-		FROM oauth_grant g LEFT JOIN account a ON a.id = g.account_id
+	}, `SELECT g.id, g.client_id, c.name, g.scope, g.created_at, g.last_used_at, g.account_id, a.email
+		FROM oauth_grant g JOIN account a ON a.id = g.account_id JOIN oauth_client c ON c.id = g.client_id
 		WHERE g.revoked_at IS NULL AND (? = 0 OR g.account_id = ?) ORDER BY g.id DESC`, owner, owner)
 	return out, err
 }

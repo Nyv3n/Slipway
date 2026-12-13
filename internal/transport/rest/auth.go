@@ -17,13 +17,13 @@ type AdminVerifier interface {
 
 var errInvalidToken = domain.Unauthorized("The token is invalid, revoked or expired.")
 
-// resolveBearer authenticates a bearer token on the REST API: a deploy token (pmd_, or pmp_ for a
-// project token migrated from the single-user version) or the break-glass admin token. Agents'
+// resolveBearer authenticates a bearer token on the REST API: a deploy token or the break-glass admin
+// token. Agents'
 // OAuth tokens are for the MCP endpoint only.
 func (a *API) resolveBearer(ctx context.Context, token string) (service.Principal, error) {
 	kind, err := auth.ParseToken(token)
 	switch {
-	case err == nil && (kind == auth.KindDeploy || kind == auth.KindProject):
+	case err == nil && kind == auth.KindDeploy:
 		if a.deps.Access == nil {
 			return service.Principal{}, errInvalidToken
 		}

@@ -13,12 +13,8 @@ import (
 // CreateDeployToken stores a deploy token (by hash) with its audit entry.
 func (d *DB) CreateDeployToken(ctx context.Context, t domain.DeployToken, hash [32]byte, audit domain.AuditEntry) (domain.DeployToken, error) {
 	err := d.WithTx(ctx, func(tx Tx) error {
-		var creator any
-		if t.CreatedBy != 0 {
-			creator = t.CreatedBy
-		}
 		err := tx.QueryRowContext(ctx, `INSERT INTO deploy_token (project_id, name, hash, hint, scope, created_by, created_at, expires_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, t.ProjectID, t.Name, hash[:], t.Hint, t.Scope, creator,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, t.ProjectID, t.Name, hash[:], t.Hint, t.Scope, t.CreatedBy,
 			ms(t.CreatedAt), ms(t.ExpiresAt)).Scan(&t.ID)
 		if err != nil {
 			return err
@@ -32,9 +28,9 @@ func (d *DB) CreateDeployToken(ctx context.Context, t domain.DeployToken, hash [
 }
 
 //nolint:gosec // G101 false positive: a column list, no credential (tokens are stored as hashes)
-const deployTokenSelect = `SELECT t.id, t.project_id, p.name, t.name, t.hint, t.scope, coalesce(t.created_by, 0), coalesce(a.email, ''),
+const deployTokenSelect = `SELECT t.id, t.project_id, p.name, t.name, t.hint, t.scope, t.created_by, a.email,
 		t.created_at, t.expires_at, t.last_used_at, t.revoked_at
-	FROM deploy_token t JOIN project p ON p.id = t.project_id LEFT JOIN account a ON a.id = t.created_by`
+	FROM deploy_token t JOIN project p ON p.id = t.project_id JOIN account a ON a.id = t.created_by`
 
 func scanDeployToken(r rowScanner) (domain.DeployToken, error) {
 	var (

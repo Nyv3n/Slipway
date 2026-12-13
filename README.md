@@ -60,9 +60,8 @@ database online with `sqlite3 slipway.db ".backup backup.db"` and then `blobs/` 
 Restore by putting the files back into an empty volume.
 
 **Updating.** Build the new image, `docker compose up -d`; database migrations run at start.
-Data from the earlier single-user version is adopted on the first start: projects stay internal
-and get a pending maintainer invitation for the first admin email, and old project tokens keep
-working for 90 days as `publish` deploy tokens (replace them under Deploy tokens).
+Slipway 3.0.0 starts on a fresh data volume: it refuses a data directory written by Slipway 2.x or
+another application ("Slipway 3.0.0 needs a fresh data volume") and leaves it unchanged.
 
 **Break-glass admin token.** For emergencies when sign-in is broken you can set
 `SLIPWAY_ADMIN_TOKEN` (or `_FILE`, at least 32 characters) and send it as

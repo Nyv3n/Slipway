@@ -5,12 +5,20 @@ import (
 	"database/sql"
 	"errors"
 	"strconv"
+	"strings"
 	"time"
 
 	"slipway/internal/domain"
 )
 
-const accountCols = "id, subject, email, name, admin, created_at, last_login_at, disabled_at"
+// The kit's account table keeps issuer and subject apart; Slipway's identity is "issuer sub".
+const accountCols = "id, issuer || ' ' || subject, email, name, admin, created_at, coalesce(last_login_at, created_at), disabled_at"
+
+// splitSubject splits Slipway's "issuer sub" identity into the kit's columns.
+func splitSubject(s string) (issuer, sub string) {
+	issuer, sub, _ = strings.Cut(s, " ")
+	return issuer, sub
+}
 
 func scanAccount(r rowScanner) (domain.Account, error) {
 	var (
@@ -29,13 +37,14 @@ func scanAccount(r rowScanner) (domain.Account, error) {
 // role when makeAdmin is set (configured admins; never revoked here) and binds pending
 // invitations for its email. created reports a first sign-in.
 func (d *DB) SignIn(ctx context.Context, in domain.Account, makeAdmin bool, now time.Time) (a domain.Account, created bool, err error) {
+	iss, sub := splitSubject(in.Subject)
 	err = d.WithTx(ctx, func(tx Tx) error {
-		cur, err := scanAccount(tx.QueryRowContext(ctx, "SELECT "+accountCols+" FROM account WHERE subject = ?", in.Subject))
+		cur, err := scanAccount(tx.QueryRowContext(ctx, "SELECT "+accountCols+" FROM account WHERE issuer = ? AND subject = ?", iss, sub))
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			created = true
-			a, err = scanAccount(tx.QueryRowContext(ctx, `INSERT INTO account (subject, email, name, admin, created_at, last_login_at)
-				VALUES (?, ?, ?, ?, ?, ?) RETURNING `+accountCols, in.Subject, in.Email, in.Name, boolInt(makeAdmin), ms(now), ms(now)))
+			a, err = scanAccount(tx.QueryRowContext(ctx, `INSERT INTO account (issuer, subject, email, name, admin, created_at, last_login_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING `+accountCols, iss, sub, in.Email, in.Name, boolInt(makeAdmin), ms(now), ms(now)))
 			if err != nil {
 				return err
 			}
@@ -177,8 +186,8 @@ func (d *DB) CreateSession(ctx context.Context, s domain.Session) error {
 func (d *DB) SessionAccount(ctx context.Context, hash [32]byte, now time.Time) (domain.Session, domain.Account, bool, error) {
 	s := domain.Session{Hash: hash}
 	var created, seen, exp int64
-	row := d.reader.QueryRowContext(ctx, `SELECT s.created_at, s.last_seen_at, s.expires_at, a.id, a.subject, a.email, a.name, a.admin,
-			a.created_at, a.last_login_at, a.disabled_at
+	row := d.reader.QueryRowContext(ctx, `SELECT s.created_at, s.last_seen_at, s.expires_at, a.id, a.issuer || ' ' || a.subject, a.email, a.name, a.admin,
+			a.created_at, coalesce(a.last_login_at, a.created_at), a.disabled_at
 		FROM session s JOIN account a ON a.id = s.account_id
 		WHERE s.hash = ? AND s.expires_at > ? AND a.disabled_at IS NULL`, hash[:], ms(now))
 	var (

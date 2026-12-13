@@ -75,9 +75,6 @@ func New(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options) 
 }
 
 func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options, db *sqlite.DB) (*App, error) {
-	if err := db.Migrate(ctx); err != nil {
-		return nil, err
-	}
 	blobs, err := blob.Open(cfg.DataDir)
 	if err != nil {
 		return nil, err
@@ -93,7 +90,6 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	if breakGlass.Enabled() {
 		log.Warn("break-glass admin token configured; keep it for emergencies and remove it when not needed")
 	}
-	removeRevealedAdminToken(cfg.DataDir, log)
 	proxies := make([]*net.IPNet, 0, len(cfg.TrustedProxies))
 	for _, p := range cfg.TrustedProxies {
 		n, err := config.ParseProxy(p)
@@ -147,13 +143,6 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 		AdminEmails: cfg.AdminEmails,
 		SessionIdle: time.Duration(cfg.SessionIdle), SessionMax: time.Duration(cfg.SessionMax),
 	}, opt.Now)
-	if n, err := accounts.AdoptSingleUserData(ctx); err != nil {
-		return nil, fmt.Errorf("adopt single-user data: %w", err)
-	} else if n >= 0 {
-		log.Warn("adopted the data of the single-user version: projects are internal, the first admin is their maintainer, "+
-			"project tokens are now deploy tokens expiring in 90 days, approved agents must be approved again",
-			"projects", n, "maintainer", cfg.AdminEmails[0])
-	}
 	deps := rest.Deps{
 		Log:             log,
 		AllowedHost:     cfg.IsAllowedHost,
@@ -207,17 +196,6 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	sw.Register(sweeper.AccessJob(db, opt.Now, log))
 	return &App{Handler: handler, DB: db, Blobs: blobs, MCP: mcpServer, Publish: publish, Sweeper: sw,
 		Dispatcher: dispatcher, Hub: hub, Signal: signal}, nil
-}
-
-// removeRevealedAdminToken deletes the admin token file written by the single-user version: that
-// token no longer works, and the file should not linger in backups.
-func removeRevealedAdminToken(dataDir string, log *slog.Logger) {
-	path := filepath.Join(dataDir, "admin-token.txt")
-	if err := os.Remove(path); err == nil {
-		log.Info("removed the admin token file of the single-user version; that token no longer works", "file", path)
-	} else if !errors.Is(err, os.ErrNotExist) {
-		log.Warn("could not remove the old admin token file; delete it by hand", "file", path, "error", err)
-	}
 }
 
 // Close releases the database.

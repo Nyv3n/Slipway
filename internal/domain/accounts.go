@@ -63,7 +63,7 @@ type DeployToken struct {
 	Name        string
 	Hint        string
 	Scope       string
-	CreatedBy   int64 // 0 for migrated project tokens
+	CreatedBy   int64
 	CreatorName string
 	CreatedAt   time.Time
 	ExpiresAt   time.Time

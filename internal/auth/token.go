@@ -14,11 +14,8 @@ type TokenKind string
 // Token kinds. Prefixes make leaked tokens recognizable by secret scanners and let the server reject
 // a token of the wrong kind before any lookup.
 const (
-	// KindProject is the prefix of project tokens from the single-user version; they live on only as
-	// migrated deploy tokens.
-	KindProject TokenKind = "pmp_"
-	KindAdmin   TokenKind = "pma_"
-	KindUpload  TokenKind = "pmu_"
+	KindAdmin  TokenKind = "pma_"
+	KindUpload TokenKind = "pmu_"
 	// KindAccess and KindRefresh are OAuth tokens of approved agents.
 	KindAccess  TokenKind = "pmo_"
 	KindRefresh TokenKind = "pmr_"
@@ -64,7 +61,7 @@ func ParseToken(plain string) (TokenKind, error) {
 	}
 	kind := TokenKind(plain[:4])
 	switch kind {
-	case KindProject, KindAdmin, KindUpload, KindAccess, KindRefresh, KindSession, KindDeploy, KindDownload:
+	case KindAdmin, KindUpload, KindAccess, KindRefresh, KindSession, KindDeploy, KindDownload:
 	default:
 		return "", ErrMalformedToken
 	}

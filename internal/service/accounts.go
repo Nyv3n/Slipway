@@ -21,7 +21,6 @@ type AccountStore interface {
 	SessionAccount(ctx context.Context, hash [32]byte, now time.Time) (domain.Session, domain.Account, bool, error)
 	TouchSession(ctx context.Context, hash [32]byte, seen, expires time.Time) error
 	DeleteSession(ctx context.Context, hash [32]byte) error
-	AdoptSingleUserData(ctx context.Context, email string, now time.Time) (int, error)
 }
 
 // Identity is a verified sign-in from the identity provider.
@@ -65,16 +64,6 @@ func NewAccounts(store AccountStore, cfg AccountsConfig, now func() time.Time) *
 		admins = append(admins, domain.NormalizeEmail(e))
 	}
 	return &Accounts{store: store, cfg: cfg, admins: admins, now: nowFunc(now)}
-}
-
-// AdoptSingleUserData hands the projects of a single-user data directory to the first configured
-// admin email; it does nothing once done. It returns how many projects were adopted (-1:
-// nothing to do).
-func (s *Accounts) AdoptSingleUserData(ctx context.Context) (int, error) {
-	if len(s.admins) == 0 {
-		return -1, nil
-	}
-	return s.store.AdoptSingleUserData(ctx, s.admins[0], s.now().UTC())
 }
 
 // SignIn checks the allow-list, creates or updates the account and starts a session. It returns
