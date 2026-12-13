@@ -6,10 +6,7 @@
   .cache/setup/state (never the client secret), so a run that failed or was interrupted continues
   where it stopped. Linux: scripts/setup.sh does the same steps.
 .PARAMETER Mode
-  local:      test instance on http://127.0.0.1:8484 with test people.
-  local-oidc: this machine only (http://localhost:8484), sign-in through your real identity
-              provider, for example Google.
-  team:       real instance behind Caddy with your identity provider.
+  team: real instance behind Caddy with your identity provider (the only mode).
 .PARAMETER Yes
   Do not ask; use the saved answers and the defaults.
 .PARAMETER Redo
@@ -26,7 +23,7 @@
   scripts\setup.cmd -Redo settings
 #>
 param(
-  [ValidateSet('', 'local', 'local-oidc', 'team')][string]$Mode = '',
+  [ValidateSet('', 'team')][string]$Mode = '',
   [switch]$Yes,
   [ValidateSet('', 'docker', 'settings', 'inputs', 'images', 'config', 'start', 'all')][string]$Redo = '',
   [switch]$Reset,
@@ -125,7 +122,6 @@ function Confirm-Step([string]$Question, [bool]$Default) {
 }
 
 $EmailList = '^[^@,\s]+@[^@,\s]+(,[^@,\s]+@[^@,\s]+)*$'
-$CheckMode = { param($v) if ($v -notin 'local', 'local-oidc', 'team') { 'Answer local, local-oidc or team.' } }
 $CheckHost = { param($v) if ($v -notmatch '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$') { 'A host name like slipway.example.com, without https://.' } }
 $CheckIssuer = { param($v) if ($v -notmatch '^https://\S+$') { 'The issuer URL starts with https://.' } }
 $CheckRequired = { param($v) if (-not $v) { 'This value is required.' } }
@@ -151,10 +147,7 @@ function Invoke-SetupStep([string]$Name, [string]$Title, [string]$Stamp, [script
   if ($Stamp) { Set-Saved "done_$Name" $Stamp }
 }
 
-function Get-ComposeFile([string]$ForMode) {
-  switch ($ForMode) { 'local' { 'compose.dev.yaml' } 'local-oidc' { 'compose.local.yaml' } default { 'compose.yaml' } }
-}
-function Invoke-Compose { docker compose -f (Get-ComposeFile (Get-Saved 'mode')) @args }
+function Invoke-Compose { docker compose -f compose.yaml @args }
 
 $StepDocker = {
   if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
@@ -194,8 +187,7 @@ $StepDocker = {
 
 function Show-Settings {
   Write-Host "      mode:            $(Get-Saved 'mode')"
-  if ((Get-Saved 'mode') -eq 'local') { return }
-  if ((Get-Saved 'mode') -eq 'team') { Write-Host "      host name:       $(Get-Saved 'host')" }
+  Write-Host "      host name:       $(Get-Saved 'host')"
   Write-Host "      issuer:          $(Get-Saved 'issuer')"
   Write-Host "      client ID:       $(Get-Saved 'client_id')"
   Write-Host "      allowed emails:  $(Get-Saved 'allowed_emails')"
@@ -205,78 +197,67 @@ function Show-Settings {
 }
 
 $StepSettings = {
-  if ($Mode) { Set-Saved 'mode' $Mode }
-  if ((Get-Saved 'settings_complete') -eq '1' -and $Redo -notin 'settings', 'all' -and (-not $Mode -or $Mode -eq (Get-Saved 'settings_mode'))) {
+  Set-Saved 'mode' 'team'
+  if ((Get-Saved 'settings_complete') -eq '1' -and $Redo -notin 'settings', 'all' -and (Get-Saved 'settings_mode') -eq 'team') {
     Write-Host '    Saved settings:'
     Show-Settings
     if (Confirm-Step 'Use these settings?' $true) { return }
   }
   Set-Saved 'settings_complete' '0'
   Write-Host '    Enter keeps the value in [brackets]; a single - clears an optional value.'
-  if (-not $Mode) {
-    Write-Host '    local      = test instance on this machine with test people (Alice, Bob, Carol)'
-    Write-Host '    local-oidc = this machine only, sign-in through your real provider (for example Google)'
-    Write-Host '    team       = real instance behind Caddy (TLS) with your identity provider'
-    $null = Read-Answer 'mode' 'Mode (local/local-oidc/team)' 'local' $CheckMode
+  Write-Host ''
+  Write-Host '    The address people will open, without https://. Its DNS entry must point at this server.'
+  $hostName = Read-Answer 'host' 'Public host name, for example slipway.example.com' '' $CheckHost
+  $redirect = "https://$hostName/auth/callback"
+  Write-Host ''
+  Write-Host '    Sign-in needs an OAuth client at your identity provider. With Google (free):'
+  Write-Host '      1. Open https://console.cloud.google.com/apis/credentials and pick or create a project.'
+  Write-Host '      2. If Google asks for it, set up the consent screen first: audience "Internal" for a'
+  Write-Host '         Google Workspace, otherwise "External" with your own address as test user.'
+  Write-Host '      3. Create credentials > OAuth client ID > application type "Web application".'
+  Write-Host '      4. Under "Authorised redirect URIs" add exactly:'
+  Write-Host "             $redirect" -ForegroundColor White
+  Write-Host '      5. Create. Google then shows the Client ID and the Client secret; you need both below.'
+  Write-Host '    Other providers (Microsoft Entra ID, Keycloak, Authentik, ...): register a confidential web'
+  Write-Host '    client with the same redirect URI and the scopes: openid email profile'
+  Write-Host ''
+  Write-Host "    Issuer: the provider's base address. For Google keep the default (press Enter)."
+  $issuer = Read-Answer 'issuer' 'OpenID Connect issuer URL' 'https://accounts.google.com' $CheckIssuer
+  Write-Host ''
+  Write-Host "    Client ID: shown at the provider after step 5. Google's ends in .apps.googleusercontent.com"
+  $clientId = Read-Answer 'client_id' 'Client ID' '' $CheckRequired
+  if ($issuer -match 'accounts\.google\.com' -and $clientId -notmatch '\.apps\.googleusercontent\.com$') {
+    Write-Warn 'Google client IDs normally end in .apps.googleusercontent.com; keeping what you entered.'
   }
-  if ((Get-Saved 'mode') -ne 'local') {
-    $redirect = 'http://localhost:8484/auth/callback'
-    if ((Get-Saved 'mode') -eq 'team') {
-      Write-Host ''
-      Write-Host '    The address people will open, without https://. Its DNS entry must point at this server.'
-      $hostName = Read-Answer 'host' 'Public host name, for example slipway.example.com' '' $CheckHost
-      $redirect = "https://$hostName/auth/callback"
-    }
-    Write-Host ''
-    Write-Host '    Sign-in needs an OAuth client at your identity provider. With Google (free):'
-    Write-Host '      1. Open https://console.cloud.google.com/apis/credentials and pick or create a project.'
-    Write-Host '      2. If Google asks for it, set up the consent screen first: audience "Internal" for a'
-    Write-Host '         Google Workspace, otherwise "External" with your own address as test user.'
-    Write-Host '      3. Create credentials > OAuth client ID > application type "Web application".'
-    Write-Host '      4. Under "Authorised redirect URIs" add exactly:'
-    Write-Host "             $redirect" -ForegroundColor White
-    Write-Host '      5. Create. Google then shows the Client ID and the Client secret; you need both below.'
-    Write-Host '    Other providers (Microsoft Entra ID, Keycloak, Authentik, ...): register a confidential web'
-    Write-Host '    client with the same redirect URI and the scopes: openid email profile'
-    Write-Host ''
-    Write-Host "    Issuer: the provider's base address. For Google keep the default (press Enter)."
-    $issuer = Read-Answer 'issuer' 'OpenID Connect issuer URL' 'https://accounts.google.com' $CheckIssuer
-    Write-Host ''
-    Write-Host "    Client ID: shown at the provider after step 5. Google's ends in .apps.googleusercontent.com"
-    $clientId = Read-Answer 'client_id' 'Client ID' '' $CheckRequired
-    if ($issuer -match 'accounts\.google\.com' -and $clientId -notmatch '\.apps\.googleusercontent\.com$') {
-      Write-Warn 'Google client IDs normally end in .apps.googleusercontent.com; keeping what you entered.'
-    }
-    Write-Host ''
-    Write-Host '    Who may sign in? Fill in at least one of the next three; Enter skips one.'
-    Write-Host '      emails:  exact addresses, for example you@example.com,colleague@example.com'
-    Write-Host '      domains: everyone with an address at that domain, for example yourcompany.com'
-    Write-Host '               (not gmail.com: that would let every Gmail user in)'
-    Write-Host '      group:   one group name; only works if the provider sends a "groups" claim (Google does not)'
-    while ($true) {
-      $null = Read-Answer 'allowed_emails' 'Allowed emails (comma-separated)' '' $CheckEmails
-      $null = Read-Answer 'allowed_domains' 'Allowed email domains (comma-separated)' '' $CheckDomains
-      $null = Read-Answer 'allowed_group' 'Allowed provider group' ''
-      if ((Get-Saved 'allowed_emails') + (Get-Saved 'allowed_domains') + (Get-Saved 'allowed_group')) { break }
-      if ($Yes) { throw 'Nobody is allowed to sign in. Run again without -Yes.' }
-      Write-Warn 'Allow at least one email, domain or group, otherwise nobody can sign in.'
-    }
-    Write-Host ''
-    Write-Host '    Administrators manage users, settings and all projects. Use your own address; it must'
-    Write-Host '    also be allowed to sign in by the answers above.'
-    $admins = Read-Answer 'admin_emails' 'Administrator emails (comma-separated)' '' $CheckEmailsRequired
-    if (-not (Get-Saved 'allowed_group')) {
-      $allowedEmails = @((Get-Saved 'allowed_emails') -split ',')
-      $allowedDomains = @((Get-Saved 'allowed_domains') -split ',')
-      foreach ($admin in ($admins -split ',')) {
-        if ($allowedEmails -notcontains $admin -and $allowedDomains -notcontains ($admin -replace '^.*@', '')) {
-          Write-Warn "$admin is not on the allow-list above and will not be able to sign in. Fix it with -Redo settings."
-        }
+  Write-Host ''
+  Write-Host '    Who may sign in? Fill in at least one of the next three; Enter skips one.'
+  Write-Host '      emails:  exact addresses, for example you@example.com,colleague@example.com'
+  Write-Host '      domains: everyone with an address at that domain, for example yourcompany.com'
+  Write-Host '               (not gmail.com: that would let every Gmail user in)'
+  Write-Host '      group:   one group name; only works if the provider sends a "groups" claim (Google does not)'
+  while ($true) {
+    $null = Read-Answer 'allowed_emails' 'Allowed emails (comma-separated)' '' $CheckEmails
+    $null = Read-Answer 'allowed_domains' 'Allowed email domains (comma-separated)' '' $CheckDomains
+    $null = Read-Answer 'allowed_group' 'Allowed provider group' ''
+    if ((Get-Saved 'allowed_emails') + (Get-Saved 'allowed_domains') + (Get-Saved 'allowed_group')) { break }
+    if ($Yes) { throw 'Nobody is allowed to sign in. Run again without -Yes.' }
+    Write-Warn 'Allow at least one email, domain or group, otherwise nobody can sign in.'
+  }
+  Write-Host ''
+  Write-Host '    Administrators manage users, settings and all projects. Use your own address; it must'
+  Write-Host '    also be allowed to sign in by the answers above.'
+  $admins = Read-Answer 'admin_emails' 'Administrator emails (comma-separated)' '' $CheckEmailsRequired
+  if (-not (Get-Saved 'allowed_group')) {
+    $allowedEmails = @((Get-Saved 'allowed_emails') -split ',')
+    $allowedDomains = @((Get-Saved 'allowed_domains') -split ',')
+    foreach ($admin in ($admins -split ',')) {
+      if ($allowedEmails -notcontains $admin -and $allowedDomains -notcontains ($admin -replace '^.*@', '')) {
+        Write-Warn "$admin is not on the allow-list above and will not be able to sign in. Fix it with -Redo settings."
       }
     }
-    Write-Host ''
-    Write-Host '    The client secret is asked for in step 5 and stored only in secrets\oidc_client_secret.'
   }
+  Write-Host ''
+  Write-Host '    The client secret is asked for in step 5 and stored only in secrets\oidc_client_secret.'
   Set-Saved 'settings_mode' (Get-Saved 'mode')
   Set-Saved 'settings_complete' '1'
 }
@@ -388,26 +369,13 @@ $StepImages = {
       --build-arg "VERSION=$version" `
       -t slipway:dev .
   }
-  if ((Get-Saved 'mode') -eq 'local') {
-    Write-Ok 'Building slipway-devidp:dev (test sign-in provider)'
-    Invoke-Native 'docker build (devidp)' {
-      docker buildx build --platform linux/amd64 --load --target devidp `
-        --build-context "vendor=$(Join-Path $Cache 'vendor')" `
-        -t slipway-devidp:dev .
-    }
-  }
 }
 
 $StepConfig = {
-  if ((Get-Saved 'mode') -eq 'local') {
-    Write-Ok 'Local mode needs no configuration (compose.dev.yaml holds the test settings).'
-    return
-  }
   $envFile = Join-Path $Root '.env'
-  $hostLine = if ((Get-Saved 'mode') -eq 'team') { "SLIPWAY_HOST=$(Get-Saved 'host')" } else { '' }
   $content = @(
     '# Written by scripts/setup.ps1; change values by running it with -Redo settings.'
-    $hostLine
+    "SLIPWAY_HOST=$(Get-Saved 'host')"
     "SLIPWAY_OIDC_ISSUER=$(Get-Saved 'issuer')"
     "SLIPWAY_OIDC_CLIENT_ID=$(Get-Saved 'client_id')"
     "SLIPWAY_ALLOWED_EMAILS=$(Get-Saved 'allowed_emails')"
@@ -464,12 +432,6 @@ $StepStart = {
     Write-Ok 'Not starting (-NoStart). Start later by running the script again.'
     return
   }
-  # The two local setups share port 8484: stop the other one (its data is kept).
-  $other = switch (Get-Saved 'mode') { 'local' { 'compose.local.yaml' } 'local-oidc' { 'compose.dev.yaml' } default { '' } }
-  if ($other -and "$(cmd /c "docker compose -f $other ps -q 2>nul")".Trim()) {
-    Write-Ok "Stopping the other local setup ($other); its data is kept"
-    Invoke-Native 'docker compose down' { docker compose -f $other down }
-  }
   Invoke-Native 'docker compose up' { Invoke-Compose up -d }
   Write-Ok 'Waiting for the service to report healthy'
   if (-not (Wait-Healthy)) {
@@ -489,12 +451,10 @@ try {
   Write-Host 'Slipway setup (Docker). State: .cache\setup\state'
   Invoke-SetupStep 'docker' 'Docker' '' $StepDocker
   Invoke-SetupStep 'settings' 'Settings' '' $StepSettings
-  $modeNow = Get-Saved 'mode'
   Invoke-SetupStep 'inputs' 'Build inputs' '' $StepInputs
 
   $imageStamp = Get-SourceStamp
   if (-not (Test-Native 'docker image inspect slipway:dev')) { $imageStamp = '' }
-  if ($modeNow -eq 'local' -and -not (Test-Native 'docker image inspect slipway-devidp:dev')) { $imageStamp = '' }
   if (-not $imageStamp) { Set-Saved 'done_images' '' }
   Invoke-SetupStep 'images' 'Images' $imageStamp $StepImages
 
@@ -504,15 +464,6 @@ try {
   Write-Host ''
   if ($NoStart) {
     Write-Ok 'Everything is prepared.'
-  } elseif ($modeNow -eq 'local') {
-    Write-Ok 'Slipway runs at http://127.0.0.1:8484'
-    Write-Host '    Sign in as Alice (admin), Bob or Carol on the test sign-in page. Never expose this instance.'
-    Write-Host '    Logs: docker compose -f compose.dev.yaml logs -f     Stop: docker compose -f compose.dev.yaml down'
-  } elseif ($modeNow -eq 'local-oidc') {
-    Write-Ok 'Slipway runs at http://localhost:8484'
-    Write-Host '    The provider must list this redirect URI: http://localhost:8484/auth/callback'
-    Write-Host "    Sign in with one of: $(Get-Saved 'admin_emails')"
-    Write-Host '    Logs: docker compose -f compose.local.yaml logs -f     Stop: docker compose -f compose.local.yaml down'
   } else {
     Write-Ok "Slipway runs at https://$(Get-Saved 'host')/"
     Write-Host '    Caddy needs ports 80 and 443 reachable to get the certificate; the first request can take a minute.'

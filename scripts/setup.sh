@@ -2,7 +2,7 @@
 # Interactive, resumable Docker setup of Slipway on Linux (see SETUP.md).
 # Windows: scripts/setup.ps1 does the same steps.
 #
-#   bash scripts/setup.sh [--mode local|local-oidc|team] [--yes] [--redo STEP|all] [--reset]
+#   bash scripts/setup.sh [--mode team] [--yes] [--redo STEP|all] [--reset]
 #                         [--no-start] [--container-inputs]
 #
 # Answers and finished steps are kept in .cache/setup/state (never the client secret), so a run
@@ -26,10 +26,7 @@ usage() {
   cat <<'EOF'
 Sets up Slipway with Docker. Steps: docker, settings, inputs, images, config, start.
 
-  --mode MODE          local:      test instance on http://127.0.0.1:8484 with test people
-                       local-oidc: this machine only (http://localhost:8484), sign-in through
-                                   your real identity provider, for example Google
-                       team:       real instance behind Caddy with your identity provider
+  --mode team          real instance behind Caddy with your identity provider (the only mode)
   --yes                do not ask; use the saved answers and the defaults
   --redo STEP|all      run a finished step again (settings: ask everything again)
   --reset              forget saved answers and finished steps, then start over
@@ -50,7 +47,7 @@ while [ $# -gt 0 ]; do
     *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
   esac
 done
-case "$MODE" in "" | local | local-oidc | team) ;; *) echo "--mode must be local, local-oidc or team" >&2; exit 2 ;; esac
+case "$MODE" in "" | team) ;; *) echo "--mode must be team" >&2; exit 2 ;; esac
 case " $STEPS all " in *" ${REDO:-all} "*) ;; *) echo "--redo must be one of: $STEPS all" >&2; exit 2 ;; esac
 
 # --- Output -------------------------------------------------------------------------------------
@@ -114,7 +111,6 @@ confirm() {
   case "${answer:-$2}" in y | Y | yes | Yes) return 0 ;; *) return 1 ;; esac
 }
 
-v_mode() { case "$1" in local | local-oidc | team) return 0 ;; esac; warn "Answer local, local-oidc or team."; return 1; }
 v_host() { [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$ ]] || { warn "A host name like slipway.example.com, without https://."; return 1; }; }
 v_issuer() { [[ "$1" =~ ^https://[^[:space:]]+$ ]] || { warn "The issuer URL starts with https://."; return 1; }; }
 v_required() { [ -n "$1" ] || { warn "This value is required."; return 1; }; }
@@ -142,8 +138,7 @@ step() {
 
 DOCKER=(docker)
 d() { "${DOCKER[@]}" "$@"; }
-compose_file() { case "$1" in local) echo compose.dev.yaml ;; local-oidc) echo compose.local.yaml ;; *) echo compose.yaml ;; esac; }
-dc() { d compose -f "$(compose_file "$(state_get mode)")" "$@"; }
+dc() { d compose -f compose.yaml "$@"; }
 # A tool of this machine counts only when it is a Linux one (under WSL, Windows tools are on PATH too).
 host_tool() {
   [ "$CONTAINER_INPUTS" = 0 ] || return 1
@@ -207,8 +202,7 @@ step_docker() {
 
 settings_summary() {
   echo "      mode:            $(state_get mode)"
-  [ "$(state_get mode)" != local ] || return 0
-  [ "$(state_get mode)" != team ] || echo "      host name:       $(state_get host)"
+  echo "      host name:       $(state_get host)"
   echo "      issuer:          $(state_get issuer)"
   echo "      client ID:       $(state_get client_id)"
   echo "      allowed emails:  $(state_get allowed_emails)"
@@ -218,30 +212,21 @@ settings_summary() {
 }
 
 step_settings() {
-  if [ -n "$MODE" ]; then state_set mode "$MODE"; fi
+  state_set mode team
   if [ "$(state_get settings_complete)" = 1 ] && [ "$REDO" != settings ] && [ "$REDO" != all ] &&
-    { [ -z "$MODE" ] || [ "$MODE" = "$(state_get settings_mode)" ]; }; then
+    [ "$(state_get settings_mode)" = team ]; then
     echo "    Saved settings:"
     settings_summary
     if confirm "Use these settings?" y; then return 0; fi
   fi
   state_set settings_complete 0
   echo "    Enter keeps the value in [brackets]; a single - clears an optional value."
-  if [ -z "$MODE" ]; then
-    echo "    local      = test instance on this machine with test people (Alice, Bob, Carol)"
-    echo "    local-oidc = this machine only, sign-in through your real provider (for example Google)"
-    echo "    team       = real instance behind Caddy (TLS) with your identity provider"
-    ask mode "Mode (local/local-oidc/team)" local v_mode
-  fi
-  if [ "$(state_get mode)" != local ]; then
-    local redirect="http://localhost:8484/auth/callback" admin
-    if [ "$(state_get mode)" = team ]; then
-      echo
-      echo "    The address people will open, without https://. Its DNS entry must point at this server."
-      ask host "Public host name, for example slipway.example.com" "" v_host
-      redirect="https://$ANSWER/auth/callback"
-    fi
-    cat <<EOF
+  local redirect admin
+  echo
+  echo "    The address people will open, without https://. Its DNS entry must point at this server."
+  ask host "Public host name, for example slipway.example.com" "" v_host
+  redirect="https://$ANSWER/auth/callback"
+  cat <<EOF
 
     Sign-in needs an OAuth client at your identity provider. With Google (free):
       1. Open https://console.cloud.google.com/apis/credentials and pick or create a project.
@@ -256,14 +241,14 @@ step_settings() {
 
     Issuer: the provider's base address. For Google keep the default (press Enter).
 EOF
-    ask issuer "OpenID Connect issuer URL" "https://accounts.google.com" v_issuer
-    echo
-    echo "    Client ID: shown at the provider after step 5. Google's ends in .apps.googleusercontent.com"
-    ask client_id "Client ID" "" v_required
-    if [[ "$(state_get issuer)" == *accounts.google.com* && "$ANSWER" != *.apps.googleusercontent.com ]]; then
-      warn "Google client IDs normally end in .apps.googleusercontent.com; keeping what you entered."
-    fi
-    cat <<'EOF'
+  ask issuer "OpenID Connect issuer URL" "https://accounts.google.com" v_issuer
+  echo
+  echo "    Client ID: shown at the provider after step 5. Google's ends in .apps.googleusercontent.com"
+  ask client_id "Client ID" "" v_required
+  if [[ "$(state_get issuer)" == *accounts.google.com* && "$ANSWER" != *.apps.googleusercontent.com ]]; then
+    warn "Google client IDs normally end in .apps.googleusercontent.com; keeping what you entered."
+  fi
+  cat <<'EOF'
 
     Who may sign in? Fill in at least one of the next three; Enter skips one.
       emails:  exact addresses, for example you@example.com,colleague@example.com
@@ -271,28 +256,27 @@ EOF
                (not gmail.com: that would let every Gmail user in)
       group:   one group name; only works if the provider sends a "groups" claim (Google does not)
 EOF
-    while :; do
-      ask allowed_emails "Allowed emails (comma-separated)" "" v_emails
-      ask allowed_domains "Allowed email domains (comma-separated)" "" v_domains
-      ask allowed_group "Allowed provider group" ""
-      [ -z "$(state_get allowed_emails)$(state_get allowed_domains)$(state_get allowed_group)" ] || break
-      [ "$YES" = 0 ] || die "Nobody is allowed to sign in. Run again without --yes."
-      warn "Allow at least one email, domain or group, otherwise nobody can sign in."
+  while :; do
+    ask allowed_emails "Allowed emails (comma-separated)" "" v_emails
+    ask allowed_domains "Allowed email domains (comma-separated)" "" v_domains
+    ask allowed_group "Allowed provider group" ""
+    [ -z "$(state_get allowed_emails)$(state_get allowed_domains)$(state_get allowed_group)" ] || break
+    [ "$YES" = 0 ] || die "Nobody is allowed to sign in. Run again without --yes."
+    warn "Allow at least one email, domain or group, otherwise nobody can sign in."
+  done
+  echo
+  echo "    Administrators manage users, settings and all projects. Use your own address; it must"
+  echo "    also be allowed to sign in by the answers above."
+  ask admin_emails "Administrator emails (comma-separated)" "" v_emails_required
+  if [ -z "$(state_get allowed_group)" ]; then
+    for admin in ${ANSWER//,/ }; do
+      if [[ ",$(state_get allowed_emails)," != *",$admin,"* && ",$(state_get allowed_domains)," != *",${admin#*@},"* ]]; then
+        warn "$admin is not on the allow-list above and will not be able to sign in. Fix it with --redo settings."
+      fi
     done
-    echo
-    echo "    Administrators manage users, settings and all projects. Use your own address; it must"
-    echo "    also be allowed to sign in by the answers above."
-    ask admin_emails "Administrator emails (comma-separated)" "" v_emails_required
-    if [ -z "$(state_get allowed_group)" ]; then
-      for admin in ${ANSWER//,/ }; do
-        if [[ ",$(state_get allowed_emails)," != *",$admin,"* && ",$(state_get allowed_domains)," != *",${admin#*@},"* ]]; then
-          warn "$admin is not on the allow-list above and will not be able to sign in. Fix it with --redo settings."
-        fi
-      done
-    fi
-    echo
-    echo "    The client secret is asked for in step 5 and stored only in secrets/oidc_client_secret."
   fi
+  echo
+  echo "    The client secret is asked for in step 5 and stored only in secrets/oidc_client_secret."
   state_set settings_mode "$(state_get mode)"
   state_set settings_complete 1
 }
@@ -385,18 +369,12 @@ step_images() {
     --build-context "pnpmstore=$store" \
     --build-arg "VERSION=$version" \
     -t slipway:dev .
-  if [ "$(state_get mode)" = local ]; then
-    ok "Building slipway-devidp:dev (test sign-in provider)"
-    d buildx build --platform linux/amd64 --load --target devidp \
-      --build-context "vendor=$CACHE/vendor" \
-      -t slipway-devidp:dev .
-  fi
 }
 
 env_content() {
   cat <<EOF
 # Written by scripts/setup.sh; change values by running it with --redo settings.
-$([ "$(state_get mode)" != team ] || echo "SLIPWAY_HOST=$(state_get host)")
+SLIPWAY_HOST=$(state_get host)
 SLIPWAY_OIDC_ISSUER=$(state_get issuer)
 SLIPWAY_OIDC_CLIENT_ID=$(state_get client_id)
 SLIPWAY_ALLOWED_EMAILS=$(state_get allowed_emails)
@@ -407,10 +385,6 @@ EOF
 }
 
 step_config() {
-  if [ "$(state_get mode)" = local ]; then
-    ok "Local mode needs no configuration (compose.dev.yaml holds the test settings)."
-    return 0
-  fi
   if [ -f .env ] && [ "$(cat .env)" != "$(env_content)" ]; then
     local backup=".env.backup-$(date +%Y%m%d-%H%M%S)"
     cp .env "$backup"
@@ -458,13 +432,6 @@ step_start() {
     ok "Not starting (--no-start). Start later by running the script again."
     return 0
   fi
-  # The two local setups share port 8484: stop the other one (its data is kept).
-  local other=""
-  case "$(state_get mode)" in local) other=compose.local.yaml ;; local-oidc) other=compose.dev.yaml ;; esac
-  if [ -n "$other" ] && [ -n "$(d compose -f "$other" ps -q 2>/dev/null || true)" ]; then
-    ok "Stopping the other local setup ($other); its data is kept"
-    d compose -f "$other" down
-  fi
   dc up -d
   ok "Waiting for the service to report healthy"
   if ! wait_healthy; then
@@ -483,12 +450,10 @@ echo "Slipway setup (Docker). State: ${STATE#"$ROOT"/}"
 step docker "Docker" "" step_docker
 step settings "Settings" "" step_settings
 
-MODE_NOW=$(state_get mode)
 step inputs "Build inputs" "" step_inputs
 
 IMAGE_STAMP=$(source_stamp)
 d image inspect slipway:dev >/dev/null 2>&1 || IMAGE_STAMP=""
-if [ "$MODE_NOW" = local ]; then d image inspect slipway-devidp:dev >/dev/null 2>&1 || IMAGE_STAMP=""; fi
 [ -n "$IMAGE_STAMP" ] || state_set done_images ""
 step images "Images" "$IMAGE_STAMP" step_images
 
@@ -498,15 +463,6 @@ step start "Start" "" step_start
 echo
 if [ "$NO_START" = 1 ]; then
   ok "Everything is prepared."
-elif [ "$MODE_NOW" = local ]; then
-  ok "Slipway runs at http://127.0.0.1:8484"
-  echo "    Sign in as Alice (admin), Bob or Carol on the test sign-in page. Never expose this instance."
-  echo "    Logs: docker compose -f compose.dev.yaml logs -f     Stop: docker compose -f compose.dev.yaml down"
-elif [ "$MODE_NOW" = local-oidc ]; then
-  ok "Slipway runs at http://localhost:8484"
-  echo "    The provider must list this redirect URI: http://localhost:8484/auth/callback"
-  echo "    Sign in with one of: $(state_get admin_emails)"
-  echo "    Logs: docker compose -f compose.local.yaml logs -f     Stop: docker compose -f compose.local.yaml down"
 else
   ok "Slipway runs at https://$(state_get host)/"
   echo "    Caddy needs ports 80 and 443 reachable to get the certificate; the first request can take a minute."
