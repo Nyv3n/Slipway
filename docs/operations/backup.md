@@ -52,6 +52,6 @@ docker compose -f deploy/compose.yaml --env-file .env run --rm --no-deps -v ${PW
 docker compose -f deploy/compose.yaml --env-file .env up -d
 ```
 
-`docker compose run` uses the `data` volume; remove the old volume first (`docker compose -f deploy/compose.yaml down`,
+`docker compose run` uses the `data` volume; remove the old volume first (`docker compose -f deploy/compose.yaml --env-file .env down`,
 then `docker volume rm slipway_data`) or point the service at a new one. A backup from a newer Slipway is
 refused; restore it with that version. One from an older Slipway 3.x is migrated at the next start.

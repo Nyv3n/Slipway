@@ -70,8 +70,9 @@ appears in `.env`.
 ## After the setup
 
 - Open the address and sign in as an administrator. Add everyone else on the People screen.
-- Logs: `docker compose -f deploy/compose.yaml logs -f`
-- Stop: `docker compose -f deploy/compose.yaml down` (the data volume stays)
+- Logs: `docker compose -f deploy/compose.yaml --env-file .env logs -f`
+- Stop: `docker compose -f deploy/compose.yaml --env-file .env down` (the data volume stays)
+- Start again: `docker compose -f deploy/compose.yaml --env-file .env up -d` (or run the setup again)
 - If Slipway does not start, `check-config` and its log name every missing or invalid setting.
 - Keep `secrets/admin_token` offline; it is the break-glass admin token (README, "Hosting for a team"). To turn it
   off, set `SLIPWAY_ADMIN_TOKEN_DISABLED=true` in `.env` and run `--redo start`.
@@ -88,5 +89,5 @@ Next: [connect an agent](README.md#connect-an-agent) and
 | "Docker is not running or not installed" | start Docker (Docker Desktop, or `sudo systemctl start docker`), wait until `docker info` works, run again |
 | the `images` step fails on a missing input | prepare the offline inputs as in [README, "Building from source"](README.md#building-from-source), then `--redo images` |
 | "port is already allocated" in the `start` step | another program uses port 80, 443 or 8484; stop it and run again |
-| the browser shows a certificate error (`acme`) | DNS does not point at the server yet, or ports 80 and 443 are not reachable; `docker compose -f deploy/compose.yaml logs caddy` |
+| the browser shows a certificate error (`acme`) | DNS does not point at the server yet, or ports 80 and 443 are not reachable; `docker compose -f deploy/compose.yaml --env-file .env logs caddy` |
 | "Access not granted" after sign-in | the account is not on the allow-list; an admin adds it on the People screen |

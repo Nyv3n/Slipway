@@ -45,7 +45,7 @@ Keycloak, Authentik, ...):
    asks for the address, issuer, client ID, the admin emails (everyone else is added on the People screen
    later), the TLS mode and the client secret.
 3. **Sign in** at `https://<your host>/` as an admin. The service refuses to start and names every missing or
-   invalid setting; see `docker compose -f deploy/compose.yaml logs app`.
+   invalid setting; see `docker compose -f deploy/compose.yaml --env-file .env logs app`.
 
 With `acme` and `own-cert` only Caddy is reachable from outside; it forwards the client address, which
 Slipway trusts from the Docker network only (with `own-proxy`, from your proxy only). Health: `GET /api/v1/healthz` (process up) and
