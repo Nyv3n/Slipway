@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Badge, Breadcrumb, Button, CopyButton, Empty, Icon, Skeleton, Status, Tag } from '@webmcp-kit/ui';
+  import { Badge, Breadcrumb, Button, CopyButton, Empty, Icon, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
   import { untrack } from 'svelte';
   import { openHelper } from '../lib/helper';
   import {
@@ -87,7 +87,7 @@
       </div>
       <div class="bar" aria-hidden="true"></div>
       <p class="muted meta">
-        Published <time datetime={v.published_at}>{new Date(v.published_at).toLocaleString()}</time> by
+        Published <Time iso={v.published_at} /> by
         <strong title={v.published_by}>{actorLabel(v.published_by)}</strong>
         {#if v.source}
           <span class="nowrap">

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, Empty, Field, PageHead, Pager, Skeleton, Status, Tabs, Tag } from '@webmcp-kit/ui';
+  import { Button, Empty, Field, PageHead, Pager, Skeleton, Status, Tabs, Tag, Time } from '@webmcp-kit/ui';
   import { ApiError } from '@webmcp-kit/ui/lib/api';
   import { actorLabel } from '../lib/browse';
   import {
@@ -131,10 +131,6 @@
     saveError = '';
   }
 
-  function when(iso: string): string {
-    return new Date(iso).toLocaleString();
-  }
-
   void loadProjects();
   void loadGuide();
   void loadHistory();
@@ -250,7 +246,9 @@
             >
               Revision {r.rev}
             </Button>
-            <span class="muted">{when(r.created_at)} · <span title={r.author}>{actorLabel(r.author)}</span></span>
+            <span class="muted">
+              <Time iso={r.created_at} /> · <span title={r.author}>{actorLabel(r.author)}</span>
+            </span>
             {#if r.note}<span>{r.note}</span>{/if}
           </li>
         {/each}

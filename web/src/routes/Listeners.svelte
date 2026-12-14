@@ -178,10 +178,6 @@
     }
   }
 
-  function when(iso: string): string {
-    return new Date(iso).toLocaleString();
-  }
-
   const statusTone = { pending: 'warning', in_flight: 'accent', succeeded: 'success', failed: 'danger' } as const;
   const statusIcon = {
     pending: 'refresh-cw',
@@ -481,7 +477,7 @@
               {/if}
             </div>
             {#if d.status === 'pending' && d.next_attempt_at && d.attempts > 0}
-              <div class="muted">Next attempt {when(d.next_attempt_at)}</div>
+              <div class="muted">Next attempt <Time iso={d.next_attempt_at} mode="until" /></div>
             {/if}
             {#if d.last_error && d.status !== 'succeeded'}
               <div class="status status-error"><Icon name="circle-alert" /><span>{d.last_error}</span></div>
@@ -491,7 +487,7 @@
                 {#each d.recent_attempts as a, i (i)}
                   <li>
                     <strong class={a.outcome === 'ok' ? 'ok' : 'danger'}>{attemptLabel(a)}</strong>
-                    <span class="muted">{when(a.at)}</span>
+                    <span class="muted"><Time iso={a.at} /></span>
                     {#if a.summary}<span>{a.summary}</span>{/if}
                   </li>
                 {/each}
