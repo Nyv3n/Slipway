@@ -64,7 +64,11 @@
 </script>
 
 <Breadcrumb
-  items={[{ label: 'Projects', href: href() }, { label: project, href: href('projects', project), mono: true }, { label: version, mono: true }]}
+  items={[
+    { label: 'Projects', href: href() },
+    { label: project, href: href('projects', project), mono: true },
+    { label: version, mono: true },
+  ]}
 />
 
 {#if error}
@@ -87,19 +91,34 @@
         <strong title={v.published_by}>{actorLabel(v.published_by)}</strong>
         {#if v.source}
           <span class="nowrap">
-            · <Icon name="git-commit-horizontal" /> Built from <code title={v.source.commit}>{v.source.commit.slice(0, 7)}</code>
+            · <Icon name="git-commit-horizontal" /> Built from
+            <code title={v.source.commit}>{v.source.commit.slice(0, 7)}</code>
           </span>
           <CopyButton label="Copy commit" title="Copy the full commit id" text={v.source.commit} />
-          {#if v.source.dirty}<Tag icon="triangle-alert" title="The build included changes that were not committed">with uncommitted changes</Tag>{/if}
+          {#if v.source.dirty}<Tag icon="triangle-alert" title="The build included changes that were not committed">
+              with uncommitted changes
+            </Tag>{/if}
         {/if}
       </p>
     </div>
     {#if primary}
       <div class="main-actions" role="group" aria-label="Main file">
-        <Button icon="download" variant="primary" href={primary.download_path} download={primary.name} title="Download {primary.name}">Download</Button>
-        <Button icon="clipboard-copy" title="Put {primary.name} itself on the clipboard (needs the clipboard helper)" onclick={() => copyFile(primary)}
-          >Copy file</Button
+        <Button
+          icon="download"
+          variant="primary"
+          href={primary.download_path}
+          download={primary.name}
+          title="Download {primary.name}"
         >
+          Download
+        </Button>
+        <Button
+          icon="clipboard-copy"
+          title="Put {primary.name} itself on the clipboard (needs the clipboard helper)"
+          onclick={() => copyFile(primary)}
+        >
+          Copy file
+        </Button>
       </div>
     {/if}
   </header>
@@ -108,8 +127,16 @@
     <div class="section-head">
       <h2 id="changelog-heading">Changelog</h2>
       <div class="row">
-        {#if v.changelog_markdown}<CopyButton label="Copy Markdown" title="Copy the changelog as Markdown" text={v.changelog_markdown} />{/if}
-        {#if v.changelog_text}<CopyButton label="Copy text" title="Copy the changelog as plain text" text={v.changelog_text} />{/if}
+        {#if v.changelog_markdown}<CopyButton
+            label="Copy Markdown"
+            title="Copy the changelog as Markdown"
+            text={v.changelog_markdown}
+          />{/if}
+        {#if v.changelog_text}<CopyButton
+            label="Copy text"
+            title="Copy the changelog as plain text"
+            text={v.changelog_text}
+          />{/if}
       </div>
     </div>
     {#if v.changelog_html}
@@ -125,7 +152,11 @@
     <div class="table-wrap">
       <table class="table table-stack">
         <thead>
-          <tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">SHA-256</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
+          <tr>
+            <th scope="col">File</th><th scope="col">Size</th><th scope="col">SHA-256</th><th scope="col">
+              <span class="sr-only">Actions</span>
+            </th>
+          </tr>
         </thead>
         <tbody>
           {#each files as f (f.name)}
@@ -144,10 +175,20 @@
               <td class="actions">
                 <div class="row">
                   <Button icon="download" size="sm" href={f.download_path} download={f.name}>Download</Button>
-                  <CopyButton label="Copy link" icon="link" title="Copy the download link of {f.name}" text={() => fileURL(f)} />
-                  <Button icon="clipboard-copy" size="sm" title="Put the file itself on the clipboard (needs the Slipway clipboard helper)" onclick={() => copyFile(f)}
-                    >Copy file</Button
+                  <CopyButton
+                    label="Copy link"
+                    icon="link"
+                    title="Copy the download link of {f.name}"
+                    text={() => fileURL(f)}
+                  />
+                  <Button
+                    icon="clipboard-copy"
+                    size="sm"
+                    title="Put the file itself on the clipboard (needs the Slipway clipboard helper)"
+                    onclick={() => copyFile(f)}
                   >
+                    Copy file
+                  </Button>
                 </div>
               </td>
             </tr>
@@ -158,8 +199,9 @@
     {#if copyError}<Status>{copyError}</Status>{/if}
     <div class:notice={showHelperNote}>
       <Status kind="info">
-        <strong>Copy file</strong> puts the file itself on the Windows clipboard, ready to paste into Explorer, Discord or a server
-        panel. It needs the clipboard helper: run <code>slipway-clip.exe install</code> once (no admin rights needed).
+        <strong>Copy file</strong> puts the file itself on the Windows clipboard, ready to paste into Explorer, Discord
+        or a server panel. It needs the clipboard helper: run <code>slipway-clip.exe install</code> once (no admin
+        rights needed).
         <strong>Without it, the button does nothing</strong>; use Download instead.
       </Status>
     </div>

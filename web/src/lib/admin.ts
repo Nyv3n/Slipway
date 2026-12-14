@@ -25,8 +25,18 @@ export interface SettingField {
 }
 
 export const SETTING_FIELDS: SettingField[] = [
-  { key: 'max_file_size', label: 'Max file size (MiB)', kind: 'mib', help: 'Largest single file a publish may upload.' },
-  { key: 'auto_prune', label: 'Auto-prune', kind: 'bool', help: 'Move the oldest versions of a channel to the trash when it exceeds its keep-last limit.' },
+  {
+    key: 'max_file_size',
+    label: 'Max file size (MiB)',
+    kind: 'mib',
+    help: 'Largest single file a publish may upload.',
+  },
+  {
+    key: 'auto_prune',
+    label: 'Auto-prune',
+    kind: 'bool',
+    help: 'Move the oldest versions of a channel to the trash when it exceeds its keep-last limit.',
+  },
   { key: 'keep_last.release', label: 'Keep last releases', kind: 'count', help: '0 keeps all.' },
   { key: 'keep_last.rc', label: 'Keep last rc', kind: 'count', help: '0 keeps all.' },
   { key: 'keep_last.beta', label: 'Keep last beta', kind: 'count', help: '0 keeps all.' },

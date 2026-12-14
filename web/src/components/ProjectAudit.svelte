@@ -42,7 +42,9 @@
     <div class="table-wrap">
       <table class="table table-stack">
         <thead>
-          <tr><th scope="col">When</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">By</th></tr>
+          <tr>
+            <th scope="col">When</th><th scope="col">Action</th><th scope="col">Target</th><th scope="col">By</th>
+          </tr>
         </thead>
         <tbody>
           {#each entries as e (e.id)}

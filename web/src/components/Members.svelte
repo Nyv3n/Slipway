@@ -80,7 +80,14 @@
     const who = m.name || m.email;
     const ok = await confirmAction(
       m.pending
-        ? { title: 'Withdraw invitation', question: 'Withdraw the invitation of {}?', object: who, severity: 'none', confirm: 'Withdraw', icon: 'ban' }
+        ? {
+            title: 'Withdraw invitation',
+            question: 'Withdraw the invitation of {}?',
+            object: who,
+            severity: 'none',
+            confirm: 'Withdraw',
+            icon: 'ban',
+          }
         : {
             title: 'Remove member',
             question: `Remove {} from ${project}?`,
@@ -92,7 +99,10 @@
           },
     );
     if (!ok) return;
-    void act(() => api.del(memberPath(project, m.id)), m.pending ? `Invitation of ${who} withdrawn.` : `${who} removed.`);
+    void act(
+      () => api.del(memberPath(project, m.id)),
+      m.pending ? `Invitation of ${who} withdrawn.` : `${who} removed.`,
+    );
   }
 </script>
 
@@ -120,7 +130,9 @@
             <tr class:dim={m.disabled}>
               <td data-label="Person">
                 <span class="row">
-                  {#if m.name}<strong>{m.name}</strong> <span class="muted">{m.email}</span>{:else}<strong>{m.email}</strong>{/if}
+                  {#if m.name}<strong>{m.name}</strong> <span class="muted">{m.email}</span>{:else}<strong>
+                      {m.email}
+                    </strong>{/if}
                   {#if m.pending}<Tag title="Becomes a member at the first sign-in">invited</Tag>{/if}
                   {#if m.disabled}<Tag icon="ban">disabled</Tag>{/if}
                 </span>
@@ -140,7 +152,9 @@
                   </select>
                 {:else}{m.role}{/if}
               </td>
-              <td data-label="Added" class="muted"><Time iso={m.added_at} /> by <span title={m.added_by}>{actorLabel(m.added_by)}</span></td>
+              <td data-label="Added" class="muted">
+                <Time iso={m.added_at} /> by <span title={m.added_by}>{actorLabel(m.added_by)}</span>
+              </td>
               {#if canEdit}
                 <td class="actions">
                   <Button
@@ -149,8 +163,10 @@
                     variant="danger"
                     onclick={() => remove(m)}
                     disabled={busy || last}
-                    title={last ? 'A project needs at least one maintainer' : undefined}>{m.pending ? 'Withdraw' : 'Remove'}</Button
+                    title={last ? 'A project needs at least one maintainer' : undefined}
                   >
+                    {m.pending ? 'Withdraw' : 'Remove'}
+                  </Button>
                 </td>
               {/if}
             </tr>
@@ -195,9 +211,11 @@
         </label>
       {/if}
       <p class="field-help">
-        Members must be on the sign-in allow-list{session.admin ? '; tick the box to add them there too' : '; ask an admin to add new people'}.
-        <strong>Viewers</strong> read the project; <strong>maintainers</strong> also publish, change its settings, members and
-        deploy tokens. People who have not signed in yet are invited for 30 days.
+        Members must be on the sign-in allow-list{session.admin
+          ? '; tick the box to add them there too'
+          : '; ask an admin to add new people'}.
+        <strong>Viewers</strong> read the project; <strong>maintainers</strong> also publish, change its settings, members
+        and deploy tokens. People who have not signed in yet are invited for 30 days.
       </p>
       {#if error}<Status>{error}</Status>{/if}
     </form>

@@ -26,7 +26,10 @@ const favicon: Plugin = {
   transformIndexHtml(html) {
     const tokens = readFileSync(new URL('../webmcp-kit/web/styles/tokens.css', import.meta.url), 'utf8') as string;
     const [light, dark] = accentPair(tokens);
-    return html.replace('<!-- favicon -->', `<link rel="icon" type="image/svg+xml" href="${faviconHref(logo, light, dark)}" />`);
+    return html.replace(
+      '<!-- favicon -->',
+      `<link rel="icon" type="image/svg+xml" href="${faviconHref(logo, light, dark)}" />`,
+    );
   },
 };
 

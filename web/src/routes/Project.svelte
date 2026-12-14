@@ -1,5 +1,19 @@
 <script lang="ts">
-  import { Badge, Breadcrumb, Button, Empty, Icon, PageHead, Pager, Skeleton, Status, Tabs, Tag, Time, type IconName } from '@webmcp-kit/ui';
+  import {
+    Badge,
+    Breadcrumb,
+    Button,
+    Empty,
+    Icon,
+    PageHead,
+    Pager,
+    Skeleton,
+    Status,
+    Tabs,
+    Tag,
+    Time,
+    type IconName,
+  } from '@webmcp-kit/ui';
   import { untrack } from 'svelte';
   import { CHANNELS, projectPath, versionsPath, type Channel, type Project, type Version } from '../lib/browse';
   import type { Page } from '../lib/guide';
@@ -103,7 +117,10 @@
       title: `Make ${next}`,
       question: `Make {} ${next}?`,
       object: project.display_name,
-      consequence: next === 'private' ? 'Only members and admins will see it, its versions and events.' : 'Everyone who can sign in will see it.',
+      consequence:
+        next === 'private'
+          ? 'Only members and admins will see it, its versions and events.'
+          : 'Everyone who can sign in will see it.',
       severity: 'warning',
       confirm: `Make ${next}`,
       icon: next === 'private' ? 'lock' : 'building-2',
@@ -126,7 +143,12 @@
   const channelLabel = (ch: Channel) => (ch === 'rc' ? 'release candidates' : ch === 'release' ? 'releases' : ch);
 </script>
 
-<Breadcrumb items={[{ label: 'Projects', href: href() }, { label: name, mono: true }]} />
+<Breadcrumb
+  items={[
+    { label: 'Projects', href: href() },
+    { label: name, mono: true },
+  ]}
+/>
 
 {#if error}
   <Status>{error}</Status>
@@ -152,16 +174,18 @@
         <Button
           variant="link"
           icon={project.visibility === 'private' ? 'building-2' : 'lock'}
-          onclick={toggleVisibility}>Make {project.visibility === 'private' ? 'internal' : 'private'}</Button
+          onclick={toggleVisibility}
         >
+          Make {project.visibility === 'private' ? 'internal' : 'private'}
+        </Button>
       {/if}
     </span>
     <span class="row">
       <span class="muted">Latest release:</span>
       {#if project.latest_release}
-        <a href={href('projects', name, 'versions', project.latest_release.version)}
-          ><strong class="accent mono">{project.latest_release.version}</strong></a
-        >
+        <a href={href('projects', name, 'versions', project.latest_release.version)}>
+          <strong class="accent mono">{project.latest_release.version}</strong>
+        </a>
       {:else}<span class="muted">none yet</span>{/if}
       <span class="muted" aria-hidden="true">·</span>
       <a href={href('guide')}><Icon name="book-open" /> Changelog guide</a>
@@ -177,7 +201,11 @@
         <legend><Icon name="list-filter" /> Show</legend>
         {#each CHANNELS as ch (ch)}
           <label class="chip">
-            <input type="checkbox" checked={channels.includes(ch)} onchange={(e) => toggle(ch, e.currentTarget.checked)} />
+            <input
+              type="checkbox"
+              checked={channels.includes(ch)}
+              onchange={(e) => toggle(ch, e.currentTarget.checked)}
+            />
             {channelLabel(ch)}
           </label>
         {/each}
@@ -196,12 +224,18 @@
         <div class="table-wrap">
           <table class="table table-stack">
             <thead>
-              <tr><th scope="col">Version</th><th scope="col">Channel</th><th scope="col">Published</th><th scope="col">Summary</th></tr>
+              <tr>
+                <th scope="col">Version</th><th scope="col">Channel</th><th scope="col">Published</th><th scope="col">
+                  Summary
+                </th>
+              </tr>
             </thead>
             <tbody>
               {#each versions as v (v.version)}
                 <tr class:yanked={v.state === 'yanked'} class:dim={v.state === 'yanked'}>
-                  <td data-label="Version" class="nowrap"><a class="mono" href={href('projects', name, 'versions', v.version)}>{v.version}</a></td>
+                  <td data-label="Version" class="nowrap">
+                    <a class="mono" href={href('projects', name, 'versions', v.version)}>{v.version}</a>
+                  </td>
                   <td data-label="Channel">
                     <span class="row nowrap">
                       <Badge tone={v.channel}>{v.channel}</Badge>

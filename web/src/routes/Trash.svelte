@@ -38,7 +38,11 @@
   }
 
   function restoreVersion(project: string, version: string) {
-    void act(`v-${project}@${version}`, () => api.post(`${versionPath(project, version)}/restore`), `${project} ${version} restored.`);
+    void act(
+      `v-${project}@${version}`,
+      () => api.post(`${versionPath(project, version)}/restore`),
+      `${project} ${version} restored.`,
+    );
   }
 
   async function purgeVersion(project: string, version: string) {
@@ -52,7 +56,11 @@
       icon: 'trash-2',
     });
     if (!ok) return;
-    void act(`p-${project}@${version}`, () => api.del(`${versionPath(project, version)}?purge=true`), `${project} ${version} deleted.`);
+    void act(
+      `p-${project}@${version}`,
+      () => api.del(`${versionPath(project, version)}?purge=true`),
+      `${project} ${version} deleted.`,
+    );
   }
 
   function restoreProject(name: string) {
@@ -64,7 +72,9 @@
 
 <PageHead title="Trash">
   {#snippet lead()}
-    Trashed projects and versions can be restored until their purge time; <strong>then they are deleted for good</strong>.
+    Trashed projects and versions can be restored until their purge time; <strong>
+      then they are deleted for good
+    </strong>.
   {/snippet}
 </PageHead>
 
@@ -88,10 +98,16 @@
             {#each trash.projects as p (p.name)}
               <tr>
                 <td data-label="Project"><strong>{p.display_name}</strong> <code>{p.name}</code></td>
-                <td data-label="Trashed">{#if p.trashed_at}<Time iso={p.trashed_at} mode="exact" />{/if}</td>
-                <td data-label="Purged">{#if p.purge_at}<Time iso={p.purge_at} mode="until" />{/if}</td>
+                <td data-label="Trashed">
+                  {#if p.trashed_at}<Time iso={p.trashed_at} mode="exact" />{/if}
+                </td>
+                <td data-label="Purged">
+                  {#if p.purge_at}<Time iso={p.purge_at} mode="until" />{/if}
+                </td>
                 <td class="actions">
-                  <Button icon="rotate-ccw" size="sm" onclick={() => restoreProject(p.name)} disabled={busy !== ''}>Restore</Button>
+                  <Button icon="rotate-ccw" size="sm" onclick={() => restoreProject(p.name)} disabled={busy !== ''}>
+                    Restore
+                  </Button>
                 </td>
               </tr>
             {/each}
@@ -110,7 +126,9 @@
         <table class="table table-stack">
           <thead>
             <tr>
-              <th scope="col">Version</th><th scope="col">Was</th><th scope="col">Trashed</th><th scope="col">Purged</th>
+              <th scope="col">Version</th><th scope="col">Was</th><th scope="col">Trashed</th><th scope="col">
+                Purged
+              </th>
               <th scope="col"><span class="sr-only">Actions</span></th>
             </tr>
           </thead>
@@ -123,10 +141,23 @@
                 <td data-label="Purged"><Time iso={v.purge_at} mode="until" /></td>
                 <td class="actions">
                   <div class="row">
-                    <Button icon="rotate-ccw" size="sm" onclick={() => restoreVersion(v.project, v.version)} disabled={busy !== ''}>Restore</Button>
-                    <Button icon="trash-2" size="sm" variant="danger" onclick={() => purgeVersion(v.project, v.version)} disabled={busy !== ''}
-                      >Delete now</Button
+                    <Button
+                      icon="rotate-ccw"
+                      size="sm"
+                      onclick={() => restoreVersion(v.project, v.version)}
+                      disabled={busy !== ''}
                     >
+                      Restore
+                    </Button>
+                    <Button
+                      icon="trash-2"
+                      size="sm"
+                      variant="danger"
+                      onclick={() => purgeVersion(v.project, v.version)}
+                      disabled={busy !== ''}
+                    >
+                      Delete now
+                    </Button>
                   </div>
                 </td>
               </tr>

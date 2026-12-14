@@ -1,5 +1,20 @@
 <script lang="ts">
-  import { Badge, Button, Dialog, Empty, Field, Icon, Menu, PageHead, Pager, Secret, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
+  import {
+    Badge,
+    Button,
+    Dialog,
+    Empty,
+    Field,
+    Icon,
+    Menu,
+    PageHead,
+    Pager,
+    Secret,
+    Skeleton,
+    Status,
+    Tag,
+    Time,
+  } from '@webmcp-kit/ui';
   import DiscordFormat from '../components/DiscordFormat.svelte';
   import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
   import type { Page } from '../lib/guide';
@@ -54,7 +69,10 @@
   async function load() {
     error = '';
     try {
-      const [ls, ps] = await Promise.all([api.get<Page<ListenerView>>('/listeners'), api.get<Page<ProjectItem>>('/projects')]);
+      const [ls, ps] = await Promise.all([
+        api.get<Page<ListenerView>>('/listeners'),
+        api.get<Page<ProjectItem>>('/projects'),
+      ]);
       listeners = ls.items;
       projects = ps.items;
     } catch (e) {
@@ -165,15 +183,20 @@
   }
 
   const statusTone = { pending: 'warning', in_flight: 'accent', succeeded: 'success', failed: 'danger' } as const;
-  const statusIcon = { pending: 'refresh-cw', in_flight: 'send', succeeded: 'circle-check', failed: 'circle-alert' } as const;
+  const statusIcon = {
+    pending: 'refresh-cw',
+    in_flight: 'send',
+    succeeded: 'circle-check',
+    failed: 'circle-alert',
+  } as const;
 
   void load();
 </script>
 
 <PageHead title="Listeners">
   {#snippet lead()}
-    Listeners react to publishes: a <strong>Discord channel</strong> gets a release post, a <strong>webhook</strong> gets every
-    event signed with its secret. Deliveries are retried with backoff for 24 hours.
+    Listeners react to publishes: a <strong>Discord channel</strong> gets a release post, a <strong>webhook</strong> gets
+    every event signed with its secret. Deliveries are retried with backoff for 24 hours.
   {/snippet}
   {#snippet actions()}
     <Button icon="plus" variant="primary" onclick={() => startCreate('discord')}>New Discord listener</Button>
@@ -185,7 +208,12 @@
 
 {#if revealed}
   {@const r = revealed}
-  <Secret secret={r.secret} copyLabel="Copy secret" copyTitle="Signing secret of {r.name}" ondone={() => (revealed = null)}>
+  <Secret
+    secret={r.secret}
+    copyLabel="Copy secret"
+    copyTitle="Signing secret of {r.name}"
+    ondone={() => (revealed = null)}
+  >
     Signing secret for <strong>{r.name}</strong>. Copy it now; it is not shown again.
   </Secret>
 {/if}
@@ -207,7 +235,11 @@
           bind:value={f.url}
           type="url"
           required={creating}
-          placeholder={creating ? (f.kind === 'discord' ? 'https://discord.com/api/webhooks/…' : 'https://example.com/hooks/slipway') : ''}
+          placeholder={creating
+            ? f.kind === 'discord'
+              ? 'https://discord.com/api/webhooks/…'
+              : 'https://example.com/hooks/slipway'
+            : ''}
           autocomplete="off"
         />
       {/snippet}
@@ -230,13 +262,19 @@
         Include private projects
       </label>
       <p class="status status-warning">
-        <Icon name="triangle-alert" /><strong class="warn">Their events reach everyone who sees this channel or endpoint.</strong>
+        <Icon name="triangle-alert" /><strong class="warn">
+          Their events reach everyone who sees this channel or endpoint.
+        </strong>
       </p>
     </div>
   {/if}
 
   <fieldset class="group">
-    <legend>Events <span class="muted">{f.kind === 'discord' ? '(none selected: releases only)' : '(none selected: all)'}</span></legend>
+    <legend>
+      Events <span class="muted">
+        {f.kind === 'discord' ? '(none selected: releases only)' : '(none selected: all)'}
+      </span>
+    </legend>
     <div class="check-grid">
       {#each EVENT_TYPES as t (t)}
         <label class="check">
@@ -251,7 +289,11 @@
     <div class="row-lg">
       {#each CHANNELS as c (c)}
         <label class="check">
-          <input type="checkbox" checked={f.channels.includes(c)} onchange={() => (f.channels = toggle(f.channels, c))} />
+          <input
+            type="checkbox"
+            checked={f.channels.includes(c)}
+            onchange={() => (f.channels = toggle(f.channels, c))}
+          />
           <Badge tone={c}>{c}</Badge>
         </label>
       {/each}
@@ -282,13 +324,17 @@
     <form id="new-listener" class="stack" onsubmit={save}>
       {@render basicFields(f, true)}
       {#if f.kind === 'discord'}
-        <p class="field-help">The message format, attachment size and link base URL are set with Edit after creating.</p>
+        <p class="field-help">
+          The message format, attachment size and link base URL are set with Edit after creating.
+        </p>
       {/if}
       {#if formError}<Status>{formError}</Status>{/if}
     </form>
     {#snippet actions()}
       <Button icon="x" onclick={() => (form = null)} disabled={saving}>Cancel</Button>
-      <Button icon="check" variant="primary" type="submit" form="new-listener" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+      <Button icon="check" variant="primary" type="submit" form="new-listener" disabled={saving}>
+        {saving ? 'Saving…' : 'Save'}
+      </Button>
     {/snippet}
   </Dialog>
 {:else if form}
@@ -299,10 +345,24 @@
     {#if f.kind === 'discord'}
       <div class="form-grid">
         <Field label="Attach the jar up to (MiB)">
-          {#snippet children({ id })}<input {id} class="input" type="number" bind:value={f.attachmentMiB} min="0" max="500" step="0.5" />{/snippet}
+          {#snippet children({ id })}<input
+              {id}
+              class="input"
+              type="number"
+              bind:value={f.attachmentMiB}
+              min="0"
+              max="500"
+              step="0.5"
+            />{/snippet}
         </Field>
         <Field label="Public base URL for links (optional)">
-          {#snippet children({ id })}<input {id} class="input" bind:value={f.publicBaseURL} type="url" placeholder="https://slipway.example.com" />{/snippet}
+          {#snippet children({ id })}<input
+              {id}
+              class="input"
+              bind:value={f.publicBaseURL}
+              type="url"
+              placeholder="https://slipway.example.com"
+            />{/snippet}
         </Field>
       </div>
       <DiscordFormat form={f} bind:format={f.format} />
@@ -325,7 +385,9 @@
 {:else if listeners.length === 0 && !error}
   <Empty>
     No listeners yet.
-    {#snippet action()}<Button icon="plus" onclick={() => startCreate('discord')}>New Discord listener</Button>{/snippet}
+    {#snippet action()}<Button icon="plus" onclick={() => startCreate('discord')}>
+        New Discord listener
+      </Button>{/snippet}
   </Empty>
 {:else if listeners.length > 0}
   <div class="table-wrap">
@@ -348,7 +410,9 @@
             </td>
             <td data-label="Receives">{filterSummary(l)}</td>
             <td data-label="State">
-              {#if l.enabled}<Badge tone="success" icon="circle-check">enabled</Badge>{:else}<Badge icon="ban">disabled</Badge>{/if}
+              {#if l.enabled}<Badge tone="success" icon="circle-check">enabled</Badge>{:else}<Badge icon="ban">
+                  disabled
+                </Badge>{/if}
             </td>
             <td class="actions">
               <div class="row">
@@ -366,8 +430,10 @@
                       onclick={() => {
                         close();
                         void remove(l);
-                      }}><Icon name="trash-2" />Delete</button
+                      }}
                     >
+                      <Icon name="trash-2" />Delete
+                    </button>
                   {/snippet}
                 </Menu>
               </div>

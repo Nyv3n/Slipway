@@ -115,7 +115,9 @@
 
 <PageHead title="Settings">
   {#snippet lead()}
-    Global settings apply to every project; a project can override any of them. <strong>Leave a field empty to inherit.</strong>
+    Global settings apply to every project; a project can override any of them. <strong>
+      Leave a field empty to inherit.
+    </strong>
   {/snippet}
 </PageHead>
 
@@ -127,7 +129,9 @@
         {#each projects as p (p.name)}
           <option value={p.name}>Project {p.display_name} ({p.name})</option>
         {/each}
-        {#if project && !projects.some((p) => p.name === project)}<option value={project}>Project {project}</option>{/if}
+        {#if project && !projects.some((p) => p.name === project)}<option value={project}>
+            Project {project}
+          </option>{/if}
       </select>
     {/snippet}
   </Field>
@@ -157,9 +161,14 @@
                 <div class="field-help">{s.help}</div>
               </td>
               <td data-label={project ? 'Override' : 'Value'}>
-                {#if f[s.key] === ''}<span class="muted">inherit</span>{:else}{displayValue(s.key, view.values[s.key])}{/if}
+                {#if f[s.key] === ''}<span class="muted">inherit</span>{:else}{displayValue(
+                    s.key,
+                    view.values[s.key],
+                  )}{/if}
               </td>
-              <td data-label={project ? 'Inherited' : 'Default'} class="muted">{displayValue(s.key, view.inherited[s.key])}</td>
+              <td data-label={project ? 'Inherited' : 'Default'} class="muted">
+                {displayValue(s.key, view.inherited[s.key])}
+              </td>
               <td data-label="Effective"><strong>{displayValue(s.key, view.effective[s.key])}</strong></td>
               <td class="actions">
                 <Button icon="pencil" size="sm" onclick={() => startEdit(s)} aria-label="Edit {s.label}">Edit</Button>
@@ -209,7 +218,9 @@
     </form>
     {#snippet actions()}
       <Button icon="x" onclick={() => (editing = null)} disabled={saving}>Cancel</Button>
-      <Button icon="check" variant="primary" type="submit" form="edit-setting" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+      <Button icon="check" variant="primary" type="submit" form="edit-setting" disabled={saving}>
+        {saving ? 'Saving…' : 'Save'}
+      </Button>
     {/snippet}
   </Dialog>
 {/if}

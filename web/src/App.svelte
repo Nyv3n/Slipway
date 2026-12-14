@@ -35,7 +35,9 @@
   const onAdminPage = $derived(adminRoutes.has(route.name));
   // Focus and title follow the page, not the tab or filter in the query.
   const routeKey = $derived(`${route.name}:${JSON.stringify(route.params)}`);
-  const account = $derived(session.me ? { name: session.me.name, email: session.me.email, admin: session.admin } : null);
+  const account = $derived(
+    session.me ? { name: session.me.name, email: session.me.email, admin: session.admin } : null,
+  );
 
   // AppShell titles signed-in pages from their h1 (also one that appears after loading); the sign-in
   // page is outside the shell.
@@ -61,12 +63,21 @@
     onsignout={() => void signOut()}
   >
     {#snippet accountMenu(close)}
-      <a class="menu-item" href={href('account')} aria-current={route.name === 'account' ? 'page' : undefined} onclick={close}>
+      <a
+        class="menu-item"
+        href={href('account')}
+        aria-current={route.name === 'account' ? 'page' : undefined}
+        onclick={close}
+      >
         <Icon name="circle-user" size={18} />Account
       </a>
     {/snippet}
     {#if session.admin && onAdminPage}
-      <Tabs label="Admin pages" selected={route.name} items={adminPages.map((n) => ({ id: n.id, label: n.label, icon: n.icon, href: n.href }))} />
+      <Tabs
+        label="Admin pages"
+        selected={route.name}
+        items={adminPages.map((n) => ({ id: n.id, label: n.label, icon: n.icon, href: n.href }))}
+      />
     {/if}
     {#if onAdminPage && !session.admin}
       <PageHead title="Admins only" />

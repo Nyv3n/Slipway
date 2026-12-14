@@ -21,7 +21,10 @@
     {:else}
       <ul class="list">
         {#each roles as [project, role] (project)}
-          <li class="spread"><a class="mono" href={href('projects', project)}>{project}</a> <Tag icon="users">{role}</Tag></li>
+          <li class="spread">
+            <a class="mono" href={href('projects', project)}>{project}</a>
+            <Tag icon="users">{role}</Tag>
+          </li>
         {/each}
       </ul>
     {/if}

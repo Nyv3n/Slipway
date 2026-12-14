@@ -59,8 +59,8 @@
 <section class="stack" aria-labelledby="triggers-heading">
   <h2 id="triggers-heading">Release triggers</h2>
   <p class="muted">
-    The choices agents offer for "when to release". Agents add a trigger when none fits your rule (after asking you); every
-    project can use it then. <strong>Built-in triggers cannot change.</strong>
+    The choices agents offer for "when to release". Agents add a trigger when none fits your rule (after asking you);
+    every project can use it then. <strong>Built-in triggers cannot change.</strong>
   </p>
   {#if error}<Status>{error}</Status>{/if}
   {#if triggers}
@@ -72,22 +72,36 @@
             <Tag>{t.builtin ? 'built-in' : `added by ${actorLabel(t.created_by)}`}</Tag>
             <span class="muted grow">{t.used_by.length ? `used by ${t.used_by.join(', ')}` : 'not used'}</span>
             {#if !t.builtin && editing?.name !== t.name}
-              <Button icon="pencil" size="sm" onclick={() => (editing = { name: t.name, description: t.description })} disabled={busy}>Edit</Button>
+              <Button
+                icon="pencil"
+                size="sm"
+                onclick={() => (editing = { name: t.name, description: t.description })}
+                disabled={busy}
+              >
+                Edit
+              </Button>
               <Button
                 icon="trash-2"
                 size="sm"
                 variant="danger"
                 onclick={() => remove(t)}
                 disabled={busy || t.used_by.length > 0}
-                title={t.used_by.length ? 'Used by a release policy' : undefined}>Delete</Button
+                title={t.used_by.length ? 'Used by a release policy' : undefined}
               >
+                Delete
+              </Button>
             {/if}
           </div>
           {#if editing?.name === t.name}
             {@const e = editing}
             <form class="form-inline" onsubmit={save} aria-label={`Edit ${t.name}`}>
               <Field label="Description">
-                {#snippet children({ id })}<input {id} class="input" maxlength="200" bind:value={e.description} />{/snippet}
+                {#snippet children({ id })}<input
+                    {id}
+                    class="input"
+                    maxlength="200"
+                    bind:value={e.description}
+                  />{/snippet}
               </Field>
               <Button icon="x" onclick={() => (editing = null)} disabled={busy}>Cancel</Button>
               <Button icon="check" variant="primary" type="submit" disabled={busy}>Save</Button>
