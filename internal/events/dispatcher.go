@@ -147,7 +147,15 @@ func (d *Dispatcher) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			close(jobs)
+			// Up to 2 × Workers jobs can still report done (a worker may finish, report and take
+			// the next job before this loop reads the report), more than the channel holds: keep
+			// reading until every worker has exited, or they would block and the drain never end.
+			go func() {
+				for range done {
+				}
+			}()
 			d.drain(&wg, cancelSends)
+			close(done)
 			return
 		case out <- next:
 			queue = queue[1:]
