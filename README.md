@@ -190,6 +190,7 @@ required.
 | `SLIPWAY_OIDC_ISSUER` | `https://accounts.google.com` | OpenID Connect issuer URL |
 | `SLIPWAY_OIDC_CLIENT_ID` | — | client ID at the provider |
 | `SLIPWAY_OIDC_CLIENT_SECRET` / `_FILE` | — | client secret, or a file containing it |
+| `SLIPWAY_OIDC_SWITCH_PROMPT` | `select_account` | how sign-in asks the provider for its account chooser after a sign-out, on "Switch account" and on "Use another account": `select_account`, or `login` for providers that ignore it |
 | `SLIPWAY_ADMIN_EMAILS` | — | initial admins (full addresses, comma-separated); they may sign in from the start, everyone else is added on the People screen |
 | `SLIPWAY_TRUSTED_PROXIES` | — (required unless the public URL is loopback) | addresses/CIDRs of the TLS proxy whose `X-Forwarded-For`/`-Proto` are believed |
 | `SLIPWAY_SESSION_IDLE` / `_MAX` | `8h` / `168h` | website session lifetimes (idle ≥ 1m, max ≥ idle, at most 90 days) |

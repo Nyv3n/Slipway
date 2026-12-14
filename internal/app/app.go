@@ -255,7 +255,7 @@ func buildKit(cfg config.Config, log *slog.Logger, db *sqlite.DB, box *secretbox
 	guard := handlers.CSRFGuard(base, box)
 	hd := handlers.Deps{
 		RP: oidc.New(oidc.Config{Issuer: cfg.OIDC.Issuer, ClientID: cfg.OIDC.ClientID, ClientSecret: cfg.OIDC.ClientSecret,
-			RedirectURL: base + "/auth/callback"}),
+			RedirectURL: base + "/auth/callback", SwitchPrompt: cfg.OIDC.SwitchPrompt}),
 		Box: box, Sessions: sessions, Allow: allow, CSRF: guard, Audit: auditLog, Pages: pages, Brand: web.Brand,
 		PublicURL: base, Log: log,
 	}
