@@ -117,3 +117,31 @@ export async function allProjects(
     cursor = page.next_cursor;
   }
 }
+
+/** comesBefore reports whether project a comes before b in the order sort (as the server orders). */
+function comesBefore(a: ListedProject, b: ListedProject, sort: ProjectSort): boolean {
+  if (sort === 'name') return a.name < b.name;
+  if (sort === 'released') {
+    const ra = a.released_at ?? '';
+    const rb = b.released_at ?? '';
+    if (ra !== rb) return ra === '' ? false : rb === '' ? true : ra > rb;
+  }
+  if (a.created_at !== b.created_at) return a.created_at > b.created_at;
+  return a.name < b.name;
+}
+
+/**
+ * placeUnpinned puts a project that was just unpinned back into the shown list where the order puts
+ * it; when it belongs after everything shown and more pages exist, it is left to a later page.
+ */
+export function placeUnpinned(
+  shown: ListedProject[],
+  p: ListedProject,
+  sort: ProjectSort,
+  more: boolean,
+): ListedProject[] {
+  const rest = shown.filter((x) => x.name !== p.name);
+  const at = rest.findIndex((x) => comesBefore(p, x, sort));
+  if (at >= 0) return [...rest.slice(0, at), p, ...rest.slice(at)];
+  return more ? rest : [...rest, p];
+}

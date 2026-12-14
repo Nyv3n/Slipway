@@ -22,6 +22,8 @@
   import ReleasePolicy from '../components/ReleasePolicy.svelte';
   import DeployTokens from '../components/DeployTokens.svelte';
   import Members from '../components/Members.svelte';
+  import PinToggle from '../components/PinToggle.svelte';
+  import { defaultView, listPath } from '../lib/projects';
   import ProjectAudit from '../components/ProjectAudit.svelte';
   import { canMaintain } from '../lib/account';
   import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
@@ -42,6 +44,8 @@
   let loaded = $state(false);
   let error = $state('');
   let listError = $state('');
+  // Whether the person pinned this project (null until known; the toggle waits for it).
+  let pinnedHere = $state<boolean | null>(null);
 
   let channels = $state<Channel[]>([...CHANNELS]);
   let includeYanked = $state(false);
@@ -76,9 +80,22 @@
     loaded = false;
     try {
       project = await api.get<Project>(projectPath(name));
+      void loadPinned();
       await loadVersions(false);
     } catch (e) {
       error = message(e);
+    }
+  }
+
+  /** loadPinned learns whether the person pinned this project (from their pins, at most 50). */
+  async function loadPinned() {
+    pinnedHere = null;
+    const forName = name;
+    try {
+      const pins = await api.get<{ items: { name: string }[] }>(listPath(defaultView, { pinned: 'only' }));
+      if (forName === name) pinnedHere = pins.items.some((p) => p.name === name);
+    } catch {
+      // Without the answer the toggle stays hidden; the page works without it.
     }
   }
 
@@ -160,6 +177,11 @@
   <PageHead title={project.display_name} back={{ href: href(), label: 'Projects' }}>
     {#snippet lead()}
       {#if project?.description}{project.description}{:else}<span class="mono">{name}</span>{/if}
+    {/snippet}
+    {#snippet actions()}
+      {#if pinnedHere !== null}
+        <PinToggle project={name} pinned={pinnedHere} onchange={(on) => (pinnedHere = on)} />
+      {/if}
     {/snippet}
   </PageHead>
 

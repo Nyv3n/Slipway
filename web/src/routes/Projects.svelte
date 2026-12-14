@@ -5,6 +5,7 @@
   import { Badge, Button, Empty, Field, Icon, PageHead, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
   import { hrefQuery, href } from '@webmcp-kit/ui/lib/router';
   import { untrack } from 'svelte';
+  import PinToggle from '../components/PinToggle.svelte';
   import { roleIn } from '../lib/account';
   import { coverAngle, highlightParts, prereleases, projectInitials } from '../lib/browse';
   import {
@@ -13,6 +14,7 @@
     defaultView,
     isFiltered,
     listPath,
+    placeUnpinned,
     sortLabels,
     viewFromQuery,
     viewQuery,
@@ -119,6 +121,19 @@
     }
   }
 
+  /** setPinned moves a card between the Pinned row and the rest after the server accepted it. */
+  function setPinned(p: ListedProject, on: boolean) {
+    const card = { ...p, pinned: on };
+    if (on) {
+      rest = rest.filter((x) => x.name !== p.name);
+      pinned = [...pinned.filter((x) => x.name !== p.name), card];
+    } else {
+      pinned = pinned.filter((x) => x.name !== p.name);
+      rest = placeUnpinned(rest, card, shown.sort, cursor !== null);
+    }
+    announce = `${p.display_name} ${on ? 'pinned' : 'unpinned'}.`;
+  }
+
   function clearFilters() {
     view = { ...defaultView, sort: view.sort };
     apply();
@@ -159,6 +174,9 @@
   <li class="card">
     <div class="card-cover" style:--cover-angle="{coverAngle(p.name)}deg">
       <span class="card-initials" aria-hidden="true">{projectInitials(p.display_name)}</span>
+    </div>
+    <div class="pin">
+      <PinToggle project={p.name} pinned={!!p.pinned} compact onchange={(on) => setPinned(p, on)} />
     </div>
     <div class="card-body">
       <div>
@@ -295,6 +313,12 @@
 <style>
   .latest {
     margin-top: auto;
+  }
+  .pin {
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-2);
+    z-index: 1;
   }
   .more {
     display: flex;
