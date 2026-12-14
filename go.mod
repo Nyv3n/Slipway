@@ -3,7 +3,7 @@ module slipway
 go 1.27.4
 
 require (
-	github.com/Nyv3n/webmcp-kit v1.0.0
+	github.com/Nyv3n/webmcp-kit v1.1.0
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/google/jsonschema-go v0.4.3
