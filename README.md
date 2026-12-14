@@ -29,42 +29,41 @@ once) and the key that encrypts listener secrets.
 
 ## Hosting for a team
 
-**Quick start:** [SETUP.md](SETUP.md) describes an interactive script for Windows and Linux that does
-the steps below with Docker alone. The rest of this section is the
-same setup by hand.
+**Setup:** [SETUP.md](SETUP.md) describes the script that builds the image offline, asks for the settings,
+writes `.env`, `secrets/` and `deploy/compose.yaml` and starts Slipway, on Windows and Linux. It has a
+`local-oidc` mode to try Slipway on one machine and a `team` mode for your provider and a public address.
 
-You need a server with Docker, a DNS name pointing at it (ports 80 and 443 reachable, so Caddy can
-get a certificate) and an OpenID Connect provider (Google Workspace, Microsoft Entra ID, Keycloak,
-Authentik, ...).
+You need a server with Docker, an address people open (with the TLS mode `acme`: a DNS name pointing at the
+server, ports 80 and 443 reachable) and an OpenID Connect provider (Google Workspace, Microsoft Entra ID,
+Keycloak, Authentik, ...):
 
 1. **Register Slipway at your provider** as a web application (confidential client) with the
    redirect URI `https://<your host>/auth/callback` and the scopes `openid email profile`. Note the
    issuer URL, client ID and client secret. The provider must report verified email addresses
    (`email_verified`).
-2. **Build the image** `slipway:dev` (offline, see [Building from source](#building-from-source))
-   and copy it to the server, or build there.
-3. **Configure**: copy `.env.example` to `.env` and fill in the host name, issuer, client ID and at
-   least one admin email; everyone else is added on the People screen later. Put the client secret
-   into `secrets/oidc_client_secret` (one line, readable only by you).
-4. **Start**: `docker compose up -d`, then open `https://<your host>/` and sign in as an admin. The
-   service refuses to start and names every missing or invalid setting; see `docker compose logs`.
+2. **Run the setup** in `team` mode: `scripts\setup.cmd --mode team` or `sh scripts/setup.sh --mode team`. It
+   asks for the address, issuer, client ID, the admin emails (everyone else is added on the People screen
+   later), the TLS mode and the client secret.
+3. **Sign in** at `https://<your host>/` as an admin. The service refuses to start and names every missing or
+   invalid setting; see `docker compose -f deploy/compose.yaml logs app`.
 
-Only Caddy is reachable from outside; it adds HSTS and forwards the client address, which
-Slipway trusts from the Docker network only. Health: `GET /api/v1/healthz` (process up) and
+With `acme` and `own-cert` only Caddy is reachable from outside; it forwards the client address, which
+Slipway trusts from the Docker network only (with `own-proxy`, from your proxy only). Health: `GET /api/v1/healthz` (process up) and
 `GET /api/v1/readyz` (database reachable); `slipway healthcheck` checks liveness and `slipway healthcheck -ready` readiness on this machine.
 
 **Backups.** `slipway backup <dir>` writes a consistent copy of the database, every blob (hash-checked)
 and the secret key while Slipway runs; `slipway restore <dir>` puts it into an empty data directory.
 See [docs/operations/backup.md](docs/operations/backup.md) for the Docker Compose commands.
 
-**Updating.** Build the new image, `docker compose up -d`; database migrations run at start.
+**Updating.** Pull the new source (and submodule), then `--redo images` and `--redo start` with the setup script;
+database migrations run at start.
 Slipway 3.0.0 starts on a fresh data volume: it refuses a data directory written by Slipway 2.x or
 another application ("Slipway 3.0.0 needs a fresh data volume") and leaves it unchanged.
 
-**Break-glass admin token.** For emergencies when sign-in is broken you can set
-`SLIPWAY_ADMIN_TOKEN` (or `_FILE`, at least 32 characters) and send it as
-`Authorization: Bearer ...` to the REST API or MCP endpoint. It is never generated; leave it unset
-normally, or set `SLIPWAY_ADMIN_TOKEN_DISABLED=true`.
+**Break-glass admin token.** For emergencies when sign-in is broken, send the token in
+`SLIPWAY_ADMIN_TOKEN` (or `_FILE`, at least 32 characters) as `Authorization: Bearer ...` to the REST API or
+MCP endpoint. The setup script generates one into `secrets/admin_token`; keep it offline, or turn it off with
+`SLIPWAY_ADMIN_TOKEN_DISABLED=true`.
 
 ## People, projects and roles
 
@@ -265,27 +264,23 @@ project's release page):
 | Go | 1.27.4 (`GOTOOLCHAIN=local`) |
 | Node.js | 26.14.0 (website only) |
 | pnpm | 12.26.0 |
-| Docker images | `node:26.14.0-alpine3.25`, `golang:1.27.4-trixie`, `gcr.io/distroless/static-debian13:nonroot`, all by digest in the `Dockerfile`; `caddy:2.11.9-alpine` by digest in `compose.yaml`; every pin with its hash in `MANIFEST.md` |
+| Docker images | `node:26.14.0-alpine3.25`, `golang:1.27.4-trixie`, `gcr.io/distroless/static-debian13:nonroot` and `caddy:2.11.9-alpine`, all by digest in the kit's templates (`webmcp-kit/docker/`); every pin with its hash in `MANIFEST.md` |
 
-After reviewing the pinned lists, fetch dependencies once:
+After reviewing the pinned lists, fetch dependencies once (hash-checked against `go.sum` and `pnpm-lock.yaml`):
 
 ```powershell
-go mod download
 git submodule update --init   # webmcp-kit, pinned to a tag
+go mod download
 pnpm install --frozen-lockfile
-New-Item -ItemType Directory -Force .cache/docker/pnpm
-npm pack @pnpm/exe.linux-x64-musl@12.26.0 --pack-destination .cache/docker/pnpm   # for the image build
 ```
 
-Then the image builds offline (this is what the setup script runs):
+Then the image builds offline with the kit's task runner, which is what the setup script runs. It renders the
+Dockerfile from `webmcp-kit/docker/Dockerfile.tmpl` with `tasks.config.sh` into `.cache/docker/` and builds
+`slipway:local`; the pnpm executable for the image is taken from `.cache/docker/pnpm/` and checked against
+`pnpm-lock.yaml` (fetched once from registry.npmjs.org when missing):
 
 ```powershell
-$env:GOFLAGS = '-mod=mod'; go mod vendor -o .cache/docker/vendor
-docker buildx build --platform linux/amd64 --load `
-  --build-context vendor=.cache/docker/vendor `
-  --build-context pnpmexe=.cache/docker/pnpm `
-  --build-context "pnpmstore=$(pnpm store path)" `
-  -t slipway:dev .
+sh webmcp-kit/tooling/tasks.sh docker
 ```
 
 Without Docker: `pnpm --dir web build` builds the website into `web/dist`, then

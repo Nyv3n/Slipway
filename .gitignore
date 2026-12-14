@@ -26,9 +26,13 @@ coverage.out
 
 # Local runtime data
 /data/
+/.data/
 
-# Compose secrets (compose.yaml)
+# Written by the setup script: settings, secrets, state and the files rendered from the kit's templates
 /secrets/
+/.setup-state.json
+/deploy/compose.yaml
+/deploy/Caddyfile
 
 # Local admin tokens and other one-off secrets written during manual testing
 *-token.txt

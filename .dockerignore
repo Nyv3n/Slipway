@@ -1,4 +1,5 @@
-# Allow-list: only what the Dockerfile copies is sent to the builder. Vendored modules, the pnpm
+# Allow-list: only what the Dockerfile (rendered from webmcp-kit/docker/Dockerfile.tmpl) copies is sent to the
+# builder. Vendored modules, the pnpm
 # binary and the pnpm store arrive through named build contexts, not the main context.
 **
 !go.mod

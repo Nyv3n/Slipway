@@ -1,7 +1,7 @@
 # Backup and restore
 
 Everything Slipway keeps lives in its data directory (`SLIPWAY_DATA_DIR`, the `data` volume in
-`compose.yaml`) plus the secret key (`SLIPWAY_SECRET_KEY_FILE`, by default `secret.key` in the data
+the compose file the setup writes, `deploy/compose.yaml`) plus the secret key (`SLIPWAY_SECRET_KEY_FILE`, by default `secret.key` in the data
 directory):
 
 | Part | What it is |
@@ -24,14 +24,13 @@ slipway backup <dir>
 - `secret.key`;
 - `MANIFEST.json`: `created_at`, `schema_version`, `versions`, `files`, `blobs` and `bytes`.
 
-With Docker Compose, mount a host directory and run the command in a one-off container of the image:
+With the compose file the setup writes, mount a host directory and run the command in a one-off container of the image:
 
 ```powershell
-docker compose run --rm -v ${PWD}/backup-2026-12-14:/backup slipway backup /backup
+docker compose -f deploy/compose.yaml --env-file .env run --rm --no-deps -v ${PWD}/backup-2026-12-14:/backup app backup /backup
 ```
 
-The container runs as a non-root user: the host directory must be writable for it (or absent, then
-Docker creates it). A backup holds the secret key and every credential hash: store it like a secret.
+The container runs as user 65532: create the host directory first and make it writable for that user. A backup holds the secret key and every credential hash: store it like a secret.
 Blobs written during the backup are either complete in it or not yet referenced, so the copy is consistent.
 
 ## Restore
@@ -48,11 +47,11 @@ command exits 1 naming the first problem. Exit 0 means the instance can start.
 With Docker Compose, restore into a fresh volume while the service is stopped:
 
 ```powershell
-docker compose stop slipway
-docker compose run --rm -v ${PWD}/backup-2026-12-14:/backup:ro slipway restore /backup
-docker compose up -d slipway
+docker compose -f deploy/compose.yaml --env-file .env stop app
+docker compose -f deploy/compose.yaml --env-file .env run --rm --no-deps -v ${PWD}/backup-2026-12-14:/backup:ro app restore /backup
+docker compose -f deploy/compose.yaml --env-file .env up -d
 ```
 
-`docker compose run` uses the `data` volume; remove the old volume first (`docker compose down`, then
-`docker volume rm <project>_data`) or point the service at a new one. A backup from a newer Slipway is
+`docker compose run` uses the `data` volume; remove the old volume first (`docker compose -f deploy/compose.yaml down`,
+then `docker volume rm slipway_data`) or point the service at a new one. A backup from a newer Slipway is
 refused; restore it with that version. One from an older Slipway 3.x is migrated at the next start.

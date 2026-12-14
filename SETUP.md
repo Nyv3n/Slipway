@@ -1,96 +1,81 @@
 # Setting up Slipway
 
-Slipway runs in Docker. One script prepares everything and starts it; you can stop it at any
-point and run it again, it continues where it stopped.
+Slipway runs in Docker. One script prepares everything and starts it. You can stop it at any point and run it
+again: it continues with the first step that is not done yet.
 
-| | Windows | Linux |
+| | Windows | Linux, macOS |
 |---|---|---|
-| Script | `scripts\setup.ps1`, started by `scripts\setup.cmd` | `scripts/setup.sh` |
-| Run it | `scripts\setup.cmd` | `bash scripts/setup.sh` |
+| Run it | `scripts\setup.cmd` (starts `scripts\setup.ps1`, also where running scripts is disabled) | `sh scripts/setup.sh` |
 
-On Windows the `.cmd` file starts the PowerShell script, also where running scripts is disabled; it
-passes every option on (`scripts\setup.cmd -Redo settings`).
-
-Run it from the repository folder. You get Slipway at `https://<your host>/`, behind Caddy with
-TLS, with sign-in through your identity provider.
+Run it from the repository folder. Options are the same on both: `--mode`, `--status`, `--redo <step>`,
+`--reset`, `--yes` (below).
 
 ## Before you start
 
-- This repository on the machine with its `webmcp-kit` submodule (`git clone --recurse-submodules`, or a copy of
-  the folder including `webmcp-kit/`).
-- A 64-bit x86 machine. The image is built for `linux/amd64`; on ARM it only runs emulated.
-- Internet access during setup, for the base images and the pinned dependencies.
-- Docker is the only program needed. If it is missing the script offers to install it:
-  Docker Desktop through `winget` on Windows, Docker Engine through Docker's official script
-  (`https://get.docker.com`, needs `sudo`) on Linux. Programs that are already there are used as
-  they are and never reinstalled.
+- This repository with its `webmcp-kit` submodule (`git clone --recurse-submodules`), on the kit tag that
+  `MANIFEST.md` names. The setup checks this first.
+- A 64-bit x86 machine with Docker (Engine or Desktop) and the Compose plugin. The image is built for
+  `linux/amd64`.
+- The build runs offline from pinned inputs: Go modules, the website's packages in the pnpm store
+  (`pnpm install --frozen-lockfile` once) and the pnpm executable for the image
+  (see [README, "Building from source"](README.md#building-from-source)).
 
-Then:
+## Two modes
 
-1. A server with ports 80 and 443 reachable from the internet, and a DNS name pointing at it.
-   Caddy uses them to get the TLS certificate.
-2. An OpenID Connect provider (Google Workspace, Microsoft Entra ID, Keycloak, Authentik, ...).
-   Register Slipway there as a web application (confidential client) with
-   - the redirect URI `https://<your host>/auth/callback`
-   - the scopes `openid email profile`
+- **`local-oidc`**: everything on this machine at `http://127.0.0.1:8484`, with the development identity
+  provider at `http://127.0.0.1:8495` and its test people (Alice is the admin). For trying Slipway out;
+  never expose it.
+- **`team`**: your OpenID Connect provider (Google Workspace, Microsoft Entra ID, Keycloak, Authentik, ...) and a
+  public address. Register Slipway at the provider first as a web application (confidential client) with the
+  redirect URI `<address>/auth/callback` and the scopes `openid email profile`; the provider must report verified
+  email addresses (`email_verified`). Details per provider:
+  [webmcp-kit/docs/ops/idp-registration.md](webmcp-kit/docs/ops/idp-registration.md).
 
-   and note the **issuer URL**, the **client ID** and the **client secret**.
-3. The email addresses of the administrators. They may sign in from the start and add everyone
-   else on the People screen.
+The team mode asks for the TLS mode:
+
+| TLS mode | What you get |
+|---|---|
+| `acme` | Caddy in front of Slipway gets and renews the certificate (ports 80 and 443 reachable, DNS pointing at the server) |
+| `own-cert` | Caddy with your certificate and key files |
+| `own-proxy` | your own reverse proxy terminates TLS; Slipway's port is published on an address you choose and trusts forwarded headers only from your proxy |
+| `localhost` | plain HTTP on this machine's loopback only |
+
+More on the proxy modes: [webmcp-kit/docs/ops/proxy-tls.md](webmcp-kit/docs/ops/proxy-tls.md).
 
 ## What the script does
 
-| Step | What happens | Skipped when |
-|---|---|---|
-| 1. `docker` | checks Docker, its daemon and the Buildx and Compose plugins; offers to install or start Docker | never (the check is quick); nothing present is installed again |
-| 2. `settings` | asks for the host name, issuer, client ID and admins | answers are saved: it shows them and asks only "Use these settings?" |
-| 3. `inputs` | prepares the three inputs of the offline image build: the pnpm executable, the Go modules, the website's packages | each input separately, when present and its lock file is unchanged |
-| 4. `images` | builds `slipway:dev` | the image exists and the source is unchanged |
-| 5. `config` | writes `.env` and `secrets/oidc_client_secret` | the client secret is asked only when the file is missing |
-| 6. `start` | `docker compose up -d`, then waits until the service reports healthy | never (starting twice changes nothing) |
+| Step | What happens |
+|---|---|
+| `kit` | checks the `webmcp-kit` submodule (present, clean, on the tag `MANIFEST.md` names); runs every time |
+| `docker` | checks that Docker and Docker Compose answer |
+| `settings` | asks for the address, provider, client ID, admin emails and TLS mode; writes `.env`, `deploy/compose.yaml` and, for `acme` and `own-cert`, `deploy/Caddyfile` |
+| `secrets` | asks for the client secret (`secrets/oidc_client_secret`) and generates the break-glass token (`secrets/admin_token`) |
+| `images` | builds `slipway:local` offline (in `local-oidc` mode also `slipway-devidp:local`) |
+| `check` | runs `slipway check-config` in the image with the written settings; runs every time |
+| `start` | `docker compose up -d`, then waits until Slipway reports ready |
 
-Things worth knowing:
-
-- **Build inputs.** If Go, npm or pnpm are installed on the machine (with the website's packages
-  installed), the script uses them. Otherwise it fetches the same pinned versions inside the
-  Docker base images, so nothing but Docker has to be installed. Everything goes to
-  `.cache/docker/`.
-- **Saved answers and checkpoints** are in `.cache/setup/state`, a plain `key=value` file. The
-  client secret is never written there. It exists only in `secrets/oidc_client_secret`.
-- **An existing `.env`** that differs is copied to `.env.backup-<date>-<time>` before it is
-  replaced.
-- **After a failure** the script names the step it stopped in. Fix the cause and run it again.
+The progress is in `.setup-state.json`. `.env` and `secrets/` are readable by you only; the client secret never
+appears in `.env`.
 
 ## Options
 
-| Windows | Linux | Meaning |
-|---|---|---|
-| `-Yes` | `--yes` | ask nothing; use the saved answers and the defaults |
-| `-Redo <step>` | `--redo <step>` | run a step again: `docker`, `settings`, `inputs`, `images`, `config`, `start` or `all` |
-| `-Reset` | `--reset` | forget all saved answers and checkpoints |
-| `-NoStart` | `--no-start` | prepare everything but do not start the containers |
-| `-ContainerInputs` | `--container-inputs` | prepare the build inputs in containers even if Go, npm or pnpm are installed |
-
-Common cases:
-
-| You want to | Run the script with |
+| Option | Meaning |
 |---|---|
-| change a setting (host, admins) | `-Redo settings` / `--redo settings` |
-| replace the client secret | `-Redo config` / `--redo config` |
-| update after pulling new source | no option: the changed source is rebuilt and restarted |
-| force a rebuild | `-Redo images` / `--redo images` |
-| start over | `-Reset` / `--reset` |
+| `--mode local-oidc` / `--mode team` | choose the mode (asked on the first run otherwise) |
+| `--status` | show the mode and which steps are done |
+| `--redo <step>` | run one step again, e.g. `--redo settings` to change the address or the admins, `--redo secrets` to replace the client secret, `--redo images` after pulling new source |
+| `--reset` | remove `.env`, `secrets/`, the generated deploy files and the progress; the data volume stays |
+| `--yes` | ask nothing: values come from the environment under the names `.env` uses (for automation) |
 
 ## After the setup
 
-- Open `https://<your host>/` and sign in with an administrator's account. The first request can
-  take a minute while Caddy gets the certificate.
-- Logs: `docker compose logs -f`
-- Stop: `docker compose down`
-- If Slipway does not start, its log names every missing or invalid setting.
-- The script leaves `compose.yaml` untouched. To pin the Caddy image by digest, see
-  [README, "Hosting for a team"](README.md#hosting-for-a-team), which also covers backups,
-  updates and the break-glass admin token.
+- Open the address and sign in as an administrator. Add everyone else on the People screen.
+- Logs: `docker compose -f deploy/compose.yaml logs -f`
+- Stop: `docker compose -f deploy/compose.yaml down` (the data volume stays)
+- If Slipway does not start, `check-config` and its log name every missing or invalid setting.
+- Keep `secrets/admin_token` offline; it is the break-glass admin token (README, "Hosting for a team"). To turn it
+  off, set `SLIPWAY_ADMIN_TOKEN_DISABLED=true` in `.env` and run `--redo start`.
+- Backups: [docs/operations/backup.md](docs/operations/backup.md).
 
 Next: [connect an agent](README.md#connect-an-agent) and
 [create deploy tokens for servers and CI](README.md#servers-and-ci-deploy-tokens).
@@ -99,18 +84,9 @@ Next: [connect an agent](README.md#connect-an-agent) and
 
 | What you see | What to do |
 |---|---|
-| "The Docker daemon does not answer" | start Docker Desktop (Windows) or `sudo systemctl start docker` (Linux), wait until `docker info` works, run the script again |
-| Windows: Docker Desktop was just installed | start it once and finish its first-run steps (it may ask you to sign out or to install WSL), then run the script again |
-| Linux: "using sudo for this run" | your user is not in the `docker` group; the script works with `sudo`. To avoid it: `sudo usermod -aG docker $USER`, then sign in again |
-| WSL: "Docker is not available in this WSL distribution" | Docker Desktop, Settings, Resources, WSL integration: enable the distribution |
-| "port is already allocated" in the start step | another program uses port 80 or 443; stop it and run the script again |
-| "The pnpm executable changed since the first run" | the downloaded file differs from the one of the first run; if you did not replace it yourself, do not continue. Otherwise delete `.cache/docker/pnpm` and run again |
-| the build fails in the "Images" step | run again with `-ContainerInputs` / `--container-inputs`, which rebuilds the inputs from the lock files instead of using the machine's own tools |
-| the browser shows a certificate error | DNS does not point at the server yet, or ports 80 and 443 are not reachable; check `docker compose logs caddy` |
+| `check-kit:` and a fix-it message | the submodule is missing, changed or on another tag; do what the message says |
+| "Docker is not running or not installed" | start Docker (Docker Desktop, or `sudo systemctl start docker`), wait until `docker info` works, run again |
+| the `images` step fails on a missing input | prepare the offline inputs as in [README, "Building from source"](README.md#building-from-source), then `--redo images` |
+| "port is already allocated" in the `start` step | another program uses port 80, 443 or 8484; stop it and run again |
+| the browser shows a certificate error (`acme`) | DNS does not point at the server yet, or ports 80 and 443 are not reachable; `docker compose -f deploy/compose.yaml logs caddy` |
 | "Access not granted" after sign-in | the account is not on the allow-list; an admin adds it on the People screen |
-
-## Doing it by hand
-
-The script only automates what the [README](README.md#hosting-for-a-team) describes: build the
-image (see [README, "Building from source"](README.md#building-from-source)), write `.env` from
-`.env.example`, put the client secret into `secrets/oidc_client_secret`, `docker compose up -d`.

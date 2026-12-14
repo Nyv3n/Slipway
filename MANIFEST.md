@@ -1,8 +1,8 @@
 # Dependency manifest
 
 Every third-party artefact Slipway is built from, with its exact pin, hash or digest, official source, vetting date
-and reason. The lockfiles (`go.sum`, `pnpm-lock.yaml`) and the image references in `Dockerfile` and `compose.yaml`
-are the machine-readable source and must match this file. Re-vet before changing a pin; a dependency change is
+and reason. The lockfiles (`go.sum`, `pnpm-lock.yaml`) and the image references in the kit templates the build uses
+(`webmcp-kit/docker/Dockerfile.tmpl`, `webmcp-kit/docker/compose.fragment.yaml`) are the machine-readable source and must match this file. Re-vet before changing a pin; a dependency change is
 its own commit.
 
 ## 1. First-party submodule
@@ -59,10 +59,10 @@ workspace (`pnpm-workspace.yaml`) holds `web` and the kit's `webmcp-kit/web`; bo
 
 | Image | Digest | Used in | Vetted |
 |---|---|---|---|
-| `node:26.14.0-alpine3.25` | `sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb` | `Dockerfile` (website build) | 2026-12-07 |
-| `golang:1.27.4-trixie` | `sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28` | `Dockerfile` (server build) | 2026-12-07 |
-| `gcr.io/distroless/static-debian13:nonroot` | `sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5` | `Dockerfile` (runtime) | 2026-12-07 |
-| `caddy:2.11.9-alpine` | `sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0` (multi-arch index) | `compose.yaml` (TLS proxy) | 2026-12-13 |
+| `node:26.14.0-alpine3.25` | `sha256:454d0b047f8c94058fee4e5c4c05c6ff84eb61989321c334cbb6f343f295a9eb` | kit `Dockerfile.tmpl` (website build) | 2026-12-07 |
+| `golang:1.27.4-trixie` | `sha256:0265811751813d84b20ece57dc7af6c2f9832595c5e8dc3d138f05aca9f9bf28` | kit `Dockerfile.tmpl` (server build) | 2026-12-07 |
+| `gcr.io/distroless/static-debian13:nonroot` | `sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5` | kit `Dockerfile.tmpl` (runtime and development provider) | 2026-12-07 |
+| `caddy:2.11.9-alpine` | `sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0` (multi-arch index) | kit `compose.fragment.yaml` (TLS proxy) | 2026-12-13 |
 
 ## 6. Bundled data
 
