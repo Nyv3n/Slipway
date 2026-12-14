@@ -1,0 +1,151 @@
+# Shared lint configuration of webmcp-kit and the apps built on it. Apps copy this file to their root
+# unchanged and add their own depguard rules only between "# app:begin" and "# app:end"; the gate check
+# compares everything outside that block with the kit's copy. The kit rules below select files by the
+# import path they deny, never by package directory names, so an app's own internal/config or audit
+# package is not affected. The kit's own layering rules live only in the kit's root .golangci.yml.
+version: "2"
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - depguard
+    - errorlint
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - prealloc
+    - revive
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+    - usestdlibvars
+  settings:
+    depguard:
+      rules:
+        # kit:begin
+        kit-testkit-only-in-tests:
+          list-mode: lax
+          files:
+            - $all
+            - "!$test"
+            - "!**/testkit/**"
+            - "!**/cmd/designcheck/**"
+          deny:
+            - pkg: github.com/Nyv3n/webmcp-kit/testkit/conformance
+              desc: the conformance suite is imported only by tests
+            - pkg: github.com/Nyv3n/webmcp-kit/testkit/design
+              desc: the design checker is imported only by tests (and the designcheck CLI)
+            # testkit/devidptest is allowed in test helpers, demos and development tools; its build tag keeps
+            # it out of production builds (-tags webmcpkit_production).
+        # kit:end
+        # app:begin
+        domain-is-pure:
+          list-mode: lax
+          files:
+            - "**/internal/domain/**"
+            - "!$test" # tests may read golden files
+          deny:
+            - pkg: os
+              desc: domain must not do I/O
+            - pkg: net
+              desc: domain must not do I/O
+            - pkg: net/http
+              desc: domain must not do I/O
+            - pkg: database/sql
+              desc: domain must not do I/O
+            - pkg: slipway/internal/service
+              desc: domain must not depend on outer layers
+            - pkg: slipway/internal/storage
+              desc: domain must not depend on outer layers
+            - pkg: slipway/internal/transport
+              desc: domain must not depend on outer layers
+            - pkg: github.com/Nyv3n/webmcp-kit
+              desc: domain imports no kit package; the outer layers adapt the kit
+        kit-http-at-the-edge:
+          list-mode: lax
+          files:
+            - "**/internal/domain/**"
+            - "**/internal/service/**"
+            - "**/internal/storage/**"
+            - "**/internal/events/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/Nyv3n/webmcp-kit/httpx
+              desc: kit HTTP plumbing belongs in internal/transport and internal/app
+            - pkg: github.com/Nyv3n/webmcp-kit/mcpx
+              desc: kit MCP plumbing belongs in internal/transport and internal/app
+            - pkg: github.com/Nyv3n/webmcp-kit/auth/handlers
+              desc: kit HTTP handlers belong in internal/transport and internal/app
+            - pkg: github.com/Nyv3n/webmcp-kit/auth/session
+              desc: kit sessions belong in internal/transport and internal/app
+            - pkg: github.com/Nyv3n/webmcp-kit/auth/oidc
+              desc: kit OIDC belongs in internal/transport and internal/app
+            - pkg: github.com/Nyv3n/webmcp-kit/auth/csrf
+              desc: kit CSRF belongs in internal/transport and internal/app
+        kit-stores-in-storage:
+          list-mode: lax
+          files:
+            - "**/internal/service/**"
+            - "**/internal/transport/**"
+            - "**/internal/events/**"
+          deny:
+            - pkg: github.com/Nyv3n/webmcp-kit/sqlitex
+              desc: kit store interfaces are implemented only in internal/storage/sqlite
+        transport-not-storage:
+          list-mode: lax
+          files:
+            - "**/internal/transport/**"
+          deny:
+            - pkg: slipway/internal/storage
+              desc: transports must go through internal/service (constitution Principle IV)
+            - pkg: database/sql
+              desc: transports must go through internal/service (constitution Principle IV)
+        service-not-transport:
+          list-mode: lax
+          files:
+            - "**/internal/service/**"
+          deny:
+            - pkg: slipway/internal/transport
+              desc: dependencies point inward
+            - pkg: slipway/internal/storage
+              desc: service declares interfaces; storage implements them
+        events-not-storage:
+          list-mode: lax
+          files:
+            - "**/internal/events/**"
+          deny:
+            - pkg: slipway/internal/storage
+              desc: the dispatcher declares its Store interface; storage implements it
+            - pkg: slipway/internal/transport
+              desc: dependencies point inward
+            - pkg: database/sql
+              desc: the dispatcher declares its Store interface; storage implements it
+        # app:end
+    gosec:
+      excludes:
+        - G104 # covered by errcheck
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: var-naming
+        - name: indent-error-flow
+        - name: error-strings
+        - name: error-return
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - gosec
+          - noctx
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
