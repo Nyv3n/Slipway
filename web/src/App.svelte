@@ -16,7 +16,6 @@
   import Trash from './routes/Trash.svelte';
   import Version from './routes/Version.svelte';
   import { current } from './lib/location.svelte';
-  import { routeTitle } from './lib/titles';
   import { loadSession, session, signOut } from './lib/session.svelte';
 
   const nav = [
@@ -38,11 +37,10 @@
   const routeKey = $derived(`${route.name}:${JSON.stringify(route.params)}`);
   const account = $derived(session.me ? { name: session.me.name, email: session.me.email, admin: session.admin } : null);
 
-  // AppShell titles the page from its h1 when the route changes; pages that load their data first have no
-  // h1 yet then, so the route's own name sets the title right after.
+  // AppShell titles signed-in pages from their h1 (also one that appears after loading); the sign-in
+  // page is outside the shell.
   $effect(() => {
-    const title = session.signedIn ? routeTitle(route) : `Sign in · ${productName}`;
-    queueMicrotask(() => (document.title = title));
+    if (!session.signedIn) document.title = `Sign in · ${productName}`;
   });
 
   void loadSession();
