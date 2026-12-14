@@ -8,17 +8,20 @@ again: it continues with the first step that is not done yet.
 | Run it | `scripts\setup.cmd` (starts `scripts\setup.ps1`, also where running scripts is disabled) | `sh scripts/setup.sh` |
 
 Run it from the repository folder. Options are the same on both: `--mode`, `--status`, `--redo <step>`,
-`--reset`, `--yes` (below).
+`--reset`, `--yes`, `--container-inputs` (below).
 
 ## Before you start
 
 - This repository with its `webmcp-kit` submodule (`git clone --recurse-submodules`), on the kit tag that
   `MANIFEST.md` names. The setup checks this first.
-- A 64-bit x86 machine with Docker (Engine or Desktop) and the Compose plugin. The image is built for
-  `linux/amd64`.
-- The build runs offline from pinned inputs: Go modules, the website's packages in the pnpm store
-  (`pnpm install --frozen-lockfile` once) and the pnpm executable for the image
-  (see [README, "Building from source"](README.md#building-from-source)).
+- A 64-bit x86 machine with Docker (Engine or Desktop) and the Compose plugin. That is all: the image is built
+  for `linux/amd64`, and Go, Node.js and pnpm are needed only for development
+  ([README, "Building from source"](README.md#building-from-source)).
+- The image build itself is offline from three pinned inputs: the Go modules, the website's packages (pnpm store)
+  and the pnpm executable for the image. The setup prepares any that are missing: with Go, npm and pnpm on the
+  machine in the pinned versions it uses them, otherwise a throwaway container of the pinned `golang` or `node`
+  image, with network for that step only. Every input is checked against `go.sum` or `pnpm-lock.yaml`.
+  `--container-inputs` always uses the containers.
 
 ## Two modes
 
@@ -50,7 +53,7 @@ More on the proxy modes: [webmcp-kit/docs/ops/proxy-tls.md](webmcp-kit/docs/ops/
 | `docker` | checks that Docker and Docker Compose answer |
 | `settings` | asks for the address, provider, client ID, admin emails and TLS mode; writes `.env`, `deploy/compose.yaml` and, for `acme` and `own-cert`, `deploy/Caddyfile` |
 | `secrets` | asks for the client secret (`secrets/oidc_client_secret`) and generates the break-glass token (`secrets/admin_token`) |
-| `images` | builds `slipway:local` offline (in `local-oidc` mode also `slipway-devidp:local`) |
+| `images` | prepares the build inputs that are missing (above), then builds `slipway:local` offline (in `local-oidc` mode also `slipway-devidp:local`) |
 | `check` | runs `slipway check-config` in the image with the written settings; runs every time |
 | `start` | `docker compose up -d`, then waits until Slipway reports ready |
 
@@ -66,6 +69,7 @@ appears in `.env`.
 | `--redo <step>` | run one step again, e.g. `--redo settings` to change the address or the admins, `--redo secrets` to replace the client secret, `--redo images` after pulling new source |
 | `--reset` | remove `.env`, `secrets/`, the generated deploy files and the progress; the data volume stays |
 | `--yes` | ask nothing: values come from the environment under the names `.env` uses (for automation) |
+| `--container-inputs` | prepare the build inputs in containers of the pinned images even when Go, npm and pnpm are installed |
 
 ## After the setup
 

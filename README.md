@@ -256,8 +256,8 @@ period) and of content orphaned by a crash (at start and every 6 hours).
 
 ## Building from source
 
-Toolchains are installed by you from their official sources (download links and checksums are on each
-project's release page):
+Only development needs these toolchains; building and running the image needs just Docker (SETUP.md). Install
+them from their official sources (download links and checksums are on each project's release page):
 
 | Tool | Version |
 |---|---|
@@ -274,10 +274,11 @@ go mod download
 pnpm install --frozen-lockfile
 ```
 
-Then the image builds offline with the kit's task runner, which is what the setup script runs. It renders the
-Dockerfile from `webmcp-kit/docker/Dockerfile.tmpl` with `tasks.config.sh` into `.cache/docker/` and builds
-`slipway:local`; the pnpm executable for the image is taken from `.cache/docker/pnpm/` and checked against
-`pnpm-lock.yaml` (fetched once from registry.npmjs.org when missing):
+Then the image builds offline with the kit's task runner, which is what the setup script runs. It prepares the
+build inputs (Go vendor directory, pnpm store, the pnpm executable checked against `pnpm-lock.yaml`) with these
+tools when they are installed in the pinned versions, otherwise in throwaway containers of the pinned `golang` and
+`node` images (`-ContainerInputs` forces the containers). It renders the Dockerfile from
+`webmcp-kit/docker/Dockerfile.tmpl` with `tasks.config.sh` into `.cache/docker/` and builds `slipway:local`:
 
 ```powershell
 sh webmcp-kit/tooling/tasks.sh docker
