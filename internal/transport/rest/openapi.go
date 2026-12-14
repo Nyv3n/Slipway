@@ -62,6 +62,7 @@ var routeDocs = map[string]routeDoc{
 	"PUT /api/v1/projects/{project}/release-policy":                                 {"Set the project release policy", accessMaintainer},
 	"GET /api/v1/projects/{project}/audit":                                          {"The project's audit entries, newest first", accessReader},
 	"GET /api/v1/projects/{project}/members":                                        {"Members and pending invitations", accessReader},
+	"GET /api/v1/projects/{project}/member-candidates":                              {"Allow-listed people who can be added as members", accessMaintainer},
 	"POST /api/v1/projects/{project}/members":                                       {"Add a member by email (pending until first sign-in)", accessMaintainer},
 	"PATCH /api/v1/projects/{project}/members/{member}":                             {"Change a member's role", accessMaintainer},
 	"DELETE /api/v1/projects/{project}/members/{member}":                            {"Remove a member or invitation", accessMaintainer},

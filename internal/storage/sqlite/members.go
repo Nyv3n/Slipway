@@ -33,6 +33,26 @@ func (d *DB) Members(ctx context.Context, projectID int64, now time.Time) ([]dom
 	return out, err
 }
 
+// MemberCandidates lists people on the sign-in allow-list after the email after (exclusive), by email:
+// not members of the project, without an open invitation there, not disabled, and with query (lowercase,
+// may be empty) in their email or name. It returns at most limit people.
+func (d *DB) MemberCandidates(ctx context.Context, projectID int64, query, after string, limit int, now time.Time) ([]domain.MemberCandidate, error) {
+	var out []domain.MemberCandidate
+	err := scanRows(ctx, d.reader, func(r rowScanner) error {
+		var c domain.MemberCandidate
+		err := r.Scan(&c.Email, &c.Name)
+		out = append(out, c)
+		return err
+	}, `SELECT e.email, coalesce(a.name, '')
+	FROM allowlist_entry e LEFT JOIN account a ON a.email = e.email
+	WHERE e.email > ? AND a.disabled_at IS NULL
+	  AND (? = '' OR instr(lower(e.email), ?) > 0 OR instr(lower(coalesce(a.name, '')), ?) > 0)
+	  AND NOT EXISTS (SELECT 1 FROM project_member m WHERE m.project_id = ?
+	        AND (m.account_id = a.id OR m.email = e.email AND m.expires_at > ?))
+	ORDER BY e.email LIMIT ?`, after, query, query, query, projectID, ms(now), limit)
+	return out, err
+}
+
 const memberSelect = `SELECT m.id, m.project_id, coalesce(m.account_id, 0), coalesce(a.email, m.email), coalesce(a.name, ''),
 		m.role, a.disabled_at IS NOT NULL, m.added_by, m.added_at, m.expires_at
 	FROM project_member m LEFT JOIN account a ON a.id = m.account_id`

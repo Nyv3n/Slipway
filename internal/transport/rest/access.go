@@ -2,6 +2,7 @@ package rest
 
 import (
 	"net/http"
+	"strconv"
 	"time"
 
 	"slipway/internal/domain"
@@ -25,6 +26,12 @@ type MemberView struct {
 	AddedBy   string     `json:"added_by"`
 	AddedAt   time.Time  `json:"added_at"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+}
+
+// MemberCandidateView is a person who can be added as a member; name is empty before the first sign-in.
+type MemberCandidateView struct {
+	Email string `json:"email"`
+	Name  string `json:"name"`
 }
 
 // MemberInput adds a member; MemberPatchInput changes a role.
@@ -103,6 +110,30 @@ func (a *API) registerAccess() {
 			items[i] = memberView(m)
 		}
 		WriteJSON(w, http.StatusOK, ListView[MemberView]{Items: items})
+		return nil
+	})
+	a.HandleFunc("GET /api/v1/projects/{project}/member-candidates", func(w http.ResponseWriter, r *http.Request) error {
+		q := r.URL.Query()
+		in := service.CandidateQuery{Query: q.Get("q"), Cursor: q.Get("cursor"), Limit: 10}
+		if l := q.Get("limit"); l != "" {
+			n, err := strconv.Atoi(l)
+			if err != nil {
+				return domain.Invalid(domain.ProblemInvalidInput, "page.limit", "limit", l, "limit must be a number between 1 and 50, e.g. limit=10.")
+			}
+			in.Limit = n
+		}
+		page, err := svc.MemberCandidates(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project"), in)
+		if err != nil {
+			return err
+		}
+		out := ListView[MemberCandidateView]{Items: make([]MemberCandidateView, len(page.Items))}
+		for i, c := range page.Items {
+			out.Items[i] = MemberCandidateView(c)
+		}
+		if page.NextCursor != "" {
+			out.NextCursor = &page.NextCursor
+		}
+		WriteJSON(w, http.StatusOK, out)
 		return nil
 	})
 	a.HandleFunc("POST /api/v1/projects/{project}/members", func(w http.ResponseWriter, r *http.Request) error {

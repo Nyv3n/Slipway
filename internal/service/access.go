@@ -3,7 +3,11 @@ package service
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
+	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"slipway/internal/auth"
 	"slipway/internal/domain"
@@ -12,6 +16,8 @@ import (
 // AccessManagementStore persists members, deploy tokens and visibility.
 type AccessManagementStore interface {
 	Members(ctx context.Context, projectID int64, now time.Time) ([]domain.Member, error)
+	// MemberCandidates lists allow-listed people who are not members of the project, after an email.
+	MemberCandidates(ctx context.Context, projectID int64, query, after string, limit int, now time.Time) ([]domain.MemberCandidate, error)
 	// AddMember adds a member, or a pending invitation. The email must be on the sign-in allow-list
 	// unless allowSignIn adds it there (source member) in the same transaction.
 	AddMember(ctx context.Context, projectID int64, email string, role domain.Role, allowSignIn bool, now time.Time, audit domain.AuditEntry) (domain.Member, error)
@@ -50,6 +56,58 @@ func (s *Access) Members(ctx context.Context, p Principal, project string) ([]do
 		return nil, err
 	}
 	return s.store.Members(ctx, proj.ID, s.now().UTC())
+}
+
+// CandidateQuery is one page of the member candidate lookup: Query is part of an email or name (at most
+// 100 characters), Limit 1 to 50 and Cursor the page's opaque position from a previous page.
+type CandidateQuery struct {
+	Query  string
+	Limit  int
+	Cursor string
+}
+
+// CandidatePage is one page of candidates; NextCursor is empty on the last page.
+type CandidatePage struct {
+	Items      []domain.MemberCandidate
+	NextCursor string
+}
+
+// MemberCandidates looks up people on the sign-in allow-list whom a maintainer could add to the project:
+// not members, not invited, not disabled (maintainers; for the Add member form).
+func (s *Access) MemberCandidates(ctx context.Context, p Principal, project string, q CandidateQuery) (CandidatePage, error) {
+	proj, err := s.authz.Project(ctx, p, project, domain.ActManage)
+	if err != nil {
+		return CandidatePage{}, err
+	}
+	query := strings.ToLower(strings.TrimSpace(q.Query))
+	if utf8.RuneCountInString(query) > 100 {
+		return CandidatePage{}, domain.Invalid(domain.ProblemInvalidInput, "candidates.query", "q", q.Query,
+			"q is part of an email address or name, at most 100 characters; shorten it.")
+	}
+	limit := q.Limit
+	if limit < 1 || limit > 50 {
+		return CandidatePage{}, domain.Invalid(domain.ProblemInvalidInput, "page.limit", "limit", strconv.Itoa(q.Limit),
+			"limit must be a number between 1 and 50, e.g. limit=10.")
+	}
+	after := ""
+	if q.Cursor != "" {
+		b, err := base64.RawURLEncoding.DecodeString(q.Cursor)
+		if err != nil || len(b) == 0 || len(b) > 254 || !utf8.Valid(b) {
+			return CandidatePage{}, domain.Invalid(domain.ProblemInvalidInput, "page.cursor", "cursor", q.Cursor,
+				"cursor must be the next_cursor of a previous page; leave it out for the first page.")
+		}
+		after = string(b)
+	}
+	items, err := s.store.MemberCandidates(ctx, proj.ID, query, after, limit+1, s.now().UTC())
+	if err != nil {
+		return CandidatePage{}, err
+	}
+	page := CandidatePage{Items: items}
+	if len(items) > limit {
+		page.Items = items[:limit]
+		page.NextCursor = base64.RawURLEncoding.EncodeToString([]byte(items[limit-1].Email))
+	}
+	return page, nil
 }
 
 // AddMember adds a person by email, pending until their first sign-in if needed (maintainers).

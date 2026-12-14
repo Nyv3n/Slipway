@@ -16,6 +16,13 @@ type Member struct {
 	ExpiresAt time.Time // pending invitations only
 }
 
+// MemberCandidate is a person on the sign-in allow-list who could be added to a project: the name is
+// empty until their first sign-in.
+type MemberCandidate struct {
+	Email string
+	Name  string
+}
+
 // Pending reports whether the membership waits for the person's first sign-in.
 func (m Member) Pending() bool { return m.AccountID == 0 }
 
