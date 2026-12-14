@@ -18,6 +18,7 @@ import (
 	"github.com/Nyv3n/webmcp-kit/auth/token"
 	"github.com/Nyv3n/webmcp-kit/httpx"
 	"github.com/Nyv3n/webmcp-kit/mcpx"
+	"github.com/Nyv3n/webmcp-kit/webassets"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"slipway/internal/domain"
@@ -57,6 +58,9 @@ type Deps struct {
 	PublicBaseURL string
 	// Kit is the kit's sign-in, session, allow-list, CSRF and OAuth stack; Root mounts it.
 	Kit Kit
+	// Favicon serves the tab icon (webassets.FaviconHandler of the logo) at GET /favicon.svg and
+	// /favicon.ico, both public through httpx.KitPublic(); nil leaves them to the website handler.
+	Favicon http.Handler
 }
 
 // Kit is the webmcp-kit stack built by internal/app.
@@ -214,6 +218,10 @@ func Root(d Deps, api *API, mcpServer *sdk.Server, web http.Handler) (http.Handl
 	}))
 	if d.DownloadLinks != nil {
 		httpx.Handle(mux, "GET /dl/{token}", api.DownloadLinkHandler())
+	}
+	if d.Favicon != nil {
+		httpx.Handle(mux, "GET "+webassets.FaviconPath, d.Favicon)
+		httpx.Handle(mux, "GET "+webassets.FaviconICOPath, d.Favicon)
 	}
 	httpx.Handle(mux, "/", web)
 

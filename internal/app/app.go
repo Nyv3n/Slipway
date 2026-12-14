@@ -27,6 +27,7 @@ import (
 	"github.com/Nyv3n/webmcp-kit/egress"
 	"github.com/Nyv3n/webmcp-kit/httpx"
 	"github.com/Nyv3n/webmcp-kit/templates"
+	"github.com/Nyv3n/webmcp-kit/webassets"
 
 	"slipway/internal/auth"
 	"slipway/internal/config"
@@ -191,6 +192,10 @@ func build(ctx context.Context, cfg config.Config, log *slog.Logger, opt Options
 	mcp.RegisterLifecycleTools(mcpServer, mcpDeps)
 	mcp.RegisterReleaseTools(mcpServer, mcpDeps)
 	mcp.RegisterPrompts(mcpServer)
+	deps.Favicon, err = webassets.FaviconHandler(web.Brand.Logo)
+	if err != nil {
+		return nil, fmt.Errorf("tab icon: %w", err)
+	}
 	handler, routes := rest.Root(deps, api, mcpServer.SDK(), web.Handler(opt.WebFS))
 	sw := sweeper.New(log)
 	sw.Register(sweeper.UploadsJob(db, blobs, opt.Now, log))

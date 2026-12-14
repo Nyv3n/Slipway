@@ -1,11 +1,7 @@
 /// <reference types="vitest/config" />
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { svelteTesting } from '@testing-library/svelte/vite';
-// @ts-expect-error -- @types/node is not installed; readFileSync is the one Node function used here.
-import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
-import { logo } from './src/brand';
-import { accentPair, faviconHref } from './src/lib/favicon';
 
 // In production the Go server serves the kit's theme.js at a hashed /_kit/ path and rewrites index.html;
 // the dev server serves the package's file at the plain path instead.
@@ -20,21 +16,8 @@ const kitThemeScript: Plugin = {
   },
 };
 
-// The favicon is the logo entry in the kit's accent colour, written into index.html at build and dev time.
-const favicon: Plugin = {
-  name: 'slipway-favicon',
-  transformIndexHtml(html) {
-    const tokens = readFileSync(new URL('../webmcp-kit/web/styles/tokens.css', import.meta.url), 'utf8') as string;
-    const [light, dark] = accentPair(tokens);
-    return html.replace(
-      '<!-- favicon -->',
-      `<link rel="icon" type="image/svg+xml" href="${faviconHref(logo, light, dark)}" />`,
-    );
-  },
-};
-
 export default defineConfig({
-  plugins: [svelte(), svelteTesting(), kitThemeScript, favicon],
+  plugins: [svelte(), svelteTesting(), kitThemeScript],
   build: {
     outDir: 'dist',
     emptyOutDir: true,
@@ -45,6 +28,8 @@ export default defineConfig({
     host: '127.0.0.1',
     proxy: {
       '/api': 'http://127.0.0.1:8484',
+      // The kit's tab icon, drawn by the Go server from the logo (webassets.FaviconHandler).
+      '/favicon.svg': 'http://127.0.0.1:8484',
     },
   },
   test: {

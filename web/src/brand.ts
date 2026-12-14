@@ -1,5 +1,5 @@
-// Slipway's name and logo: a package cube in the kit's icon style (24 x 24, outline). The shell draws it
-// and the favicon in index.html is the same drawing.
+// Slipway's name and logo: a package cube in the kit's icon style (24 x 24, outline). The shell draws it;
+// the Go server draws the same entry (internal/transport/web.Brand) as the tab icon.
 import type { IconEntry } from '@webmcp-kit/ui';
 
 export const productName = 'Slipway';
