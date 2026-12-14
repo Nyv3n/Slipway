@@ -1,5 +1,17 @@
 <script lang="ts">
-  import { Badge, Breadcrumb, Button, CopyButton, Empty, Icon, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
+  import {
+    Badge,
+    Breadcrumb,
+    Button,
+    CopyButton,
+    Empty,
+    Icon,
+    PageHead,
+    Skeleton,
+    Status,
+    Tag,
+    Time,
+  } from '@webmcp-kit/ui';
   import { untrack } from 'svelte';
   import { openHelper } from '../lib/helper';
   import {
@@ -78,31 +90,31 @@
   <Skeleton kind="rows" count={3} label="Loading version…" />
   <Skeleton kind="text" count={5} label="Loading changelog…" />
 {:else}
-  <header class="band">
-    <div class="stack-sm grow">
-      <div class="row-lg">
-        <h1 class="mono">{v.version}</h1>
-        <Badge tone={v.channel} icon="tag">{v.channel}</Badge>
-        {#if v.state === 'yanked'}<Tag icon="eye-off" title="Hidden from listings by default">yanked</Tag>{/if}
-      </div>
-      <div class="bar" aria-hidden="true"></div>
-      <p class="muted meta">
-        Published <Time iso={v.published_at} /> by
-        <strong title={v.published_by}>{actorLabel(v.published_by)}</strong>
-        {#if v.source}
-          <span class="nowrap">
-            · <Icon name="git-commit-horizontal" /> Built from
-            <code title={v.source.commit}>{v.source.commit.slice(0, 7)}</code>
+  <PageHead title={v.version} mono>
+    {#snippet badges()}
+      <Badge tone={v!.channel} icon="tag">{v!.channel}</Badge>
+      {#if v!.state === 'yanked'}<Tag icon="eye-off" title="Hidden from listings by default">yanked</Tag>{/if}
+    {/snippet}
+    {#snippet lead()}
+      <span class="row">
+        <span>
+          Published <Time iso={v!.published_at} /> by
+          <strong title={v!.published_by}>{actorLabel(v!.published_by)}</strong>
+        </span>
+        {#if v!.source}
+          <span class="row nowrap">
+            <Icon name="git-commit-horizontal" /> Built from
+            <code title={v!.source.commit}>{v!.source.commit.slice(0, 7)}</code>
+            <CopyButton label="Copy commit" title="Copy the full commit id" text={v!.source.commit} />
           </span>
-          <CopyButton label="Copy commit" title="Copy the full commit id" text={v.source.commit} />
-          {#if v.source.dirty}<Tag icon="triangle-alert" title="The build included changes that were not committed">
+          {#if v!.source.dirty}<Tag icon="triangle-alert" title="The build included changes that were not committed">
               with uncommitted changes
             </Tag>{/if}
         {/if}
-      </p>
-    </div>
-    {#if primary}
-      <div class="main-actions" role="group" aria-label="Main file">
+      </span>
+    {/snippet}
+    {#snippet actions()}
+      {#if primary}
         <Button
           icon="download"
           variant="primary"
@@ -119,9 +131,9 @@
         >
           Copy file
         </Button>
-      </div>
-    {/if}
-  </header>
+      {/if}
+    {/snippet}
+  </PageHead>
 
   <section class="stack" aria-labelledby="changelog-heading">
     <div class="section-head">
@@ -209,48 +221,7 @@
 {/if}
 
 <style>
-  .band {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: var(--space-4);
-    padding: var(--space-5);
-    border-radius: var(--radius-lg);
-    background: var(--sunken);
-  }
-  h1 {
-    font-size: var(--text-3xl);
-    overflow-wrap: anywhere;
-  }
-  .bar {
-    width: 48px;
-    height: 3px;
-    border-radius: var(--radius-pill);
-    background: var(--gradient-brand);
-  }
-  .meta {
-    line-height: 2;
-  }
-  .meta :global(.btn),
-  .meta :global(.tag) {
-    vertical-align: middle;
-  }
-  .main-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
   .fname {
     overflow-wrap: anywhere;
-  }
-  @media (max-width: 639.98px) {
-    .band {
-      padding: var(--space-4);
-    }
-    .main-actions {
-      flex: 1 1 100%;
-      flex-direction: column;
-    }
   }
 </style>
