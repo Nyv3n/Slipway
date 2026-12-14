@@ -13,7 +13,9 @@ import (
 type ProjectStore interface {
 	CreateProject(ctx context.Context, p domain.Project, creator int64, audit domain.AuditEntry) (domain.Project, error)
 	ProjectByName(ctx context.Context, name string) (domain.Project, bool, error)
-	ListProjects(ctx context.Context, includeTrashed bool, scope domain.ReadScope) ([]domain.ProjectSummary, error)
+	ListProjectsPage(ctx context.Context, scope domain.ReadScope, f domain.ProjectFilter) ([]domain.ProjectListItem, error)
+	Pin(ctx context.Context, account, project int64, scope domain.ReadScope, now int64) error
+	Unpin(ctx context.Context, account, project int64) error
 	ProjectSummary(ctx context.Context, p domain.Project) (domain.ProjectSummary, error)
 }
 

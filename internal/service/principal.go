@@ -104,6 +104,20 @@ func (p Principal) RequireSignedIn() error {
 	return nil
 }
 
+// RequirePerson returns an error unless p is a person signed in on the website: agents, deploy
+// tokens and the admin token are refused (pins are a personal website view).
+func (p Principal) RequirePerson() error {
+	switch p.Kind {
+	case PersonPrincipal:
+		return nil
+	case Anonymous:
+		return errSignIn
+	}
+	e := domain.Forbidden("Only a person signed in on the website can do this; agents and tokens cannot.")
+	e.Rule = domain.RuleAccessPerson
+	return e
+}
+
 var errSignIn = domain.Unauthorized("Sign in on the website, or send an agent, deploy or admin token.")
 
 // RequireAdmin returns a forbidden/unauthorized error unless p is an admin.

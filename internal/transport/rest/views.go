@@ -26,6 +26,34 @@ type ProjectView struct {
 	LatestPre     map[string]*VersionRefView `json:"latest_prerelease,omitempty"`
 }
 
+// ProjectListItemView is a project of the list: the project view plus its latest release time and,
+// for signed-in people, whether they pinned it.
+type ProjectListItemView struct {
+	ProjectView
+	ReleasedAt *time.Time `json:"released_at"`
+	Pinned     *bool      `json:"pinned,omitempty"`
+}
+
+// ProjectListViewOf converts a page of the project list.
+func ProjectListViewOf(page service.ProjectPage) ListView[ProjectListItemView] {
+	items := make([]ProjectListItemView, len(page.Items))
+	for i, it := range page.Items {
+		items[i] = ProjectListItemView{ProjectView: ProjectViewOf(it.ProjectSummary)}
+		if it.ReleasedAt != nil {
+			t := time.UnixMilli(*it.ReleasedAt).UTC()
+			items[i].ReleasedAt = &t
+		}
+		if page.Pins {
+			items[i].Pinned = &page.Items[i].Pinned
+		}
+	}
+	out := ListView[ProjectListItemView]{Items: items}
+	if page.NextCursor != "" {
+		out.NextCursor = &page.NextCursor
+	}
+	return out
+}
+
 // VersionRefView is a short version reference.
 type VersionRefView struct {
 	Version     string    `json:"version"`
