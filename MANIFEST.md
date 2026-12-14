@@ -53,6 +53,8 @@ workspace (`pnpm-workspace.yaml`) holds `web` and the kit's `webmcp-kit/web`; bo
 | svelte-check | 4.7.8 | `sha512-laZ49GFHZ3b0z2PWinJWL0syehc/PTR8aHaUaTiBkWJ+4Y38nhxjmXsSz7CbGa3VdKopViVbrBH3bGNqIAI0bQ==` | Svelte type and a11y checks | 2026-12-07 |
 | vitest | 5.1.2 | `sha512-VIa2wXV208WraXUbzH+dQUrGcFpPuaiRA8HlhXS8R6/sy9cynw6OMqGj8fmAlH1hot7huTCtWUE14+FdXU3eLw==` | tests | 2026-12-07 |
 | jsdom | 31.0.1 | `sha512-CbhJL8ZQg3eKswxSZth4QO9tW0jPIhmR0vtSXQSbKSfWbwIT6hoRc17wdHIVTQ43KI0mdV5iTJr3281IDgVZ5g==` | DOM for tests | 2026-12-07 |
+| prettier | 3.10.2 | `sha512-VQGIFOC0JNYLvfT57+Tre9wvgpc1Njx0JcnTDwRD6IFQGPTfPMghvi2A7gSwa/I0emKTK4KpBIN4mWYHyCDNDQ==` | web formatter of the kit's `fmt` target (the kit pins this version); MIT; GHSA-4cm8-f57v-mqm6 and GHSA-9hxv-gfx2-vh6m do not affect 3.10.2; owner-approved 2026-12-14 | 2026-12-13 |
+| prettier-plugin-svelte | 4.2.0 | `sha512-VgUFSR6+7/KLloVSIgKMwY/9OFxaixY/xsOBUCP95ZKaxSa6JBtLKzq6L1L/Tw6Jc1C7K+op7D1Yu5qD+YdPHA==` | Svelte 5 support for Prettier, maintained by the Svelte core team; MIT; no advisories; owner-approved 2026-12-14 | 2026-12-13 |
 | @testing-library/svelte | 5.2.6 | `sha512-1Y8cEg/BtV4J6g9irkY0ksz+ueDFYLiikjTLiqvQPkOUeDzR4gg2zECBf8yrOrCy3e2TAOYMcaysFa0bQMyk1w==` | component tests | 2026-12-07 |
 
 ## 5. Container images (by digest)
