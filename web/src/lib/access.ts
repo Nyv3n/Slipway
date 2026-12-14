@@ -37,6 +37,19 @@ const enc = encodeURIComponent;
 
 export const membersPath = (project: string) => `/projects/${enc(project)}/members`;
 export const memberPath = (project: string, id: number) => `${membersPath(project)}/${id}`;
+
+/** memberCandidatesPath is one page of allow-listed people who can be added to the project (maintainers). */
+export function memberCandidatesPath(project: string, query: string, limit: number, cursor: string | null): string {
+  const q = new URLSearchParams({ q: query, limit: String(limit) });
+  if (cursor) q.set('cursor', cursor);
+  return `/projects/${enc(project)}/member-candidates?${q.toString()}`;
+}
+
+/** MemberCandidate is a person on the allow-list who is not a member yet; name is empty before the first sign-in. */
+export interface MemberCandidate {
+  email: string;
+  name: string;
+}
 export const deployTokensPath = (project: string) => `/projects/${enc(project)}/deploy-tokens`;
 export const deployTokenPath = (project: string, id: number) => `${deployTokensPath(project)}/${id}`;
 

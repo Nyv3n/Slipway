@@ -1,9 +1,29 @@
 <script lang="ts">
-  import { Button, Dialog, Empty, Field, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
+  import {
+    Button,
+    Combobox,
+    Dialog,
+    Empty,
+    Field,
+    Skeleton,
+    Status,
+    Tag,
+    Time,
+    type ComboboxSearch,
+  } from '@webmcp-kit/ui';
   // Project members and invitations. Maintainers add people by email, change roles and
   // remove them; everyone who reads the project sees the list.
   import type { Role } from '../lib/account';
-  import { isLastMaintainer, memberPath, membersPath, sortMembers, validEmail, type Member } from '../lib/access';
+  import {
+    isLastMaintainer,
+    memberCandidatesPath,
+    memberPath,
+    membersPath,
+    sortMembers,
+    validEmail,
+    type Member,
+    type MemberCandidate,
+  } from '../lib/access';
   import { actorLabel } from '../lib/browse';
   import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
   import { api, session } from '../lib/session.svelte';
@@ -21,6 +41,18 @@
   let adding = $state(false);
 
   const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+  // Suggestions while typing: allow-listed people who are not members of this project yet. The field keeps
+  // any typed address too (admins may add someone who is not on the list yet).
+  const searchCandidates: ComboboxSearch = async (query, cursor, { limit }) => {
+    const page = await api.get<{ items: MemberCandidate[]; next_cursor: string | null }>(
+      memberCandidatesPath(project, query, limit, cursor),
+    );
+    return {
+      items: page.items.map((c) => ({ value: c.email, label: c.email, detail: c.name || undefined })),
+      next_cursor: page.next_cursor,
+    };
+  };
 
   async function load() {
     try {
@@ -184,16 +216,15 @@
     <form id="add-member" class="stack" onsubmit={add} novalidate>
       <Field label="Email" error={emailError}>
         {#snippet children({ id, describedby, invalid })}
-          <input
+          <Combobox
             {id}
-            class="input"
-            type="email"
-            bind:value={email}
-            placeholder="name@example.com"
-            required
+            {describedby}
+            {invalid}
+            search={searchCandidates}
+            bind:query={email}
+            placeholder="Name or email"
+            emptyText="No one else on the allow-list matches."
             disabled={busy}
-            aria-describedby={describedby}
-            aria-invalid={invalid}
           />
         {/snippet}
       </Field>
