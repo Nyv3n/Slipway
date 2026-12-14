@@ -9,7 +9,7 @@ its own commit.
 
 | Artefact | Pin | Commit | Source | Reason |
 |---|---|---|---|---|
-| webmcp-kit | `v1.2.0` | `b229a7a8e124dd96b1c1cf5568f39a8318394564` | https://github.com/Nyv3n/webmcp-kit | shared design package, server and auth foundation of Slipway and its sibling apps; adds no third-party artefact beyond the rows below |
+| webmcp-kit | `v1.2.1` | `f77f77c4e48924361f2157dd2bd240c0ab12f778` | https://github.com/Nyv3n/webmcp-kit | shared design package, server and auth foundation of Slipway and its sibling apps; adds no third-party artefact beyond the rows below |
 
 ## 2. Toolchains (installed by the owner)
 
