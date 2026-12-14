@@ -144,24 +144,22 @@
   {/snippet}
 </PageHead>
 
-<div class="picker">
-  <Field label="Project" help="Choosing a project shows its rules and the guide its agents get.">
-    {#snippet children({ id, describedby })}
-      <select
-        {id}
-        class="input"
-        aria-describedby={describedby}
-        value={project}
-        onchange={(e) => chooseProject(e.currentTarget.value)}
-      >
-        <option value="">— none (default and global rules) —</option>
-        {#each projects as p (p.name)}
-          <option value={p.name}>{p.display_name} ({p.name})</option>
-        {/each}
-      </select>
-    {/snippet}
-  </Field>
-</div>
+<Field label="Project" help="Choosing a project shows its rules and the guide its agents get.">
+  {#snippet children({ id, describedby })}
+    <select
+      {id}
+      class="input"
+      aria-describedby={describedby}
+      value={project}
+      onchange={(e) => chooseProject(e.currentTarget.value)}
+    >
+      <option value="">— none (default and global rules) —</option>
+      {#each projects as p (p.name)}
+        <option value={p.name}>{p.display_name} ({p.name})</option>
+      {/each}
+    </select>
+  {/snippet}
+</Field>
 
 {#if loadError}<Status>{loadError}</Status>{/if}
 
@@ -283,9 +281,6 @@
 </div>
 
 <style>
-  .picker {
-    max-width: 28rem;
-  }
   h3 .muted {
     font-weight: 400;
     font-size: var(--text-md);
