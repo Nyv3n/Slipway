@@ -40,17 +40,20 @@
   );
 
   // AppShell titles signed-in pages from their h1 (also one that appears after loading); the sign-in
-  // page is outside the shell.
+  // page is outside the shell, and a page still loading the session keeps the product name.
+  const loading = $derived(session.loading && !session.signedIn);
+  const showSignIn = $derived(!loading && (!session.signedIn || !session.me));
   $effect(() => {
-    if (!session.signedIn) document.title = `Sign in · ${productName}`;
+    if (showSignIn) document.title = `Sign in · ${productName}`;
+    else if (loading) document.title = productName;
   });
 
   void loadSession();
 </script>
 
-{#if session.loading && !session.signedIn}
+{#if loading}
   <main class="app-main"><Skeleton kind="cards" count={3} /></main>
-{:else if !session.signedIn || !session.me}
+{:else if showSignIn}
   <SignIn />
 {:else}
   <AppShell

@@ -10,7 +10,7 @@
 {#if session.me}
   {@const me = session.me}
   <PageHead title={me.name || me.email}>
-    {#snippet badges()}{#if session.admin}<Badge tone="accent" icon="shield">administrator</Badge>{/if}{/snippet}
+    {#snippet badges()}{#if session.admin}<Badge tone="accent" icon="shield">Admin</Badge>{/if}{/snippet}
     {#snippet lead()}{me.email}{/snippet}
   </PageHead>
 
