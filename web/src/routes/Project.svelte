@@ -157,7 +157,7 @@
   <Skeleton kind="text" count={3} label="Loading project…" />
   <Skeleton kind="rows" count={6} label="Loading versions…" />
 {:else}
-  <PageHead title={project.display_name}>
+  <PageHead title={project.display_name} back={{ href: href(), label: 'Projects' }}>
     {#snippet lead()}
       {#if project?.description}{project.description}{:else}<span class="mono">{name}</span>{/if}
     {/snippet}

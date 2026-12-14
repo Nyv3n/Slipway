@@ -90,7 +90,7 @@
   <Skeleton kind="rows" count={3} label="Loading version…" />
   <Skeleton kind="text" count={5} label="Loading changelog…" />
 {:else}
-  <PageHead title={v.version} mono>
+  <PageHead title={v.version} mono back={{ href: href('projects', project), label: project }}>
     {#snippet badges()}
       <Badge tone={v!.channel} icon="tag">{v!.channel}</Badge>
       {#if v!.state === 'yanked'}<Tag icon="eye-off" title="Hidden from listings by default">yanked</Tag>{/if}
