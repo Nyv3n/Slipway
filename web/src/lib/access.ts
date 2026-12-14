@@ -33,23 +33,12 @@ export interface NewDeployToken extends DeployToken {
   token: string;
 }
 
-export interface AuditEntry {
-  id: number;
-  at: string;
-  actor: string;
-  action: string;
-  target: string;
-  details: Record<string, unknown>;
-}
-
 const enc = encodeURIComponent;
 
 export const membersPath = (project: string) => `/projects/${enc(project)}/members`;
 export const memberPath = (project: string, id: number) => `${membersPath(project)}/${id}`;
 export const deployTokensPath = (project: string) => `/projects/${enc(project)}/deploy-tokens`;
 export const deployTokenPath = (project: string, id: number) => `${deployTokensPath(project)}/${id}`;
-export const projectAuditPath = (project: string, cursor: string | null = null, limit = 20) =>
-  `/projects/${enc(project)}/audit?limit=${limit}` + (cursor ? `&cursor=${enc(cursor)}` : '');
 
 /** activeMaintainers counts maintainers who can act (not pending, not disabled). */
 export function activeMaintainers(members: readonly Member[]): number {

@@ -45,7 +45,7 @@ func TrashViewOf(t domain.Trash) TrashView {
 	return v
 }
 
-// AuditView is an audit log entry.
+// AuditView is an audit log entry, shaped like the kit's audit entries (the kit AuditTable reads it).
 type AuditView struct {
 	ID      int64          `json:"id"`
 	At      time.Time      `json:"at"`
@@ -53,7 +53,7 @@ type AuditView struct {
 	Action  string         `json:"action"`
 	Target  string         `json:"target"`
 	Outcome string         `json:"outcome"`
-	Details map[string]any `json:"details"`
+	Detail  map[string]any `json:"detail"`
 }
 
 func (a *API) registerLifecycle() {
@@ -163,9 +163,9 @@ func (a *API) registerLifecycle() {
 func writeAuditPage(w http.ResponseWriter, page service.AuditPage) {
 	out := ListView[AuditView]{Items: make([]AuditView, len(page.Items))}
 	for i, e := range page.Items {
-		out.Items[i] = AuditView{ID: e.ID, At: e.At, Actor: e.Actor, Action: e.Action, Target: e.Target, Outcome: e.Outcome, Details: e.Details}
-		if out.Items[i].Details == nil {
-			out.Items[i].Details = map[string]any{}
+		out.Items[i] = AuditView{ID: e.ID, At: e.At, Actor: e.Actor, Action: e.Action, Target: e.Target, Outcome: e.Outcome, Detail: e.Details}
+		if out.Items[i].Detail == nil {
+			out.Items[i].Detail = map[string]any{}
 		}
 	}
 	if page.NextBefore > 0 {
