@@ -111,7 +111,7 @@
     {:else if route.name === 'device'}
       <Device />
     {:else if route.name === 'account'}
-      <Account />
+      <Account tab={current.query.get('tab') ?? ''} />
     {:else}
       <PageHead title="Page not found" />
       <Empty>
