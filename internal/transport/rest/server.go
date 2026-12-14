@@ -209,7 +209,6 @@ func Root(d Deps, api *API, mcpServer *sdk.Server, web http.Handler) (http.Handl
 	k.OAuth.API(mux, oauthCaller)
 	base := strings.TrimSuffix(d.PublicBaseURL, "/")
 	httpx.Handle(mux, mcpPath, mcpx.Handler(func(*http.Request, any) *sdk.Server { return mcpServer }, mcpx.Options{
-		ResourcePath:        mcpPath,
 		ResourceMetadataURL: base + "/.well-known/oauth-protected-resource" + mcpPath,
 		Verify:              handlers.MCPVerify,
 	}))
