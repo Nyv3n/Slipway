@@ -335,45 +335,48 @@
   </Dialog>
 {:else if form}
   {@const f = form}
-  <form class="panel stack" onsubmit={save} aria-label="Edit listener">
-    <h2>Edit {f.name}</h2>
-    {@render basicFields(f, false)}
-    {#if f.kind === 'discord'}
-      <div class="form-grid">
-        <Field label="Attach the jar up to (MiB)">
-          {#snippet children({ id })}<input
-              {id}
-              class="input"
-              type="number"
-              bind:value={f.attachmentMiB}
-              min="0"
-              max="500"
-              step="0.5"
-            />{/snippet}
-        </Field>
-        <Field label="Public base URL for links (optional)">
-          {#snippet children({ id })}<input
-              {id}
-              class="input"
-              bind:value={f.publicBaseURL}
-              type="url"
-              placeholder="https://slipway.example.com"
-            />{/snippet}
-        </Field>
-      </div>
-      <DiscordFormat form={f} bind:format={f.format} />
-    {/if}
-    <label class="check">
-      <input type="checkbox" bind:checked={f.enabled} />
-      Enabled
-    </label>
+  <Dialog open title="Edit {f.name}" onclose={() => (form = null)}>
+    <form id="edit-listener" class="stack" onsubmit={save}>
+      {@render basicFields(f, false)}
+      {#if f.kind === 'discord'}
+        <div class="form-grid">
+          <Field label="Attach the jar up to (MiB)">
+            {#snippet children({ id })}<input
+                {id}
+                class="input"
+                type="number"
+                bind:value={f.attachmentMiB}
+                min="0"
+                max="500"
+                step="0.5"
+              />{/snippet}
+          </Field>
+          <Field label="Public base URL for links (optional)">
+            {#snippet children({ id })}<input
+                {id}
+                class="input"
+                bind:value={f.publicBaseURL}
+                type="url"
+                placeholder="https://slipway.example.com"
+              />{/snippet}
+          </Field>
+        </div>
+        <DiscordFormat form={f} bind:format={f.format} />
+      {/if}
+      <label class="check">
+        <input type="checkbox" bind:checked={f.enabled} />
+        Enabled
+      </label>
 
-    {#if formError}<Status>{formError}</Status>{/if}
-    <div class="form-actions">
+      {#if formError}<Status>{formError}</Status>{/if}
+    </form>
+    {#snippet actions()}
       <Button icon="x" onclick={() => (form = null)} disabled={saving}>Cancel</Button>
-      <Button icon="check" variant="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
-    </div>
-  </form>
+      <Button icon="check" variant="primary" type="submit" form="edit-listener" disabled={saving}>
+        {saving ? 'Saving…' : 'Save'}
+      </Button>
+    {/snippet}
+  </Dialog>
 {/if}
 
 {#if !loaded}

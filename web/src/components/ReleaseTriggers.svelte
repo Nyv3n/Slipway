@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, Field, Skeleton, Status, Tag } from '@webmcp-kit/ui';
+  import { Button, Dialog, Field, Skeleton, Status, Tag } from '@webmcp-kit/ui';
   // The shared release trigger catalog: authors and usage; edit and delete custom ones.
   import { actorLabel } from '../lib/browse';
   import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
@@ -71,7 +71,7 @@
             <code>{t.name}</code>
             <Tag>{t.builtin ? 'built-in' : `added by ${actorLabel(t.created_by)}`}</Tag>
             <span class="muted grow">{t.used_by.length ? `used by ${t.used_by.join(', ')}` : 'not used'}</span>
-            {#if !t.builtin && editing?.name !== t.name}
+            {#if !t.builtin}
               <Button
                 icon="pencil"
                 size="sm"
@@ -92,23 +92,7 @@
               </Button>
             {/if}
           </div>
-          {#if editing?.name === t.name}
-            {@const e = editing}
-            <form class="form-inline" onsubmit={save} aria-label={`Edit ${t.name}`}>
-              <Field label="Description">
-                {#snippet children({ id })}<input
-                    {id}
-                    class="input"
-                    maxlength="200"
-                    bind:value={e.description}
-                  />{/snippet}
-              </Field>
-              <Button icon="x" onclick={() => (editing = null)} disabled={busy}>Cancel</Button>
-              <Button icon="check" variant="primary" type="submit" disabled={busy}>Save</Button>
-            </form>
-          {:else}
-            <p>{t.description}</p>
-          {/if}
+          <p>{t.description}</p>
         </li>
       {/each}
     </ul>
@@ -116,3 +100,19 @@
     <Skeleton kind="rows" count={3} label="Loading release triggers…" />
   {/if}
 </section>
+
+{#if editing}
+  {@const e = editing}
+  <Dialog open title="Edit {e.name}" size="sm" onclose={() => (editing = null)}>
+    <form id="edit-trigger" class="stack" onsubmit={save}>
+      <Field label="Description">
+        {#snippet children({ id })}<input {id} class="input" maxlength="200" bind:value={e.description} />{/snippet}
+      </Field>
+      {#if error}<Status>{error}</Status>{/if}
+    </form>
+    {#snippet actions()}
+      <Button icon="x" onclick={() => (editing = null)} disabled={busy}>Cancel</Button>
+      <Button icon="check" variant="primary" type="submit" form="edit-trigger" disabled={busy}>Save</Button>
+    {/snippet}
+  </Dialog>
+{/if}
