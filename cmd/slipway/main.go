@@ -29,8 +29,8 @@ import (
 	webui "slipway/web"
 )
 
-// version is set at build time: -ldflags "-X main.version=1.2.3".
-var version = "dev"
+// version is the release; builds may set it with -ldflags "-X main.version=<version>".
+var version = "3.0.0"
 
 const (
 	defaultMemoryLimit = 96 << 20

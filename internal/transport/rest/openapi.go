@@ -170,7 +170,7 @@ func (a *API) openAPIDocument() []byte {
 		}
 		doc := map[string]any{
 			"openapi": "3.1.0",
-			"info": map[string]any{"title": "Slipway REST API", "version": "2.0.0",
+			"info": map[string]any{"title": "Slipway REST API", "version": "3.0.0",
 				"description": "Publishes, versions and indexes artifacts with changelogs. Errors are RFC 9457 problem documents."},
 			"servers": []any{map[string]any{"url": "/api/v1"}},
 			"paths":   paths,
