@@ -16,6 +16,7 @@ const (
 	accessUpload        = "upload"        // upload token in the ?t= query parameter
 	accessAuthenticated = "authenticated" // any caller; results limited to the projects it may read
 	accessSignedIn      = "signed-in"     // a signed-in person
+	accessPerson        = "person"        // a person's website session only; agents and tokens refused
 	accessReader        = "reader"        // anyone who may read the project
 	accessPublisher     = "publisher"     // maintainers, and 'publish' deploy tokens of the project
 	accessMaintainer    = "maintainer"    // maintainers of the project and admins
@@ -39,7 +40,9 @@ var routeDocs = map[string]routeDoc{
 	"POST /api/v1/preview/version":   {"Validate a version and check whether it exists", accessAuthenticated},
 	"POST /api/v1/preview/changelog": {"Validate and render a changelog without publishing", accessAuthenticated},
 
-	"GET /api/v1/projects":                                                          {"List the projects you may read with latest release and pre-releases", accessAuthenticated},
+	"GET /api/v1/projects":                                                          {"List the projects you may read, searched, filtered, sorted and paged, with latest release and pre-releases", accessAuthenticated},
+	"PUT /api/v1/projects/{project}/pin":                                            {"Pin a project to the top of your own project list", accessPerson},
+	"DELETE /api/v1/projects/{project}/pin":                                         {"Unpin a project", accessPerson},
 	"POST /api/v1/projects":                                                         {"Handshake: register a project; you become its maintainer", accessSignedIn},
 	"GET /api/v1/projects/{project}":                                                {"Project detail", accessReader},
 	"PATCH /api/v1/projects/{project}":                                              {"Change display name or description (admin) or visibility (maintainer)", accessMaintainer},
@@ -117,6 +120,29 @@ var routeDocs = map[string]routeDoc{
 
 var pathParam = regexp.MustCompile(`\{([a-z]+)\}`)
 
+// queryParams documents the query parameters of routes that take them.
+var queryParams = map[string][]any{
+	"GET /api/v1/projects": {
+		queryParam("q", "string", "Text in the name, display name or description; any ASCII case, matched literally; at most 100 characters. Example: arena"),
+		queryEnum("visibility", "Only projects with this visibility.", "internal", "private"),
+		queryParam("mine", "boolean", "true: only projects where your person has a role (people and agents)."),
+		queryParam("prerelease", "boolean", "true: only projects whose newest version is a pre-release newer than the latest release."),
+		queryEnum("sort", "Order; default released (latest release first, unreleased projects last, newest created first).", "released", "name", "created"),
+		queryEnum("pinned", "Signed-in people only. only: your pins in pin order (at most 50, unpaged); exclude: everything else.", "only", "exclude"),
+		queryParam("limit", "integer", "Page size 1-100; default 30."),
+		queryParam("cursor", "string", "next_cursor of the previous page with the same sort."),
+		queryEnum("include", "Admins: also list trashed projects.", "trashed"),
+	},
+}
+
+func queryParam(name, typ, desc string) any {
+	return map[string]any{"name": name, "in": "query", "description": desc, "schema": map[string]any{"type": typ}}
+}
+
+func queryEnum(name, desc string, values ...string) any {
+	return map[string]any{"name": name, "in": "query", "description": desc, "schema": map[string]any{"type": "string", "enum": values}}
+}
+
 type openAPI struct {
 	once sync.Once
 	body []byte
@@ -149,7 +175,7 @@ func (a *API) openAPIDocument() []byte {
 					op["security"] = []any{}
 				case accessUpload:
 					op["security"] = []any{map[string]any{"uploadToken": []any{}}}
-				case accessSignedIn:
+				case accessSignedIn, accessPerson:
 					op["security"] = []any{map[string]any{"session": []any{}}}
 				default:
 					op["security"] = []any{map[string]any{"session": []any{}}, map[string]any{"bearer": []any{}}}
@@ -161,6 +187,7 @@ func (a *API) openAPIDocument() []byte {
 				params = append(params, map[string]any{"name": m[1], "in": "path", "required": true,
 					"schema": map[string]any{"type": "string"}})
 			}
+			params = append(params, queryParams[pattern]...)
 			if len(params) > 0 {
 				op["parameters"] = params
 			}

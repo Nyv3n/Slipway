@@ -30,8 +30,6 @@
     { id: 'audit', label: 'Audit log', icon: 'history', href: href('audit') },
   ];
   const adminRoutes = new Set(adminPages.map((n) => n.id));
-  // Forms and prose read best at the readable width; lists, tables and detail pages use the kit's wide default.
-  const readableRoutes = new Set(['guide', 'settings', 'account', 'authorize', 'device']);
 
   const route = $derived(current.route);
   const onAdminPage = $derived(adminRoutes.has(route.name));
@@ -65,7 +63,6 @@
     {account}
     adminMenu={adminPages.map(({ label, icon, href }) => ({ label, icon, href }))}
     {routeKey}
-    width={readableRoutes.has(route.name) ? 'readable' : 'wide'}
     onsignedout={() => (location.hash = '#/')}
   >
     {#snippet accountMenu(close)}
@@ -92,7 +89,7 @@
         {#snippet action()}<Button icon="boxes" href={href()}>Back to projects</Button>{/snippet}
       </Empty>
     {:else if route.name === 'projects'}
-      <Projects />
+      <Projects query={current.query} />
     {:else if route.name === 'project'}
       <Project name={route.params.project ?? ''} tab={current.query.get('tab') ?? ''} />
     {:else if route.name === 'version'}

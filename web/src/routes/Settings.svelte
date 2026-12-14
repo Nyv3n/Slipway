@@ -13,7 +13,7 @@
     type SettingsView,
   } from '../lib/admin';
   import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
-  import type { Page } from '../lib/guide';
+  import { allProjects } from '../lib/projects';
   import { api } from '../lib/session.svelte';
 
   type ProjectItem = { name: string; display_name: string };
@@ -96,7 +96,7 @@
 
   async function loadProjects() {
     try {
-      projects = (await api.get<Page<ProjectItem>>('/projects')).items;
+      projects = await allProjects(api.get);
     } catch (e) {
       error = message(e);
     }
@@ -121,21 +121,19 @@
   {/snippet}
 </PageHead>
 
-<div class="picker">
-  <Field label="Scope">
-    {#snippet children({ id })}
-      <select {id} class="input" bind:value={project} onchange={() => load()}>
-        <option value="">Global (all projects)</option>
-        {#each projects as p (p.name)}
-          <option value={p.name}>Project {p.display_name} ({p.name})</option>
-        {/each}
-        {#if project && !projects.some((p) => p.name === project)}<option value={project}>
-            Project {project}
-          </option>{/if}
-      </select>
-    {/snippet}
-  </Field>
-</div>
+<Field label="Scope">
+  {#snippet children({ id })}
+    <select {id} class="input" bind:value={project} onchange={() => load()}>
+      <option value="">Global (all projects)</option>
+      {#each projects as p (p.name)}
+        <option value={p.name}>Project {p.display_name} ({p.name})</option>
+      {/each}
+      {#if project && !projects.some((p) => p.name === project)}<option value={project}>
+          Project {project}
+        </option>{/if}
+    </select>
+  {/snippet}
+</Field>
 
 {#if error}<Status>{error}</Status>{/if}
 
@@ -226,9 +224,3 @@
 {/if}
 
 <ReleaseTriggers />
-
-<style>
-  .picker {
-    max-width: 28rem;
-  }
-</style>

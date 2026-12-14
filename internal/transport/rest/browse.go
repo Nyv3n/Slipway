@@ -14,15 +14,31 @@ import (
 
 func (a *API) registerBrowse() {
 	a.HandleFunc("GET /api/v1/projects", func(w http.ResponseWriter, r *http.Request) error {
-		list, err := a.deps.Browse.ListProjects(r.Context(), service.PrincipalFrom(r.Context()), hasInclude(r, "trashed"))
+		q, err := projectListQuery(r)
 		if err != nil {
 			return err
 		}
-		items := make([]ProjectView, len(list))
-		for i, p := range list {
-			items[i] = ProjectViewOf(p)
+		page, err := a.deps.Browse.ListProjects(r.Context(), service.PrincipalFrom(r.Context()), q, hasInclude(r, "trashed"))
+		if err != nil {
+			return err
 		}
-		WriteJSON(w, http.StatusOK, ListView[ProjectView]{Items: items})
+		WriteJSON(w, http.StatusOK, ProjectListViewOf(page))
+		return nil
+	})
+
+	a.HandleFunc("PUT /api/v1/projects/{project}/pin", func(w http.ResponseWriter, r *http.Request) error {
+		if err := a.deps.Browse.Pin(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project")); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return nil
+	})
+
+	a.HandleFunc("DELETE /api/v1/projects/{project}/pin", func(w http.ResponseWriter, r *http.Request) error {
+		if err := a.deps.Browse.Unpin(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project")); err != nil {
+			return err
+		}
+		w.WriteHeader(http.StatusNoContent)
 		return nil
 	})
 
@@ -162,4 +178,38 @@ func writeText(w http.ResponseWriter, contentType, body string) {
 	w.Header().Set("Content-Type", contentType)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(body))
+}
+
+// projectListQuery reads the project list parameters (contract: GET /api/v1/projects).
+func projectListQuery(r *http.Request) (domain.ProjectListQuery, error) {
+	v := r.URL.Query()
+	q := domain.ProjectListQuery{Query: v.Get("q"), Visibility: v.Get("visibility"), Sort: domain.ProjectSort(v.Get("sort")),
+		Pinned: v.Get("pinned"), Cursor: v.Get("cursor")}
+	var err error
+	if q.Mine, err = boolParam(v.Get("mine"), "mine", domain.RuleProjectsMine); err != nil {
+		return q, err
+	}
+	if q.Prerelease, err = boolParam(v.Get("prerelease"), "prerelease", "projects.prerelease"); err != nil {
+		return q, err
+	}
+	if l := v.Get("limit"); l != "" {
+		n, err := strconv.Atoi(l)
+		if err != nil || n == 0 {
+			return q, domain.Invalid(domain.ProblemInvalidInput, "page.limit", "limit", l,
+				"limit must be a number between 1 and "+strconv.Itoa(domain.MaxProjectPage)+"; e.g. limit=30.")
+		}
+		q.Limit = n
+	}
+	return q, nil
+}
+
+// boolParam reads an optional true/false query parameter.
+func boolParam(s, field, rule string) (bool, error) {
+	switch s {
+	case "", "false":
+		return false, nil
+	case "true":
+		return true, nil
+	}
+	return false, domain.Invalid(domain.ProblemInvalidInput, rule, field, s, field+" must be true or false; e.g. "+field+"=true.")
 }

@@ -101,6 +101,16 @@ type abortInput struct {
 	SessionID string `json:"session_id" jsonschema:"session_id returned by publish_prepare."`
 }
 
+type listProjectsInput struct {
+	Query      string `json:"query,omitempty" jsonschema:"Text found in the project's name, display name or description, any case, matched literally; at most 100 characters. Example: arena"`
+	Visibility string `json:"visibility,omitempty" jsonschema:"Only projects with this visibility: internal or private. Default: any."`
+	Mine       bool   `json:"mine,omitempty" jsonschema:"true: only projects where your person has a role (maintainer or viewer)."`
+	Prerelease bool   `json:"prerelease,omitempty" jsonschema:"true: only projects whose newest version is a pre-release newer than the latest release."`
+	Sort       string `json:"sort,omitempty" jsonschema:"Order: released (default; latest release first, unreleased projects last), name (A-Z) or created (newest first)."`
+	Limit      int    `json:"limit,omitempty" jsonschema:"Page size 1-100, default 30."`
+	Cursor     string `json:"cursor,omitempty" jsonschema:"next_cursor from the previous call with the same sort."`
+}
+
 type listVersionsInput struct {
 	Project       string   `json:"project" jsonschema:"Project name."`
 	Channel       []string `json:"channel,omitempty" jsonschema:"Only these channels: alpha, beta, rc, release. Default: all."`
@@ -162,7 +172,10 @@ func RegisterPublishTools(s *Server, d Deps) {
 	readOnly := &sdk.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: boolPtr(false)}
 	sdk.AddTool(srv, &sdk.Tool{
 		Name: "list_projects", Title: "List projects", Annotations: readOnly,
-		Description: "List registered projects with their latest release and latest pre-release per channel.",
+		Description: "List the projects you may read with their latest release and latest pre-release per channel, " +
+			"one page at a time (30 by default), latest release first unless sort says otherwise. Narrow the list with " +
+			"query (part of the name, display name or description) and the filters; continue with the returned " +
+			"next_cursor and the same sort until it is absent. Example: {\"query\":\"arena\",\"sort\":\"name\",\"limit\":5}.",
 	}, t.listProjects)
 	sdk.AddTool(srv, &sdk.Tool{
 		Name: "list_versions", Title: "List versions", Annotations: readOnly,
@@ -267,17 +280,22 @@ func (t *tools) abort(ctx context.Context, req *sdk.CallToolRequest, in abortInp
 	return result(map[string]any{"aborted": in.SessionID})
 }
 
-func (t *tools) listProjects(ctx context.Context, req *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
+func (t *tools) listProjects(ctx context.Context, req *sdk.CallToolRequest, in listProjectsInput) (*sdk.CallToolResult, any, error) {
 	p, _ := t.principal(req)
-	list, err := t.d.Browse.ListProjects(ctx, p, false)
+	page, err := t.d.Browse.ListProjects(ctx, p, domain.ProjectListQuery{
+		Query: in.Query, Visibility: in.Visibility, Mine: in.Mine, Prerelease: in.Prerelease,
+		Sort: domain.ProjectSort(in.Sort), Limit: in.Limit, Cursor: in.Cursor,
+	}, false)
 	if err != nil {
 		return ToolError(err), nil, nil
 	}
-	items := make([]rest.ProjectView, len(list))
-	for i, p := range list {
-		items[i] = rest.ProjectViewOf(p)
+	page.Pins = false // pins are a website view (owner decision 2026-12-14)
+	list := rest.ProjectListViewOf(page)
+	out := map[string]any{"projects": list.Items}
+	if list.NextCursor != nil {
+		out["next_cursor"] = *list.NextCursor
 	}
-	return result(map[string]any{"projects": items})
+	return result(out)
 }
 
 func (t *tools) listVersions(ctx context.Context, req *sdk.CallToolRequest, in listVersionsInput) (*sdk.CallToolResult, any, error) {

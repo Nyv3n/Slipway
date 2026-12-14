@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 
 	"slipway/internal/domain"
 )
@@ -67,29 +68,129 @@ func (d *DB) ProjectByName(ctx context.Context, name string) (domain.Project, bo
 	return p, err == nil, err
 }
 
-// ListProjects returns projects ordered by name with their latest published (not yanked or
-// trashed) release and latest version per pre-release channel.
-func (d *DB) ListProjects(ctx context.Context, includeTrashed bool, scope domain.ReadScope) ([]domain.ProjectSummary, error) {
-	where, args := readScopeWhere(scope)
-	q := "SELECT " + projectCols + " FROM project WHERE " + where
-	if !includeTrashed {
-		q += " AND state = 'active'"
-	}
-	out, index, err := d.queryProjects(ctx, q+" ORDER BY name", args...)
+// ListProjectsPage returns up to f.Limit active projects scope may read (trashed ones too when
+// f.IncludeTrashed), filtered and ordered by f, starting after f.After, each with its latest release
+// time, its latest versions and whether f.PinsOf pinned it. The latest versions of the page come from
+// one query.
+func (d *DB) ListProjectsPage(ctx context.Context, scope domain.ReadScope, f domain.ProjectFilter) ([]domain.ProjectListItem, error) {
+	q, args := listProjectsSQL(scope, f)
+	rows, err := d.reader.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
 	}
-	if len(out) == 0 {
-		return out, nil
-	}
-
-	err = d.latestVersions(ctx, 0, func(pid int64) *domain.ProjectSummary {
-		if i, ok := index[pid]; ok {
-			return &out[i]
+	defer func() { _ = rows.Close() }()
+	var out []domain.ProjectListItem
+	index := make(map[int64]int)
+	for rows.Next() {
+		var (
+			it       domain.ProjectListItem
+			released sql.NullInt64
+			p        domain.Project
+			trashed  sql.NullInt64
+			purge    sql.NullInt64
+			created  int64
+			updated  int64
+			vis      string
+		)
+		if err := rows.Scan(&p.ID, &p.Name, &p.DisplayName, &p.Description, &vis, &p.State, &trashed, &purge,
+			&created, &updated, &released, &it.Pinned); err != nil {
+			return nil, err
 		}
-		return nil // trashed project not requested
+		p.Visibility = domain.Visibility(vis)
+		p.TrashedAt, p.PurgeAt = fromNullMS(trashed), fromNullMS(purge)
+		p.CreatedAt, p.UpdatedAt = fromMS(created), fromMS(updated)
+		it.Project = p
+		if released.Valid {
+			it.ReleasedAt = &released.Int64
+		}
+		index[p.ID] = len(out)
+		out = append(out, it)
+	}
+	if err := rows.Err(); err != nil || len(out) == 0 {
+		return out, err
+	}
+	ids := make([]int64, len(out))
+	for i, it := range out {
+		ids[i] = it.ID
+	}
+	err = d.latestVersionsOf(ctx, ids, func(pid int64) *domain.ProjectSummary {
+		return &out[index[pid]].ProjectSummary
 	})
 	return out, err
+}
+
+// listProjectsSQL builds the listing statement: the readable projects with their latest release
+// time (one seek on version_release_time each), the caller's pin, the filters, the keyset position
+// and the order. Every value is a bound parameter.
+func listProjectsSQL(scope domain.ReadScope, f domain.ProjectFilter) (string, []any) {
+	where, args := readScopeWhere(scope)
+	var b strings.Builder
+	b.WriteString(`WITH listed AS (
+	SELECT ` + projectCols + `,
+		(SELECT MAX(v.published_at) FROM version v
+		 WHERE v.project_id = project.id AND v.channel_rank = 3 AND v.state = 'published') AS released_at
+	FROM project WHERE ` + where)
+	if !f.IncludeTrashed {
+		b.WriteString(" AND state = 'active'")
+	}
+	if f.Query != "" {
+		b.WriteString(" AND instr(lower(name || char(31) || display_name || char(31) || description), lower(?)) > 0")
+		args = append(args, f.Query)
+	}
+	if f.Visibility != "" {
+		b.WriteString(" AND visibility = ?")
+		args = append(args, string(f.Visibility))
+	}
+	if f.MemberOf != 0 {
+		b.WriteString(" AND id IN (SELECT project_id FROM project_member WHERE account_id = ?)")
+		args = append(args, f.MemberOf)
+	}
+	if f.Prerelease {
+		b.WriteString(` AND (SELECT v.channel_rank FROM version v WHERE v.project_id = project.id AND v.state = 'published'
+		 ORDER BY v.rel DESC, v.maj DESC, v.min DESC, v.channel_rank DESC, v.channel_num DESC LIMIT 1) < 3`)
+	}
+	b.WriteString(`)
+SELECT l.id, l.name, l.display_name, l.description, l.visibility, l.state, l.trashed_at, l.purge_at,
+	l.created_at, l.updated_at, l.released_at, pin.project_id IS NOT NULL
+FROM listed l LEFT JOIN project_pin pin ON pin.account_id = ? AND pin.project_id = l.id
+WHERE 1`)
+	args = append(args, f.PinsOf)
+	switch f.Pinned {
+	case domain.PinnedOnly:
+		b.WriteString(" AND pin.project_id IS NOT NULL ORDER BY pin.pinned_at, l.id LIMIT ?")
+		return b.String(), append(args, f.Limit)
+	case domain.PinnedExclude:
+		b.WriteString(" AND pin.project_id IS NULL")
+	}
+	if c := f.After; c != nil {
+		switch f.Sort {
+		case domain.SortName:
+			b.WriteString(" AND l.name > ?")
+			args = append(args, c.Name)
+		case domain.SortCreated:
+			b.WriteString(" AND (l.created_at < ? OR l.created_at = ? AND l.id < ?)")
+			args = append(args, c.CreatedAt, c.CreatedAt, c.ID)
+		default:
+			if c.ReleasedAt != nil {
+				b.WriteString(` AND (l.released_at IS NULL OR l.released_at < ?
+					OR l.released_at = ? AND (l.created_at < ? OR l.created_at = ? AND l.id < ?))`)
+				args = append(args, *c.ReleasedAt, *c.ReleasedAt, c.CreatedAt, c.CreatedAt, c.ID)
+			} else {
+				b.WriteString(" AND l.released_at IS NULL AND (l.created_at < ? OR l.created_at = ? AND l.id < ?)")
+				args = append(args, c.CreatedAt, c.CreatedAt, c.ID)
+			}
+		}
+	}
+	switch f.Sort {
+	case domain.SortName:
+		b.WriteString(" ORDER BY l.name")
+	case domain.SortCreated:
+		b.WriteString(" ORDER BY l.created_at DESC, l.id DESC")
+	default:
+		b.WriteString(" ORDER BY l.released_at DESC NULLS LAST, l.created_at DESC, l.id DESC")
+	}
+	b.WriteString(" LIMIT ?")
+	return b.String(), append(args, f.Limit)
 }
 
 // ProjectSummary returns a project with its latest release and latest version per pre-release
@@ -108,18 +209,25 @@ const latestVersionsQuery = `SELECT project_id, rel, maj, min, channel_rank, cha
 	      FROM version WHERE state = 'published' %s)
 	WHERE rn = 1`
 
-var (
-	latestAllQuery     = fmt.Sprintf(latestVersionsQuery, "")
-	latestProjectQuery = fmt.Sprintf(latestVersionsQuery, "AND project_id = ?")
-)
+var latestProjectQuery = fmt.Sprintf(latestVersionsQuery, "AND project_id = ?")
 
-// latestVersions finds the latest published version per (project, channel) of one project (or of
-// all, when projectID is 0) and records each in the summary target returns (nil skips the row).
+// latestVersions finds the latest published version per channel of one project and records each in
+// the summary target returns.
 func (d *DB) latestVersions(ctx context.Context, projectID int64, target func(projectID int64) *domain.ProjectSummary) error {
-	q, args := latestAllQuery, []any(nil)
-	if projectID != 0 {
-		q, args = latestProjectQuery, []any{projectID}
+	return d.scanLatest(ctx, latestProjectQuery, []any{projectID}, target)
+}
+
+// latestVersionsOf does the same for the projects ids in one query.
+func (d *DB) latestVersionsOf(ctx context.Context, ids []int64, target func(projectID int64) *domain.ProjectSummary) error {
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
 	}
+	q := fmt.Sprintf(latestVersionsQuery, "AND project_id IN (?"+strings.Repeat(", ?", len(ids)-1)+")")
+	return d.scanLatest(ctx, q, args, target)
+}
+
+func (d *DB) scanLatest(ctx context.Context, q string, args []any, target func(projectID int64) *domain.ProjectSummary) error {
 	rows, err := d.reader.QueryContext(ctx, q, args...)
 	if err != nil {
 		return err
@@ -183,23 +291,4 @@ func (d *DB) ReadableProjects(ctx context.Context, scope domain.ReadScope) (name
 		return nil
 	}, "SELECT name FROM project WHERE state = 'active' AND "+where, args...)
 	return names, false, err
-}
-
-func (d *DB) queryProjects(ctx context.Context, q string, args ...any) ([]domain.ProjectSummary, map[int64]int, error) {
-	rows, err := d.reader.QueryContext(ctx, q, args...)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	var out []domain.ProjectSummary
-	index := make(map[int64]int)
-	for rows.Next() {
-		p, err := scanProject(rows)
-		if err != nil {
-			return nil, nil, err
-		}
-		index[p.ID] = len(out)
-		out = append(out, domain.ProjectSummary{Project: p})
-	}
-	return out, index, rows.Err()
 }
