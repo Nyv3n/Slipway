@@ -92,7 +92,7 @@
         {#snippet action()}<Button icon="boxes" href={href()}>Back to projects</Button>{/snippet}
       </Empty>
     {:else if route.name === 'projects'}
-      <Projects />
+      <Projects query={current.query} />
     {:else if route.name === 'project'}
       <Project name={route.params.project ?? ''} tab={current.query.get('tab') ?? ''} />
     {:else if route.name === 'version'}
