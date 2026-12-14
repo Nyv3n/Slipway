@@ -15,6 +15,7 @@
     type Scope,
   } from '../lib/guide';
   import { canMaintain } from '../lib/account';
+  import { allProjects } from '../lib/projects';
   import { api, session } from '../lib/session.svelte';
   import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
@@ -48,7 +49,7 @@
 
   async function loadProjects() {
     try {
-      projects = (await api.get<Page<ProjectItem>>('/projects')).items;
+      projects = await allProjects(api.get);
     } catch (e) {
       loadError = message(e);
     }

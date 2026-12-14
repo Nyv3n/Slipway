@@ -13,7 +13,7 @@
     type SettingsView,
   } from '../lib/admin';
   import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
-  import type { Page } from '../lib/guide';
+  import { allProjects } from '../lib/projects';
   import { api } from '../lib/session.svelte';
 
   type ProjectItem = { name: string; display_name: string };
@@ -96,7 +96,7 @@
 
   async function loadProjects() {
     try {
-      projects = (await api.get<Page<ProjectItem>>('/projects')).items;
+      projects = await allProjects(api.get);
     } catch (e) {
       error = message(e);
     }

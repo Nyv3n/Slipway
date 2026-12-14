@@ -37,6 +37,7 @@
     type ListenerForm,
     type ListenerView,
   } from '../lib/listeners';
+  import { allProjects } from '../lib/projects';
   import { api } from '../lib/session.svelte';
   import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
@@ -69,12 +70,9 @@
   async function load() {
     error = '';
     try {
-      const [ls, ps] = await Promise.all([
-        api.get<Page<ListenerView>>('/listeners'),
-        api.get<Page<ProjectItem>>('/projects'),
-      ]);
+      const [ls, ps] = await Promise.all([api.get<Page<ListenerView>>('/listeners'), allProjects(api.get)]);
       listeners = ls.items;
-      projects = ps.items;
+      projects = ps;
     } catch (e) {
       error = message(e);
     } finally {

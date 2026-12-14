@@ -4,9 +4,8 @@
   // maintain, with no more access than the script asked for. The kit renders the code, hints and buttons;
   // Slipway renders the fields, with a picker of the person's projects.
   import { canMaintain } from '../lib/account';
-  import type { Project } from '../lib/browse';
   import { deviceDefaults } from '../lib/device';
-  import type { Page } from '../lib/guide';
+  import { allProjects, defaultView } from '../lib/projects';
   import { api, session } from '../lib/session.svelte';
 
   const hash = location.hash;
@@ -16,9 +15,8 @@
   let hints = $state<Record<string, unknown>>({});
   let result = $state<'approved' | 'denied' | null>(null);
 
-  void api
-    .get<Page<Project>>('/projects?limit=500')
-    .then((p) => (maintained = p.items.map((x) => x.name).filter((n) => canMaintain(session.me, n))))
+  void allProjects(api.get, { ...defaultView, mine: true, sort: 'name' })
+    .then((ps) => (maintained = ps.map((x) => x.name).filter((n) => canMaintain(session.me, n))))
     .catch(() => (maintained = []));
   // The kit's form state carries no hints, so the defaults read them here (kit problem 11).
   if (code)
