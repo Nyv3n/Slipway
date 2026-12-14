@@ -16,7 +16,7 @@
   import Trash from './routes/Trash.svelte';
   import Version from './routes/Version.svelte';
   import { current } from './lib/location.svelte';
-  import { loadSession, session, signOut } from './lib/session.svelte';
+  import { loadSession, session } from './lib/session.svelte';
 
   const nav = [
     { id: 'projects', label: 'Projects', icon: 'boxes' as IconName, href: href() },
@@ -63,7 +63,7 @@
     {account}
     adminMenu={adminPages.map(({ label, icon, href }) => ({ label, icon, href }))}
     {routeKey}
-    onsignout={() => void signOut()}
+    onsignedout={() => (location.hash = '#/')}
   >
     {#snippet accountMenu(close)}
       <a
