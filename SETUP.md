@@ -23,7 +23,7 @@ Run it from the repository folder. Options are the same on both: `--mode`, `--st
 ## Two modes
 
 - **`local-oidc`**: everything on this machine at `http://127.0.0.1:8484`, with the development identity
-  provider at `http://127.0.0.1:8495` and its test people (Alice is the admin). For trying Slipway out;
+  provider at `http://127.0.0.1:8496` and its test people (Alice is the admin). For trying Slipway out;
   never expose it.
 - **`team`**: your OpenID Connect provider (Google Workspace, Microsoft Entra ID, Keycloak, Authentik, ...) and a
   public address. Register Slipway at the provider first as a web application (confidential client) with the
