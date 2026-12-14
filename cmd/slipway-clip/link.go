@@ -26,7 +26,7 @@ const maxLinkLength = 2048
 // download link the website issued to the signed-in person; it is a credential, so it is
 // never logged.
 type Link struct {
-	Token  string // pml_ plus 43 base64url characters
+	Token  string // swl_ plus 43 base64url characters
 	File   string
 	SHA256 string // 64 lowercase hex characters
 }
@@ -62,7 +62,7 @@ func ParseLink(raw string) (Link, error) {
 		}
 	}
 	l := Link{Token: q.Get("token"), File: q.Get("file"), SHA256: strings.ToLower(q.Get("sha256"))}
-	if _, err := auth.RequireKind(l.Token, auth.KindDownload); err != nil {
+	if _, err := auth.Tokens.Require(l.Token, auth.KindDownload); err != nil {
 		return Link{}, fmt.Errorf("%w: token: %w", errLink, err)
 	}
 	if err := domain.ValidateFileName(l.File); err != nil || filepath.Base(l.File) != l.File {

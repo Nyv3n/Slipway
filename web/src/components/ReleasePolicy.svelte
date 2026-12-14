@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button, Empty, Field, Skeleton, Status } from '@webmcp-kit/ui';
   // A project's release policy: shown to everyone, editable by maintainers and admins.
   import { untrack } from 'svelte';
   import { actorLabel } from '../lib/browse';
@@ -14,12 +15,7 @@
     type TriggerView,
   } from '../lib/releasepolicy';
   import { api } from '../lib/session.svelte';
-  import { toast } from '../lib/toast.svelte';
-  import Button from '../ui/Button.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import Field from '../ui/Field.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
+  import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   let { project, canEdit }: { project: string; canEdit: boolean } = $props();
 
@@ -73,16 +69,22 @@
   <div class="section-head">
     <h2 id="policy-heading">Releases</h2>
     {#if canEdit && !draft && view}
-      <Button icon={view.configured ? 'pencil' : 'settings'} onclick={edit}>{view.configured ? 'Change' : 'Configure'}</Button>
+      <Button icon={view.configured ? 'pencil' : 'settings'} onclick={edit}>
+        {view.configured ? 'Change' : 'Configure'}
+      </Button>
     {/if}
   </div>
   {#if view?.configured && view.policy}
     <div class="panel stack-sm">
       <p><strong>{policySummary(view.policy, catalog)}</strong></p>
-      {#if view.policy.updated_by}<p class="muted" title={view.policy.updated_by}>Set by {actorLabel(view.policy.updated_by)}.</p>{/if}
+      {#if view.policy.updated_by}<p class="muted" title={view.policy.updated_by}>
+          Set by {actorLabel(view.policy.updated_by)}.
+        </p>{/if}
     </div>
   {:else if view}
-    <Empty><strong>Not configured:</strong> agents ask how to release on their next release and release only when asked until then.</Empty>
+    <Empty>
+      <strong>Not configured:</strong> agents ask how to release on their next release and release only when asked until then.
+    </Empty>
   {:else if !error}
     <Skeleton kind="rows" count={1} label="Loading release policy…" />
   {/if}
@@ -94,7 +96,9 @@
       <Field label="When to release">
         {#snippet children({ id })}
           <select {id} class="input" bind:value={d.trigger}>
-            {#each catalog as t (t.name)}<option value={t.name}>{t.name}: {t.description}{t.builtin ? '' : ` (added by ${t.created_by})`}</option>{/each}
+            {#each catalog as t (t.name)}<option value={t.name}>
+                {t.name}: {t.description}{t.builtin ? '' : ` (added by ${t.created_by})`}
+              </option>{/each}
           </select>
         {/snippet}
       </Field>

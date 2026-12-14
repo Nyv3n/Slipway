@@ -1,13 +1,11 @@
 <script lang="ts">
+  import { Button, Field, Status } from '@webmcp-kit/ui';
   // Admin actions on a project: rename, project settings, delete (moves to the trash).
   import { type ProjectRef } from '../lib/admin';
-  import { confirmAction } from '../lib/confirm.svelte';
-  import { href, hrefQuery } from '../lib/router';
+  import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
+  import { href, hrefQuery } from '@webmcp-kit/ui/lib/router';
   import { api } from '../lib/session.svelte';
-  import { toast } from '../lib/toast.svelte';
-  import Button from '../ui/Button.svelte';
-  import Field from '../ui/Field.svelte';
-  import Status from '../ui/Status.svelte';
+  import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   interface Props {
     project: ProjectRef & { description?: string };
@@ -44,7 +42,10 @@
   function save(event: SubmitEvent) {
     event.preventDefault();
     void run(async () => {
-      const p = await api.patch<ProjectRef & { description?: string }>(base, { display_name: displayName, description });
+      const p = await api.patch<ProjectRef & { description?: string }>(base, {
+        display_name: displayName,
+        description,
+      });
       editing = false;
       toast('Project renamed.');
       onchange(p);
@@ -75,10 +76,17 @@
   {#if editing}
     <form class="panel stack" onsubmit={save}>
       <Field label="Display name">
-        {#snippet children({ id })}<input {id} class="input" bind:value={displayName} required maxlength="100" />{/snippet}
+        {#snippet children({ id })}<input
+            {id}
+            class="input"
+            bind:value={displayName}
+            required
+            maxlength="100"
+          />{/snippet}
       </Field>
       <Field label="Description">
-        {#snippet children({ id })}<textarea {id} class="input" bind:value={description} maxlength="1000" rows="3"></textarea>{/snippet}
+        {#snippet children({ id })}<textarea {id} class="input" bind:value={description} maxlength="1000" rows="3"
+          ></textarea>{/snippet}
       </Field>
       {#if error}<Status>{error}</Status>{/if}
       <div class="form-actions">
@@ -93,7 +101,8 @@
       <Button icon="trash-2" variant="danger" onclick={remove} disabled={busy}>Delete project</Button>
     </div>
     <p class="muted">
-      Settings opens the retention and size limits <strong>for this project</strong>. A deleted project can be restored from the
+      Settings opens the retention and size limits <strong>for this project</strong>. A deleted project can be restored
+      from the
       <a href={href('trash')}>trash</a> until its purge time.
     </p>
     {#if error}<Status>{error}</Status>{/if}

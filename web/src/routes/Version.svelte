@@ -1,6 +1,19 @@
 <script lang="ts">
+  import {
+    Badge,
+    Breadcrumb,
+    Button,
+    CopyButton,
+    Empty,
+    Icon,
+    PageHead,
+    Skeleton,
+    Status,
+    Tag,
+    Time,
+  } from '@webmcp-kit/ui';
   import { untrack } from 'svelte';
-  import { openHelper } from '../lib/clipboard';
+  import { openHelper } from '../lib/helper';
   import {
     absoluteURL,
     actorLabel,
@@ -14,17 +27,8 @@
     type FileInfo,
     type Version,
   } from '../lib/browse';
-  import { href } from '../lib/router';
+  import { href } from '@webmcp-kit/ui/lib/router';
   import { api } from '../lib/session.svelte';
-  import Badge from '../ui/Badge.svelte';
-  import Breadcrumb from '../ui/Breadcrumb.svelte';
-  import Button from '../ui/Button.svelte';
-  import CopyButton from '../ui/CopyButton.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import Icon from '../ui/Icon.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Tag from '../ui/Tag.svelte';
 
   interface Props {
     project: string;
@@ -72,52 +76,79 @@
 </script>
 
 <Breadcrumb
-  items={[{ label: 'Projects', href: href() }, { label: project, href: href('projects', project), mono: true }, { label: version, mono: true }]}
+  items={[
+    { label: 'Projects', href: href() },
+    { label: project, href: href('projects', project), mono: true },
+    { label: version, mono: true },
+  ]}
 />
 
 {#if error}
   <Status>{error}</Status>
   <div class="row"><Button icon="boxes" href={href()}>Back to projects</Button></div>
 {:else if !v}
-  <Skeleton kind="block" count={1} label="Loading version…" />
+  <Skeleton kind="rows" count={3} label="Loading version…" />
   <Skeleton kind="text" count={5} label="Loading changelog…" />
 {:else}
-  <header class="band">
-    <div class="stack-sm grow">
-      <div class="row-lg">
-        <h1 class="mono">{v.version}</h1>
-        <Badge tone={v.channel} icon="tag">{v.channel}</Badge>
-        {#if v.state === 'yanked'}<Tag icon="eye-off" title="Hidden from listings by default">yanked</Tag>{/if}
-      </div>
-      <div class="bar" aria-hidden="true"></div>
-      <p class="muted meta">
-        Published <time datetime={v.published_at}>{new Date(v.published_at).toLocaleString()}</time> by
-        <strong title={v.published_by}>{actorLabel(v.published_by)}</strong>
-        {#if v.source}
-          <span class="nowrap">
-            · <Icon name="git-commit-horizontal" /> Built from <code title={v.source.commit}>{v.source.commit.slice(0, 7)}</code>
+  <PageHead title={v.version} mono back={{ href: href('projects', project), label: project }}>
+    {#snippet badges()}
+      <Badge tone={v!.channel} icon="tag">{v!.channel}</Badge>
+      {#if v!.state === 'yanked'}<Tag icon="eye-off" title="Hidden from listings by default">yanked</Tag>{/if}
+    {/snippet}
+    {#snippet lead()}
+      <span class="row">
+        <span>
+          Published <Time iso={v!.published_at} /> by
+          <strong title={v!.published_by}>{actorLabel(v!.published_by)}</strong>
+        </span>
+        {#if v!.source}
+          <span class="row nowrap">
+            <Icon name="git-commit-horizontal" /> Built from
+            <code title={v!.source.commit}>{v!.source.commit.slice(0, 7)}</code>
+            <CopyButton label="Copy commit" title="Copy the full commit id" text={v!.source.commit} />
           </span>
-          <CopyButton label="Copy commit" title="Copy the full commit id" text={v.source.commit} />
-          {#if v.source.dirty}<Tag icon="triangle-alert" title="The build included changes that were not committed">with uncommitted changes</Tag>{/if}
+          {#if v!.source.dirty}<Tag icon="triangle-alert" title="The build included changes that were not committed">
+              with uncommitted changes
+            </Tag>{/if}
         {/if}
-      </p>
-    </div>
-    {#if primary}
-      <div class="main-actions" role="group" aria-label="Main file">
-        <Button icon="download" variant="primary" href={primary.download_path} download={primary.name} title="Download {primary.name}">Download</Button>
-        <Button icon="clipboard-copy" title="Put {primary.name} itself on the clipboard (needs the clipboard helper)" onclick={() => copyFile(primary)}
-          >Copy file</Button
+      </span>
+    {/snippet}
+    {#snippet actions()}
+      {#if primary}
+        <Button
+          icon="download"
+          variant="primary"
+          href={primary.download_path}
+          download={primary.name}
+          title="Download {primary.name}"
         >
-      </div>
-    {/if}
-  </header>
+          Download
+        </Button>
+        <Button
+          icon="clipboard-copy"
+          title="Put {primary.name} itself on the clipboard (needs the clipboard helper)"
+          onclick={() => copyFile(primary)}
+        >
+          Copy file
+        </Button>
+      {/if}
+    {/snippet}
+  </PageHead>
 
   <section class="stack" aria-labelledby="changelog-heading">
     <div class="section-head">
       <h2 id="changelog-heading">Changelog</h2>
       <div class="row">
-        {#if v.changelog_markdown}<CopyButton label="Copy Markdown" title="Copy the changelog as Markdown" text={v.changelog_markdown} />{/if}
-        {#if v.changelog_text}<CopyButton label="Copy text" title="Copy the changelog as plain text" text={v.changelog_text} />{/if}
+        {#if v.changelog_markdown}<CopyButton
+            label="Copy Markdown"
+            title="Copy the changelog as Markdown"
+            text={v.changelog_markdown}
+          />{/if}
+        {#if v.changelog_text}<CopyButton
+            label="Copy text"
+            title="Copy the changelog as plain text"
+            text={v.changelog_text}
+          />{/if}
       </div>
     </div>
     {#if v.changelog_html}
@@ -133,7 +164,11 @@
     <div class="table-wrap">
       <table class="table table-stack">
         <thead>
-          <tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">SHA-256</th><th scope="col"><span class="sr-only">Actions</span></th></tr>
+          <tr>
+            <th scope="col">File</th><th scope="col">Size</th><th scope="col">SHA-256</th><th scope="col">
+              <span class="sr-only">Actions</span>
+            </th>
+          </tr>
         </thead>
         <tbody>
           {#each files as f (f.name)}
@@ -152,10 +187,20 @@
               <td class="actions">
                 <div class="row">
                   <Button icon="download" size="sm" href={f.download_path} download={f.name}>Download</Button>
-                  <CopyButton label="Copy link" icon="link" title="Copy the download link of {f.name}" text={() => fileURL(f)} />
-                  <Button icon="clipboard-copy" size="sm" title="Put the file itself on the clipboard (needs the Slipway clipboard helper)" onclick={() => copyFile(f)}
-                    >Copy file</Button
+                  <CopyButton
+                    label="Copy link"
+                    icon="link"
+                    title="Copy the download link of {f.name}"
+                    text={() => fileURL(f)}
+                  />
+                  <Button
+                    icon="clipboard-copy"
+                    size="sm"
+                    title="Put the file itself on the clipboard (needs the Slipway clipboard helper)"
+                    onclick={() => copyFile(f)}
                   >
+                    Copy file
+                  </Button>
                 </div>
               </td>
             </tr>
@@ -166,8 +211,9 @@
     {#if copyError}<Status>{copyError}</Status>{/if}
     <div class:notice={showHelperNote}>
       <Status kind="info">
-        <strong>Copy file</strong> puts the file itself on the Windows clipboard, ready to paste into Explorer, Discord or a server
-        panel. It needs the clipboard helper: run <code>slipway-clip.exe install</code> once (no admin rights needed).
+        <strong>Copy file</strong> puts the file itself on the Windows clipboard, ready to paste into Explorer, Discord
+        or a server panel. It needs the clipboard helper: run <code>slipway-clip.exe install</code> once (no admin
+        rights needed).
         <strong>Without it, the button does nothing</strong>; use Download instead.
       </Status>
     </div>
@@ -175,48 +221,7 @@
 {/if}
 
 <style>
-  .band {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: var(--space-4);
-    padding: var(--space-5);
-    border-radius: var(--radius-lg);
-    background: var(--sunken);
-  }
-  h1 {
-    font-size: var(--text-3xl);
-    overflow-wrap: anywhere;
-  }
-  .bar {
-    width: 48px;
-    height: 3px;
-    border-radius: var(--radius-pill);
-    background: var(--gradient-brand);
-  }
-  .meta {
-    line-height: 2;
-  }
-  .meta :global(.btn),
-  .meta :global(.tag) {
-    vertical-align: middle;
-  }
-  .main-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-  }
   .fname {
     overflow-wrap: anywhere;
-  }
-  @media (max-width: 639.98px) {
-    .band {
-      padding: var(--space-4);
-    }
-    .main-actions {
-      flex: 1 1 100%;
-      flex-direction: column;
-    }
   }
 </style>

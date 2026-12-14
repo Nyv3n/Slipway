@@ -3,6 +3,7 @@ module slipway
 go 1.27.4
 
 require (
+	github.com/Nyv3n/webmcp-kit v1.0.0-rc.6
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/google/jsonschema-go v0.4.3
@@ -27,4 +28,13 @@ require (
 	modernc.org/libc v1.80.1 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
+)
+
+// webmcp-kit comes from the submodule, pinned to a tag (see MANIFEST.md).
+replace github.com/Nyv3n/webmcp-kit => ./webmcp-kit
+
+// Kit commands run with `go tool` and are vendored into the image build.
+tool (
+	github.com/Nyv3n/webmcp-kit/cmd/designcheck
+	github.com/Nyv3n/webmcp-kit/cmd/devidp
 )

@@ -12,6 +12,18 @@ export interface Me {
   roles: Record<string, Role>;
 }
 
+/** MeResponse is GET /me: the kit's account and CSRF token plus Slipway's roles. */
+export interface MeResponse {
+  account: { id: number; email: string; name: string; admin: boolean };
+  csrf_token: string;
+  roles?: Record<string, Role>;
+}
+
+/** meFrom flattens GET /me into the signed-in person. */
+export function meFrom(r: MeResponse): Me {
+  return { ...r.account, roles: r.roles ?? {} };
+}
+
 /** roleIn is the person's membership role in a project, or null when not a member. */
 export function roleIn(me: Me | null, project: string): Role | null {
   return me?.roles[project] ?? null;
@@ -20,22 +32,4 @@ export function roleIn(me: Me | null, project: string): Role | null {
 /** canMaintain: admins and maintainers change a project's settings, members, tokens and rules. */
 export function canMaintain(me: Me | null, project: string): boolean {
   return me !== null && (me.admin || roleIn(me, project) === 'maintainer');
-}
-
-/**
- * signInURL starts the website sign-in and comes back to the current page. The server accepts
- * same-origin paths only, so the hash route travels as part of the path.
- */
-export function signInURL(hash: string): string {
-  const back = '/' + (hash.startsWith('#') ? hash : '');
-  return `/auth/login?return_to=${encodeURIComponent(back)}`;
-}
-
-/** initials for the account button ("Ada Lovelace" → "AL", falling back to the email). */
-export function initials(me: Me): string {
-  const words = (me.name.trim() || me.email).split(/[^\p{L}\p{N}]+/u).filter((w) => w !== '');
-  return words
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() ?? '')
-    .join('');
 }

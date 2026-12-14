@@ -2,7 +2,12 @@ package service
 
 import (
 	"context"
+	"database/sql"
+	"encoding/base64"
+	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"slipway/internal/auth"
 	"slipway/internal/domain"
@@ -11,11 +16,17 @@ import (
 // AccessManagementStore persists members, deploy tokens and visibility.
 type AccessManagementStore interface {
 	Members(ctx context.Context, projectID int64, now time.Time) ([]domain.Member, error)
-	AddMember(ctx context.Context, projectID int64, email string, role domain.Role, now time.Time, audit domain.AuditEntry) (domain.Member, error)
+	// MemberCandidates lists allow-listed people who are not members of the project, after an email.
+	MemberCandidates(ctx context.Context, projectID int64, query, after string, limit int, now time.Time) ([]domain.MemberCandidate, error)
+	// AddMember adds a member, or a pending invitation. The email must be on the sign-in allow-list
+	// unless allowSignIn adds it there (source member) in the same transaction.
+	AddMember(ctx context.Context, projectID int64, email string, role domain.Role, allowSignIn bool, now time.Time, audit domain.AuditEntry) (domain.Member, error)
 	UpdateMemberRole(ctx context.Context, projectID, memberID int64, role domain.Role, audit domain.AuditEntry) (domain.Member, error)
 	RemoveMember(ctx context.Context, projectID, memberID int64, audit domain.AuditEntry) error
 	SetProjectVisibility(ctx context.Context, projectID int64, v domain.Visibility, now time.Time, audit domain.AuditEntry) error
 	CreateDeployToken(ctx context.Context, t domain.DeployToken, hash [32]byte, audit domain.AuditEntry) (domain.DeployToken, error)
+	// CreateDeployTokenIn is CreateDeployToken inside tx, a transaction of the same database.
+	CreateDeployTokenIn(ctx context.Context, tx *sql.Tx, t domain.DeployToken, hash [32]byte, audit domain.AuditEntry) (domain.DeployToken, error)
 	DeployTokens(ctx context.Context, projectID int64) ([]domain.DeployToken, error)
 	RevokeDeployToken(ctx context.Context, projectID, id int64, now time.Time, audit domain.AuditEntry) (bool, error)
 	DeployTokenByHash(ctx context.Context, hash [32]byte, now time.Time) (domain.DeployToken, bool, error)
@@ -47,8 +58,60 @@ func (s *Access) Members(ctx context.Context, p Principal, project string) ([]do
 	return s.store.Members(ctx, proj.ID, s.now().UTC())
 }
 
+// CandidateQuery is one page of the member candidate lookup: Query is part of an email or name (at most
+// 100 characters), Limit 1 to 50 and Cursor the page's opaque position from a previous page.
+type CandidateQuery struct {
+	Query  string
+	Limit  int
+	Cursor string
+}
+
+// CandidatePage is one page of candidates; NextCursor is empty on the last page.
+type CandidatePage struct {
+	Items      []domain.MemberCandidate
+	NextCursor string
+}
+
+// MemberCandidates looks up people on the sign-in allow-list whom a maintainer could add to the project:
+// not members, not invited, not disabled (maintainers; for the Add member form).
+func (s *Access) MemberCandidates(ctx context.Context, p Principal, project string, q CandidateQuery) (CandidatePage, error) {
+	proj, err := s.authz.Project(ctx, p, project, domain.ActManage)
+	if err != nil {
+		return CandidatePage{}, err
+	}
+	query := strings.ToLower(strings.TrimSpace(q.Query))
+	if utf8.RuneCountInString(query) > 100 {
+		return CandidatePage{}, domain.Invalid(domain.ProblemInvalidInput, "candidates.query", "q", q.Query,
+			"q is part of an email address or name, at most 100 characters; shorten it.")
+	}
+	limit := q.Limit
+	if limit < 1 || limit > 50 {
+		return CandidatePage{}, domain.Invalid(domain.ProblemInvalidInput, "page.limit", "limit", strconv.Itoa(q.Limit),
+			"limit must be a number between 1 and 50, e.g. limit=10.")
+	}
+	after := ""
+	if q.Cursor != "" {
+		b, err := base64.RawURLEncoding.DecodeString(q.Cursor)
+		if err != nil || len(b) == 0 || len(b) > 254 || !utf8.Valid(b) {
+			return CandidatePage{}, domain.Invalid(domain.ProblemInvalidInput, "page.cursor", "cursor", q.Cursor,
+				"cursor must be the next_cursor of a previous page; leave it out for the first page.")
+		}
+		after = string(b)
+	}
+	items, err := s.store.MemberCandidates(ctx, proj.ID, query, after, limit+1, s.now().UTC())
+	if err != nil {
+		return CandidatePage{}, err
+	}
+	page := CandidatePage{Items: items}
+	if len(items) > limit {
+		page.Items = items[:limit]
+		page.NextCursor = base64.RawURLEncoding.EncodeToString([]byte(items[limit-1].Email))
+	}
+	return page, nil
+}
+
 // AddMember adds a person by email, pending until their first sign-in if needed (maintainers).
-func (s *Access) AddMember(ctx context.Context, p Principal, project, email string, role domain.Role) (domain.Member, error) {
+func (s *Access) AddMember(ctx context.Context, p Principal, project, email string, role domain.Role, allowSignIn bool) (domain.Member, error) {
 	proj, err := s.authz.Project(ctx, p, project, domain.ActManage)
 	if err != nil {
 		return domain.Member{}, err
@@ -60,7 +123,12 @@ func (s *Access) AddMember(ctx context.Context, p Principal, project, email stri
 	if err := validRole(role); err != nil {
 		return domain.Member{}, err
 	}
-	return s.store.AddMember(ctx, proj.ID, e, role, s.now().UTC(), s.audit(p, "member.add", project))
+	if allowSignIn && !p.IsAdmin() {
+		return domain.Member{}, &domain.Error{Code: domain.ProblemForbidden, Rule: "admin-required", Field: "allow_sign_in", Value: "true",
+			Detail:     "Only admins decide who may sign in; leave allow_sign_in out and ask an admin to add this email to the allow-list.",
+			Suggestion: "ask an admin to add this email on the People screen"}
+	}
+	return s.store.AddMember(ctx, proj.ID, e, role, allowSignIn, s.now().UTC(), s.audit(p, "member.add", project))
 }
 
 // UpdateMember changes a member's role (maintainers).
@@ -116,11 +184,14 @@ func (s *Access) CreateDeployToken(ctx context.Context, p Principal, project, na
 	if err != nil {
 		return domain.DeployToken{}, "", err
 	}
+	if p.AccountID == 0 {
+		return domain.DeployToken{}, "", domain.Forbidden("A deploy token belongs to the person who creates it; sign in on the website to create one.")
+	}
 	days, err = domain.ValidateDeployToken(name, scope, days)
 	if err != nil {
 		return domain.DeployToken{}, "", err
 	}
-	plain, hash, err := auth.NewToken(auth.KindDeploy)
+	plain, hash, err := auth.Tokens.New(auth.KindDeploy)
 	if err != nil {
 		return domain.DeployToken{}, "", err
 	}
@@ -128,7 +199,7 @@ func (s *Access) CreateDeployToken(ctx context.Context, p Principal, project, na
 	t, err := s.store.CreateDeployToken(ctx, domain.DeployToken{
 		ProjectID: proj.ID, ProjectName: proj.Name, Name: name, Hint: auth.Hint(plain), Scope: scope, CreatedBy: p.AccountID,
 		CreatorName: p.Login, CreatedAt: now, ExpiresAt: now.Add(time.Duration(days) * 24 * time.Hour),
-	}, hash, s.audit(p, "deploy-token.create", project))
+	}, hash, s.audit(p, "credential.issue", project))
 	return t, plain, err
 }
 
@@ -138,31 +209,31 @@ func (s *Access) RevokeDeployToken(ctx context.Context, p Principal, project str
 	if err != nil {
 		return err
 	}
-	ok, err := s.store.RevokeDeployToken(ctx, proj.ID, id, s.now().UTC(), s.audit(p, "deploy-token.revoke", project))
+	ok, err := s.store.RevokeDeployToken(ctx, proj.ID, id, s.now().UTC(), s.audit(p, "credential.revoke", project))
 	if err == nil && !ok {
 		err = domain.NotFound("This project has no active deploy token with that id.")
 	}
 	return err
 }
 
-// ResolveDeployToken authenticates a deploy token; ok is false for unknown, expired or revoked.
-func (s *Access) ResolveDeployToken(ctx context.Context, token string) (Principal, bool, error) {
-	hash, ok := tokenHash(token, auth.KindDeploy)
-	if !ok {
-		return Principal{}, false, nil
-	}
+// deployTouchEvery throttles last-used writes so authentication stays mostly write-free.
+const deployTouchEvery = time.Minute
+
+// ResolveDeployToken authenticates a deploy token by the hash of a well-formed swd_ credential; ok
+// is false for unknown, expired or revoked tokens.
+func (s *Access) ResolveDeployToken(ctx context.Context, hash [32]byte) (Principal, bool, error) {
 	now := s.now().UTC()
 	t, ok, err := s.store.DeployTokenByHash(ctx, hash, now)
 	if err != nil || !ok {
 		return Principal{}, false, err
 	}
-	if now.Sub(t.LastUsedAt) >= sessionTouchEvery {
+	if now.Sub(t.LastUsedAt) >= deployTouchEvery {
 		if err := s.store.TouchDeployToken(ctx, t.ID, now); err != nil {
 			return Principal{}, false, err
 		}
 	}
 	return Principal{Kind: DeployPrincipal, ProjectID: t.ProjectID, ProjectName: t.ProjectName, Scope: t.Scope,
-		TokenID: t.ID, TokenName: t.Name}, true, nil
+		TokenID: t.ID, TokenName: t.Name, CreatorID: t.CreatedBy}, true, nil
 }
 
 func validRole(r domain.Role) error {

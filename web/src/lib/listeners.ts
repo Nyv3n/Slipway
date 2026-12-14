@@ -109,7 +109,11 @@ export function formatFormOf(d?: DiscordFormat | null): FormatForm {
 /** formatBody converts the form for the API; null when it changes nothing (built-in messages). */
 export function formatBody(f: FormatForm): DiscordFormat | null {
   const t = (s: string) => s.trim();
-  const notices = Object.fromEntries(Object.entries(f.notices).filter(([, v]) => t(v) !== '').map(([k, v]) => [k, t(v)]));
+  const notices = Object.fromEntries(
+    Object.entries(f.notices)
+      .filter(([, v]) => t(v) !== '')
+      .map(([k, v]) => [k, t(v)]),
+  );
   const d: DiscordFormat = { published: {} };
   if (t(f.username)) d.username = t(f.username);
   if (t(f.avatarURL)) d.avatar_url = t(f.avatarURL);
@@ -286,11 +290,7 @@ export function toBody(f: ListenerForm, creating: boolean): Record<string, unkno
 /** filterSummary describes which events a listener receives. */
 export function filterSummary(l: Pick<ListenerView, 'kind' | 'scope' | 'filter'>): string {
   const types =
-    l.filter.types.length > 0
-      ? l.filter.types.join(', ')
-      : l.kind === 'discord'
-        ? 'version.published'
-        : 'all events';
+    l.filter.types.length > 0 ? l.filter.types.join(', ') : l.kind === 'discord' ? 'version.published' : 'all events';
   const parts = [types];
   if (l.scope.startsWith('project:')) parts.push(`project ${l.scope.slice(8)}`);
   else if (l.filter.projects.length > 0) parts.push(`projects ${l.filter.projects.join(', ')}`);

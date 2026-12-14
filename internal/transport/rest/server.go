@@ -1,16 +1,26 @@
 package rest
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"mime"
-	"net"
 	"net/http"
+	"strings"
 	"time"
 
-	"slipway/internal/auth/oidc"
+	"github.com/Nyv3n/webmcp-kit/audit"
+	"github.com/Nyv3n/webmcp-kit/auth/breakglass"
+	"github.com/Nyv3n/webmcp-kit/auth/handlers"
+	"github.com/Nyv3n/webmcp-kit/auth/oauthas"
+	"github.com/Nyv3n/webmcp-kit/auth/token"
+	"github.com/Nyv3n/webmcp-kit/httpx"
+	"github.com/Nyv3n/webmcp-kit/mcpx"
+	"github.com/Nyv3n/webmcp-kit/webassets"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"slipway/internal/domain"
 	"slipway/internal/service"
 )
@@ -19,12 +29,7 @@ const maxJSONBody = 256 << 10
 
 // Deps are the collaborators of the REST transport.
 type Deps struct {
-	Log         *slog.Logger
-	AllowedHost func(hostport string) bool
-	// BreakGlass verifies the optional break-glass admin token.
-	BreakGlass     AdminVerifier
-	RatePerSec     int // default 20
-	RateBurst      int // default 40
+	Log            *slog.Logger
 	ReadinessCheck func(r *http.Request) error
 
 	// Services. A nil service leaves its routes unregistered (used by focused tests).
@@ -42,30 +47,39 @@ type Deps struct {
 	ReleasePolicies *service.ReleasePolicies
 	// ReleaseTriggers serves the release trigger catalog.
 	ReleaseTriggers *service.ReleaseTriggers
-	// OAuth authorizes agents on the MCP endpoint; nil leaves /mcp open (focused tests).
-	OAuth *service.OAuth
 	// Events serves GET /events and the SSE stream (events.Hub).
 	Events EventFeed
 	// SSEHeartbeat is the interval of ": ping" comments on the event stream (default 15 s).
 	SSEHeartbeat time.Duration
-	// Hosted service. SignIn nil leaves /auth/* unregistered (focused tests).
-	SignIn   SignInProvider
-	Sealer   oidc.Sealer
-	Accounts *service.Accounts
-	Access   *service.Access
-	Authz    *service.Authorizer
-	// PublicBaseURL is the service's public URL: the base of every link, sign-in redirects and
-	// cookie security.
+	Accounts     *service.Accounts
+	Access       *service.Access
+	Authz        *service.Authorizer
+	// PublicBaseURL is the service's public URL: the base of every link.
 	PublicBaseURL string
-	// TrustedProxies are the proxies whose X-Forwarded-For is believed for the client address.
-	TrustedProxies []*net.IPNet
+	// Kit is the kit's sign-in, session, allow-list, CSRF and OAuth stack; Root mounts it.
+	Kit Kit
+	// Favicon serves the tab icon (webassets.FaviconHandler of the logo) at GET /favicon.svg and
+	// /favicon.ico, both public through httpx.KitPublic(); nil leaves them to the website handler.
+	Favicon http.Handler
+}
+
+// Kit is the webmcp-kit stack built by internal/app.
+type Kit struct {
+	// Chain holds the chain settings the app decides (log, public URL, proxies, rate limits, audit);
+	// Root adds authentication, CSRF, public routes and limits.
+	Chain      httpx.Options
+	Handlers   handlers.Deps
+	OAuth      *oauthas.Server
+	BreakGlass *breakglass.Token
+	Tokens     *token.Registry
+	// AgentName returns the client name of an agent grant, for audit and author labels.
+	AgentName func(ctx context.Context, grantID int64) string
 }
 
 // API is the /api/v1 handler set.
 type API struct {
-	deps    Deps
-	mux     *http.ServeMux
-	limiter *rateLimiter
+	deps Deps
+	mux  *http.ServeMux
 	// routes are the registered patterns, the source of the OpenAPI document.
 	routes  []string
 	openapi openAPI
@@ -73,14 +87,7 @@ type API struct {
 
 // NewAPI creates the REST API with health endpoints registered.
 func NewAPI(d Deps) *API {
-	if d.RatePerSec == 0 {
-		d.RatePerSec = 20
-	}
-	if d.RateBurst == 0 {
-		d.RateBurst = 40
-	}
-	a := &API{deps: d, mux: http.NewServeMux(), limiter: newRateLimiter(d.RatePerSec, d.RateBurst)}
-	a.limiter.proxies = d.TrustedProxies
+	a := &API{deps: d, mux: http.NewServeMux()}
 	a.routes = append(a.routes, "GET /api/v1/healthz", "GET /api/v1/readyz")
 	a.mux.HandleFunc("GET /api/v1/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
@@ -130,75 +137,110 @@ func NewAPI(d Deps) *API {
 	if d.ReleaseTriggers != nil {
 		a.registerReleaseTriggers()
 	}
-	if d.OAuth != nil {
-		a.registerOAuth()
-	}
 	if d.Accounts != nil {
 		a.registerAccounts()
 	}
 	if d.Access != nil {
 		a.registerAccess()
 	}
+	if d.Kit.OAuth != nil {
+		// Served by the kit on the root mux (Root); listed here for the OpenAPI document.
+		a.routes = append(a.routes, kitAPIRoutes...)
+	}
 	a.mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {
-		WriteProblem(w, r, d.Log, domain.NotFound("No API endpoint "+r.Method+" "+r.URL.Path+". See /api/v1/openapi.json."))
+		WriteProblem(w, r, d.Log, d.PublicBaseURL, domain.NotFound("No API endpoint "+r.Method+" "+r.URL.Path+". See /api/v1/openapi.json."))
 	})
 	return a
 }
 
+// kitAPIRoutes are the /api/v1 routes the kit serves.
+var kitAPIRoutes = []string{
+	"GET /api/v1/me",
+	"GET /api/v1/allowlist", "POST /api/v1/allowlist", "GET /api/v1/allowlist/{email}/impact",
+	"DELETE /api/v1/allowlist/{email}", "POST /api/v1/allowlist/{email}/binding-reset", "PATCH /api/v1/accounts/{id}",
+	"GET /api/v1/oauth/request", "POST /api/v1/oauth/approve", "POST /api/v1/oauth/deny",
+	"GET /api/v1/agents", "DELETE /api/v1/agents/{id}",
+	"GET /api/v1/audit",
+}
+
 // HandleFunc registers an API route (Go 1.22+ pattern, e.g. "GET /api/v1/projects/{project}").
-// Handlers return an error, which is rendered as a problem document. Every route except the public
-// and upload-link ones answers anonymous callers with 401 before the handler runs; the
-// services check the caller's rights again.
+// Handlers return an error, which is rendered as a problem document. The kit chain has already
+// answered anonymous callers of non-public routes with 401; the services check the caller's rights
+// again.
 func (a *API) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request) error) {
 	a.routes = append(a.routes, pattern)
-	open := false
-	if doc, ok := routeDocs[pattern]; ok {
-		open = doc.access == accessPublic || doc.access == accessUpload
-	}
 	a.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-		if !open {
-			if err := service.PrincipalFrom(r.Context()).RequireSignedIn(); err != nil {
-				WriteProblem(w, r, a.deps.Log, err)
-				return
-			}
-		}
+		r = r.WithContext(service.WithPrincipal(r.Context(), a.principal(r)))
 		if err := h(w, r); err != nil {
-			WriteProblem(w, r, a.deps.Log, err)
+			WriteProblem(w, r, a.deps.Log, a.deps.PublicBaseURL, err)
 		}
 	})
 }
 
-// Handler returns the API handler with authentication and rate limiting applied.
-func (a *API) Handler() http.Handler {
-	return withRateLimit(a.limiter, a.deps.Log, a.withAuth(a.mux))
+// Handler returns the API mux (behind the chain that Root builds).
+func (a *API) Handler() http.Handler { return a.mux }
+
+// PublicRoutes are Slipway's own routes that answer without credentials, on top of the kit's: the
+// website's hashed assets, upload links (upload token in ?t=) and download links (token in the path).
+var PublicRoutes = []httpx.Route{
+	{Method: "GET", Pattern: "/assets/"},
+	{Method: "PUT", Pattern: "/api/v1/uploads/{session}/files/{file}"},
+	{Method: "GET", Pattern: "/dl/{token}"},
 }
 
-// Root composes the API, the MCP endpoint and the website behind the global middleware: request
-// log + panic recovery, Host allow-list, cross-origin protection for unsafe methods and security
-// headers.
-func Root(d Deps, api *API, mcp http.Handler, web http.Handler) http.Handler {
-	root := http.NewServeMux()
-	root.Handle("/api/v1/", api.Handler())
-	if d.OAuth != nil {
-		mcp = api.MCPAuth(mcp)
-		oauth := api.OAuthHandler()
-		root.Handle("/.well-known/", oauth)
-		root.Handle("/oauth/", oauth)
-	}
-	root.Handle("/mcp", withRateLimit(api.limiter, d.Log, mcp))
-	if d.DownloadLinks != nil {
-		root.Handle("GET /dl/{token}", withRateLimit(api.limiter, d.Log, api.DownloadLinkHandler()))
-	}
-	if d.SignIn != nil {
-		root.Handle("/auth/", api.SignInHandler())
-	}
-	root.Handle("/", web)
+func isUpload(r *http.Request) bool {
+	return r.Method == http.MethodPut && strings.HasPrefix(r.URL.Path, "/api/v1/uploads/")
+}
 
-	cop := http.NewCrossOriginProtection()
-	h := cop.Handler(root)
-	h = withSecurityHeaders(h)
-	h = withHostCheck(d.AllowedHost, d.Log, h)
-	return withRequestLog(d.Log, h)
+// maxUpload bounds an upload body only loosely; the publish service enforces the declared size.
+const maxUpload = 1 << 42
+
+// Root composes the API, the kit's sign-in, allow-list and OAuth routes, the MCP endpoint and the
+// website behind the kit's chain: recover, request id, client IP, host check, security headers, size
+// limits, rate limits, authentication and CSRF, in that order.
+func Root(d Deps, api *API, mcpServer *sdk.Server, web http.Handler) (http.Handler, []httpx.Route) {
+	k := d.Kit
+	mux := http.NewServeMux()
+	httpx.Handle(mux, "/api/v1/", api.Handler())
+	httpx.Handle(mux, "/auth/", handlers.SignIn(k.Handlers))
+	httpx.Handle(mux, "GET /api/v1/me", handlers.Me(k.Handlers, api.meExtra))
+	al := handlers.AllowList(k.Handlers)
+	httpx.Handle(mux, "/api/v1/allowlist", al)
+	httpx.Handle(mux, "/api/v1/allowlist/", al)
+	httpx.Handle(mux, "/api/v1/accounts/", al)
+	httpx.Handle(mux, "GET /api/v1/audit", audit.Handler(k.Handlers.Audit))
+	k.OAuth.Routes(mux)
+	k.OAuth.API(mux, oauthCaller)
+	base := strings.TrimSuffix(d.PublicBaseURL, "/")
+	httpx.Handle(mux, mcpPath, mcpx.Handler(func(*http.Request, any) *sdk.Server { return mcpServer }, mcpx.Options{
+		ResourceMetadataURL: base + "/.well-known/oauth-protected-resource" + mcpPath,
+		Verify:              handlers.MCPVerify,
+	}))
+	if d.DownloadLinks != nil {
+		httpx.Handle(mux, "GET /dl/{token}", api.DownloadLinkHandler())
+	}
+	if d.Favicon != nil {
+		httpx.Handle(mux, "GET "+webassets.FaviconPath, d.Favicon)
+		httpx.Handle(mux, "GET "+webassets.FaviconICOPath, d.Favicon)
+	}
+	httpx.Handle(mux, "/", web)
+
+	o := k.Chain
+	o.Auth = &authenticator{inner: handlers.NewAuthenticator(handlers.AuthOptions{
+		Sessions: k.Handlers.Sessions, Allow: k.Handlers.Allow, Tokens: k.Tokens, BreakGlass: k.BreakGlass,
+		OAuth: k.OAuth, Audit: k.Handlers.Audit, AppBearer: api.appBearer,
+	}), agentName: k.AgentName}
+	o.CSRF = k.Handlers.CSRF
+	o.Public = append(o.Public, PublicRoutes...)
+	o.Limits.PerRoute = map[string]int64{mcpPath: mcpx.DefaultMaxBody, "/api/v1/uploads/": maxUpload}
+	exempt := o.Rate.Exempt
+	o.Rate.Exempt = func(r *http.Request) bool { return isUpload(r) || exempt != nil && exempt(r) }
+	o.BearerChallenge = k.OAuth.Challenge
+	// GET /device is a browser link from a script: anonymous people sign in first, then come back.
+	o.SignInRedirect = []httpx.Route{{Method: http.MethodGet, Pattern: "/device"}}
+	o.CacheShell = func(r *http.Request) bool { return r.URL.Path == "/" }
+	o.CacheAssets = func(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/assets/") }
+	return httpx.Chain(o, mux), httpx.Routes(mux)
 }
 
 // DecodeJSON strictly decodes a JSON request body into dst: application/json only, at most

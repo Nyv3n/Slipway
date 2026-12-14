@@ -1,5 +1,6 @@
-// Package config loads process configuration from environment variables and an optional JSON file
-// with documented, safe defaults.
+// Package config reads Slipway's settings from SLIPWAY_* environment variables through the
+// webmcp-kit loader: the kit's shared settings plus Slipway's own. There is no config file; secrets may
+// come from <NAME>_FILE. Every problem is reported together, including unknown SLIPWAY_* variables.
 //
-// Allowed imports: standard library only.
+// Allowed imports: the standard library and the kit's config package.
 package config

@@ -1,8 +1,8 @@
 package domain
 
 import (
+	"errors"
 	"net/mail"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -187,39 +187,8 @@ func (s Subject) CanEditGlobalGuide() bool {
 	}
 }
 
-// AllowList decides who may sign in. Emails and domains are compared case-insensitively.
-type AllowList struct {
-	Emails  []string
-	Domains []string
-	Group   string
-}
-
-// Empty reports whether nothing is allowed.
-func (l AllowList) Empty() bool { return len(l.Emails) == 0 && len(l.Domains) == 0 && l.Group == "" }
-
-// Allows reports whether an identity may sign in. Email rules require an email the provider did not
-// mark as unverified.
-func (l AllowList) Allows(email string, emailVerified bool, groups []string) bool {
-	if l.Group != "" && slices.Contains(groups, l.Group) {
-		return true
-	}
-	email = NormalizeEmail(email)
-	if email == "" || !emailVerified {
-		return false
-	}
-	for _, e := range l.Emails {
-		if NormalizeEmail(e) == email {
-			return true
-		}
-	}
-	_, domain, _ := strings.Cut(email, "@")
-	for _, d := range l.Domains {
-		if strings.EqualFold(strings.TrimPrefix(d, "@"), domain) {
-			return true
-		}
-	}
-	return false
-}
+// ErrNotAllowListed reports a sign-in of an email that is not on the allow-list.
+var ErrNotAllowListed = errors.New("not on the sign-in allow-list")
 
 // NormalizeEmail lowercases and trims an email address.
 func NormalizeEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) }

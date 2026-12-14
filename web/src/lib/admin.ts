@@ -25,8 +25,18 @@ export interface SettingField {
 }
 
 export const SETTING_FIELDS: SettingField[] = [
-  { key: 'max_file_size', label: 'Max file size (MiB)', kind: 'mib', help: 'Largest single file a publish may upload.' },
-  { key: 'auto_prune', label: 'Auto-prune', kind: 'bool', help: 'Move the oldest versions of a channel to the trash when it exceeds its keep-last limit.' },
+  {
+    key: 'max_file_size',
+    label: 'Max file size (MiB)',
+    kind: 'mib',
+    help: 'Largest single file a publish may upload.',
+  },
+  {
+    key: 'auto_prune',
+    label: 'Auto-prune',
+    kind: 'bool',
+    help: 'Move the oldest versions of a channel to the trash when it exceeds its keep-last limit.',
+  },
   { key: 'keep_last.release', label: 'Keep last releases', kind: 'count', help: '0 keeps all.' },
   { key: 'keep_last.rc', label: 'Keep last rc', kind: 'count', help: '0 keeps all.' },
   { key: 'keep_last.beta', label: 'Keep last beta', kind: 'count', help: '0 keeps all.' },
@@ -94,32 +104,6 @@ export interface TrashedVersion {
 export interface TrashView {
   projects: ProjectRef[];
   versions: TrashedVersion[];
-}
-
-export interface AuditEntry {
-  id: number;
-  at: string;
-  actor: string;
-  action: string;
-  target: string;
-  details: Record<string, unknown>;
-}
-
-/** detailsText renders audit details as "key=value" pairs. */
-export function detailsText(details: Record<string, unknown>): string {
-  return Object.entries(details)
-    .map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`)
-    .join(' · ');
-}
-
-/** timeUntil renders a future ISO time relative to now ("in 3 days", "in 5 hours", "due"). */
-export function timeUntil(iso: string, now: number = Date.now()): string {
-  const ms = new Date(iso).getTime() - now;
-  if (ms <= 0) return 'due';
-  const hours = Math.floor(ms / 3_600_000);
-  if (hours < 1) return 'in less than an hour';
-  if (hours < 48) return `in ${hours} hour${hours === 1 ? '' : 's'}`;
-  return `in ${Math.floor(hours / 24)} days`;
 }
 
 export function versionPath(project: string, version: string): string {

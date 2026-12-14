@@ -1,15 +1,11 @@
 <script lang="ts">
+  import { Button, Dialog, Field, Skeleton, Status, Tag } from '@webmcp-kit/ui';
   // The shared release trigger catalog: authors and usage; edit and delete custom ones.
   import { actorLabel } from '../lib/browse';
-  import { confirmAction } from '../lib/confirm.svelte';
+  import { confirmAction } from '@webmcp-kit/ui/lib/confirm.svelte';
   import { TRIGGERS_PATH, triggerPath, type TriggerView } from '../lib/releasepolicy';
   import { api } from '../lib/session.svelte';
-  import { toast } from '../lib/toast.svelte';
-  import Button from '../ui/Button.svelte';
-  import Field from '../ui/Field.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Tag from '../ui/Tag.svelte';
+  import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   let triggers = $state<TriggerView[] | null>(null);
   let error = $state('');
@@ -63,8 +59,8 @@
 <section class="stack" aria-labelledby="triggers-heading">
   <h2 id="triggers-heading">Release triggers</h2>
   <p class="muted">
-    The choices agents offer for "when to release". Agents add a trigger when none fits your rule (after asking you); every
-    project can use it then. <strong>Built-in triggers cannot change.</strong>
+    The choices agents offer for "when to release". Agents add a trigger when none fits your rule (after asking you);
+    every project can use it then. <strong>Built-in triggers cannot change.</strong>
   </p>
   {#if error}<Status>{error}</Status>{/if}
   {#if triggers}
@@ -75,30 +71,28 @@
             <code>{t.name}</code>
             <Tag>{t.builtin ? 'built-in' : `added by ${actorLabel(t.created_by)}`}</Tag>
             <span class="muted grow">{t.used_by.length ? `used by ${t.used_by.join(', ')}` : 'not used'}</span>
-            {#if !t.builtin && editing?.name !== t.name}
-              <Button icon="pencil" size="sm" onclick={() => (editing = { name: t.name, description: t.description })} disabled={busy}>Edit</Button>
+            {#if !t.builtin}
+              <Button
+                icon="pencil"
+                size="sm"
+                onclick={() => (editing = { name: t.name, description: t.description })}
+                disabled={busy}
+              >
+                Edit
+              </Button>
               <Button
                 icon="trash-2"
                 size="sm"
                 variant="danger"
                 onclick={() => remove(t)}
                 disabled={busy || t.used_by.length > 0}
-                title={t.used_by.length ? 'Used by a release policy' : undefined}>Delete</Button
+                title={t.used_by.length ? 'Used by a release policy' : undefined}
               >
+                Delete
+              </Button>
             {/if}
           </div>
-          {#if editing?.name === t.name}
-            {@const e = editing}
-            <form class="form-inline" onsubmit={save} aria-label={`Edit ${t.name}`}>
-              <Field label="Description">
-                {#snippet children({ id })}<input {id} class="input" maxlength="200" bind:value={e.description} />{/snippet}
-              </Field>
-              <Button icon="x" onclick={() => (editing = null)} disabled={busy}>Cancel</Button>
-              <Button icon="check" variant="primary" type="submit" disabled={busy}>Save</Button>
-            </form>
-          {:else}
-            <p>{t.description}</p>
-          {/if}
+          <p>{t.description}</p>
         </li>
       {/each}
     </ul>
@@ -106,3 +100,19 @@
     <Skeleton kind="rows" count={3} label="Loading release triggers…" />
   {/if}
 </section>
+
+{#if editing}
+  {@const e = editing}
+  <Dialog open title="Edit {e.name}" size="sm" onclose={() => (editing = null)}>
+    <form id="edit-trigger" class="stack" onsubmit={save}>
+      <Field label="Description">
+        {#snippet children({ id })}<input {id} class="input" maxlength="200" bind:value={e.description} />{/snippet}
+      </Field>
+      {#if error}<Status>{error}</Status>{/if}
+    </form>
+    {#snippet actions()}
+      <Button icon="x" onclick={() => (editing = null)} disabled={busy}>Cancel</Button>
+      <Button icon="check" variant="primary" type="submit" form="edit-trigger" disabled={busy}>Save</Button>
+    {/snippet}
+  </Dialog>
+{/if}

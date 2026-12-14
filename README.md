@@ -29,64 +29,56 @@ once) and the key that encrypts listener secrets.
 
 ## Hosting for a team
 
-**Quick start:** [SETUP.md](SETUP.md) describes an interactive script for Windows and Linux that does
-the steps below with Docker alone. The rest of this section is the
-same setup by hand.
+**Setup:** [SETUP.md](SETUP.md) describes the script that builds the image offline, asks for the settings,
+writes `.env`, `secrets/` and `deploy/compose.yaml` and starts Slipway, on Windows and Linux. It has a
+`local-oidc` mode to try Slipway on one machine and a `team` mode for your provider and a public address.
 
-You need a server with Docker, a DNS name pointing at it (ports 80 and 443 reachable, so Caddy can
-get a certificate) and an OpenID Connect provider (Google Workspace, Microsoft Entra ID, Keycloak,
-Authentik, ...).
+You need a server with Docker, an address people open (with the TLS mode `acme`: a DNS name pointing at the
+server, ports 80 and 443 reachable) and an OpenID Connect provider (Google Workspace, Microsoft Entra ID,
+Keycloak, Authentik, ...):
 
 1. **Register Slipway at your provider** as a web application (confidential client) with the
    redirect URI `https://<your host>/auth/callback` and the scopes `openid email profile`. Note the
-   issuer URL, client ID and client secret. To allow people by group, make the provider put a
-   `groups` claim into the ID token (or set `SLIPWAY_OIDC_GROUPS_CLAIM`).
-2. **Build the image** `slipway:dev` (offline, see [Building from source](#building-from-source))
-   and copy it to the server, or build there.
-3. **Configure**: copy `.env.example` to `.env` and fill in the host name, issuer, client ID, the
-   allow-list (emails, domains and/or one group) and at least one admin email. Put the client secret
-   into `secrets/oidc_client_secret` (one line, readable only by you).
-4. **Pin the proxy image.** `compose.yaml` uses Caddy 2.11.9 (all 2026 advisories fixed). Pull it
-   once and pin its digest in `compose.yaml`:
-   ```powershell
-   docker pull caddy:2.11.9-alpine
-   docker image inspect --format "{{index .RepoDigests 0}}" caddy:2.11.9-alpine
-   ```
-5. **Start**: `docker compose up -d`, then open `https://<your host>/` and sign in as an admin. The
-   service refuses to start and names every missing or invalid setting; see `docker compose logs`.
+   issuer URL, client ID and client secret. The provider must report verified email addresses
+   (`email_verified`).
+2. **Run the setup** in `team` mode: `scripts\setup.cmd --mode team` or `sh scripts/setup.sh --mode team`. It
+   asks for the address, issuer, client ID, the admin emails (everyone else is added on the People screen
+   later), the TLS mode and the client secret.
+3. **Sign in** at `https://<your host>/` as an admin. The service refuses to start and names every missing or
+   invalid setting; see `docker compose -f deploy/compose.yaml --env-file .env logs app`.
 
-Only Caddy is reachable from outside; it adds HSTS and forwards the client address, which
-Slipway trusts from the Docker network only. Health: `GET /api/v1/healthz` (process up) and
-`GET /api/v1/readyz` (database reachable); the image's `HEALTHCHECK` runs `/slipway healthcheck`.
+With `acme` and `own-cert` only Caddy is reachable from outside; it forwards the client address, which
+Slipway trusts from the Docker network only (with `own-proxy`, from your proxy only). Health: `GET /api/v1/healthz` (process up) and
+`GET /api/v1/readyz` (database reachable); `slipway healthcheck` checks liveness and `slipway healthcheck -ready` readiness on this machine.
 
-**Backups.** Everything is in the `slipway_data` volume: `slipway.db` (with `-wal`/`-shm`),
-`blobs/` and `secret.key` (needed to read listener secrets). For a consistent copy, stop
-Slipway briefly (`docker compose stop slipway`), copy the volume, start it again; or copy the
-database online with `sqlite3 slipway.db ".backup backup.db"` and then `blobs/` and `secret.key`.
-Restore by putting the files back into an empty volume.
+**Backups.** `slipway backup <dir>` writes a consistent copy of the database, every blob (hash-checked)
+and the secret key while Slipway runs; `slipway restore <dir>` puts it into an empty data directory.
+See [docs/operations/backup.md](docs/operations/backup.md) for the Docker Compose commands.
 
-**Updating.** Build the new image, `docker compose up -d`; database migrations run at start.
-Data from the earlier single-user version is adopted on the first start: projects stay internal
-and get a pending maintainer invitation for the first admin email, and old project tokens keep
-working for 90 days as `publish` deploy tokens (replace them under Deploy tokens).
+**Updating.** Pull the new source (and submodule), then `--redo images` and `--redo start` with the setup script;
+database migrations run at start.
+Slipway 3.0.0 starts on a fresh data volume: it refuses a data directory written by Slipway 2.x or
+another application ("Slipway 3.0.0 needs a fresh data volume") and leaves it unchanged.
 
-**Break-glass admin token.** For emergencies when sign-in is broken you can set
-`SLIPWAY_ADMIN_TOKEN` (or `_FILE`, at least 32 characters) and send it as
-`Authorization: Bearer ...` to the REST API or MCP endpoint. It is never generated; leave it unset
-normally, or set `SLIPWAY_ADMIN_TOKEN_DISABLED=true`.
+**Break-glass admin token.** For emergencies when sign-in is broken, send the token in
+`SLIPWAY_ADMIN_TOKEN` (or `_FILE`, at least 32 characters) as `Authorization: Bearer ...` to the REST API or
+MCP endpoint. The setup script generates one into `secrets/admin_token`; keep it offline, or turn it off with
+`SLIPWAY_ADMIN_TOKEN_DISABLED=true`.
 
 ## People, projects and roles
 
-- **Sign-in.** Anyone on the allow-list gets an account at the first sign-in; admins come from
-  `SLIPWAY_ADMIN_EMAILS` and can make others admins under **Users**, where they also disable
-  people (ending their sessions and agents at once) and see projects that lost their last
-  maintainer. Sessions last 12 hours idle, 7 days at most.
+- **Sign-in.** Only people on the allow-list can sign in; they get an account at the first sign-in.
+  Admins come from `SLIPWAY_ADMIN_EMAILS` and manage the list under **People**: add people by
+  email, make others admins, disable or remove people (ending their sessions, agents and the deploy
+  tokens they created at once) and see projects that lost their last maintainer. Sessions last
+  8 hours idle and 7 days at most by default (`SLIPWAY_SESSION_IDLE`, `SLIPWAY_SESSION_MAX`).
 - **Projects** are *internal* (every signed-in person reads them) or *private* (members and admins
   only; private projects, their versions and events are invisible to everyone else). Whoever
   registers a project becomes its maintainer.
 - **Roles.** *Viewers* read; *maintainers* also publish, yank and delete versions, change the
   release policy, project changelog rules, visibility, members and deploy tokens. Maintainers add
-  people by email; someone who has not signed in yet is invited for 30 days. Every project keeps at
+  people on the allow-list by email (an admin may add someone and allow them to sign in in one step);
+  someone who has not signed in yet is invited for 30 days. Every project keeps at
   least one maintainer. Admins can do everything, including global settings, listeners, the global
   changelog rules, trash and the full audit log; every project shows its own history to its readers.
 
@@ -134,7 +126,7 @@ Other tools: `validate_version`, `get_rules`, `list_projects`, `list_versions`, 
 
 Maintainers create deploy tokens on the project page (**Deploy tokens**): a name, the scope
 (`read`: list and download this project's versions; `publish`: also publish) and an expiry of 1-365
-days (default 90). The token (`pmd_...`) is shown once. Use it with the REST API:
+days (default 90). The token (`swd_...`) is shown once. Use it with the REST API:
 
 ```powershell
 curl.exe -H "Authorization: Bearer $env:SLIPWAY_TOKEN" https://slipway.example.com/api/v1/projects/my-plugin/versions
@@ -142,6 +134,30 @@ curl.exe -OJ -H "Authorization: Bearer $env:SLIPWAY_TOKEN" https://slipway.examp
 ```
 
 Tokens work only for their project and only on REST; revoke them on the project page.
+
+### A script asks for its own token (device sign-in)
+
+A script on a machine without a browser can ask for a deploy token instead of being given one
+(OAuth 2.0 device authorization, RFC 8628). It starts with the `slipway-cli` client, optionally
+naming the project and the access it needs:
+
+```powershell
+curl.exe -d client_id=slipway-cli -d scope=publish -d project=my-plugin https://slipway.example.com/oauth/device/authorize
+```
+
+The answer holds a `device_code` (keep it), a `user_code` such as `WDJB-MJHT` and a link
+(`https://slipway.example.com/device?code=WDJB-MJHT`). A maintainer of the project opens the link,
+signs in, picks the project, the access (no more than the script asked for), a token name and a
+lifetime, and approves. Meanwhile the script asks every `interval` seconds (5):
+
+```powershell
+curl.exe -d grant_type=urn:ietf:params:oauth:grant-type:device_code -d client_id=slipway-cli -d device_code=$env:DEVICE_CODE https://slipway.example.com/oauth/token
+```
+
+Until the approval it gets `authorization_pending` (or `slow_down` when it asks too often); then,
+once, `{"access_token": "swd_...", "token_type": "Bearer", "scope": "publish", "project": "my-plugin", ...}`.
+A denied request answers `access_denied`, an expired one (after 10 minutes) `expired_token`. The token is a
+normal deploy token: listed on the project page, revoked there, audited as `credential.issue` with `via: device`.
 
 ## Clipboard helper (Windows)
 
@@ -162,30 +178,34 @@ cached in `%LOCALAPPDATA%\Slipway\clip-cache`, the log is `%LOCALAPPDATA%\Slipwa
 
 ## Configuration
 
-Precedence: environment variable > JSON file > default. The JSON file is `SLIPWAY_CONFIG` or
-`<data dir>/slipway.json` (optional; unknown keys are rejected; secrets are environment or file
-only). The first five rows are required.
+Settings come from environment variables only; a secret can also come from a file named by the same
+variable with `_FILE` appended (Docker secrets). There is no configuration file. Unknown `SLIPWAY_*`
+variables refuse start, and every problem is reported at once. `slipway check-config` checks the
+settings and the data directory the same way without starting the server. The first five rows are
+required.
 
-| Environment variable | JSON key | Default | Meaning |
-|---|---|---|---|
-| `SLIPWAY_PUBLIC_BASE_URL` | `public_base_url` | — | the service's URL, `https://...` (`http://` only on loopback for development); base of every link and the only accepted `Host` besides loopback names |
-| `SLIPWAY_OIDC_ISSUER` | `oidc_issuer` | — | OpenID Connect issuer URL |
-| `SLIPWAY_OIDC_CLIENT_ID` | `oidc_client_id` | — | client ID at the provider |
-| `SLIPWAY_OIDC_CLIENT_SECRET` / `_FILE` | — | — | client secret, or a file containing it (Docker secrets) |
-| `SLIPWAY_ALLOWED_EMAILS` / `_DOMAINS` / `_GROUP` | `allowed_emails` / `allowed_domains` / `allowed_group` | — | who may sign in (at least one; comma-separated) |
-| `SLIPWAY_ADMIN_EMAILS` | `admin_emails` | — | initial admins (at least one) |
-| `SLIPWAY_OIDC_GROUPS_CLAIM` | `oidc_groups_claim` | `groups` | ID token claim checked against the allowed group |
-| `SLIPWAY_TRUSTED_PROXIES` | `trusted_proxies` | loopback, `172.16.0.0/12` | addresses/CIDRs whose `X-Forwarded-For`/`-Proto` are believed |
-| `SLIPWAY_SESSION_IDLE` / `_MAX` | `session_idle` / `session_max` | `12h` / `168h` | website session lifetimes |
-| `SLIPWAY_LISTEN_ADDR` | `listen_addr` | `0.0.0.0:8484` | listen address inside the container |
-| `SLIPWAY_DATA_DIR` | `data_dir` | `/data` | database, files, key |
-| `SLIPWAY_MAX_FILE_SIZE` | `max_file_size` | `536870912` (512 MiB) | default size limit per file; overridable in settings |
-| `SLIPWAY_UPLOAD_TTL` | `upload_ttl` | `1h` | how long an upload session stays open (≥ 1m) |
-| `SLIPWAY_RATE_LIMIT` | `rate_limit` | `20` | requests per second per client address (uploads not counted) |
-| `SLIPWAY_RATE_BURST` | `rate_burst` | `40` | burst size, ≥ rate limit |
-| `SLIPWAY_LOG_LEVEL` | `log_level` | `info` | `debug`, `info`, `warn`, `error` (JSON logs on stdout) |
-| `SLIPWAY_ADMIN_TOKEN` / `_FILE` | — | unset | optional break-glass admin token (≥ 32 characters) |
-| `SLIPWAY_ADMIN_TOKEN_DISABLED` | — | `false` | ignore a configured break-glass token |
+| Environment variable | Default | Meaning |
+|---|---|---|
+| `SLIPWAY_PUBLIC_URL` | — | the service's URL, `https://...` (`http://` only on loopback for development); base of every link and the only accepted `Host` besides loopback names |
+| `SLIPWAY_OIDC_ISSUER` | `https://accounts.google.com` | OpenID Connect issuer URL |
+| `SLIPWAY_OIDC_CLIENT_ID` | — | client ID at the provider |
+| `SLIPWAY_OIDC_CLIENT_SECRET` / `_FILE` | — | client secret, or a file containing it |
+| `SLIPWAY_ADMIN_EMAILS` | — | initial admins (full addresses, comma-separated); they may sign in from the start, everyone else is added on the People screen |
+| `SLIPWAY_TRUSTED_PROXIES` | — (required unless the public URL is loopback) | addresses/CIDRs of the TLS proxy whose `X-Forwarded-For`/`-Proto` are believed |
+| `SLIPWAY_SESSION_IDLE` / `_MAX` | `8h` / `168h` | website session lifetimes (idle ≥ 1m, max ≥ idle, at most 90 days) |
+| `SLIPWAY_LISTEN_ADDR` | `0.0.0.0:8484` | listen address inside the container |
+| `SLIPWAY_DATA_DIR` | `/data` | database, files, key |
+| `SLIPWAY_SECRET_KEY_FILE` | `<data dir>/secret.key` | key that encrypts stored secrets; created on first start |
+| `SLIPWAY_MAX_FILE_SIZE` | `536870912` (512 MiB) | default size limit per file; overridable in settings |
+| `SLIPWAY_UPLOAD_TTL` | `1h` | how long an upload session stays open (≥ 1m) |
+| `SLIPWAY_RATE_LIMIT` | `20` | requests per second per client address (uploads not counted) |
+| `SLIPWAY_RATE_LIMIT_BURST` | `40` | burst size, ≥ rate limit |
+| `SLIPWAY_RATE_LIMIT_STRICT` | `10` | requests per minute per client address on sign-in and token endpoints |
+| `SLIPWAY_AUDIT_RETENTION_DAYS` | `365` | how long audit entries are kept |
+| `SLIPWAY_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` (JSON logs on stdout) |
+| `SLIPWAY_LOG_EMAILS` | `true` | whether log lines may name people by email |
+| `SLIPWAY_ADMIN_TOKEN` / `_FILE` | unset | optional break-glass admin token (≥ 32 characters) |
+| `SLIPWAY_ADMIN_TOKEN_DISABLED` | `false` | ignore a configured break-glass token |
 
 Runtime settings are changed on the website (Settings, admins) or via `PUT /api/v1/settings`,
 globally and per project (a project value wins over the global one, which wins over the default):
@@ -205,12 +225,14 @@ period) and of content orphaned by a crash (at start and every 6 hours).
 
 - **Everything needs a caller.** Every request except health checks needs a signed-in person, an
   agent, a deploy token or the break-glass token; private projects answer `404` to everyone else.
-  Requests with a foreign `Host` and unsafe cross-origin requests are refused.
+  Requests with a foreign `Host` are refused. Website requests that change something must come
+  from Slipway's own origin and carry the session's CSRF token (`X-CSRF-Token`, from `GET /api/v1/me`).
 - **Sessions** are server-side, in an `HttpOnly`, `Secure`, `SameSite=Lax` `__Host-` cookie; the
-  sign-in uses state, nonce and PKCE, and verifies the ID token's signature, issuer, audience and
-  expiry before checking the allow-list.
-- **Tokens.** Session, deploy (`pmd_`), upload (`pmu_`), download-link (`pml_`) and OAuth tokens are
-  256-bit random values; only their SHA-256 hashes are stored (download links only in memory).
+  sign-in uses state, nonce and PKCE, verifies the ID token's signature, issuer, audience and
+  expiry, requires a verified email and then checks the allow-list.
+- **Tokens.** Every credential carries a prefix naming its kind: session `sws_`, deploy `swd_`, upload
+  `swu_`, download link `swl_`, OAuth access `swa_`, refresh `swr_`, code `swc_`, device code `swv_`.
+  Anything else (also the `pm*_` tokens of Slipway 2.x) is refused as malformed. They are 256-bit random values; only their SHA-256 hashes are stored (download links only in memory).
 - **Agents never handle secrets.** The MCP endpoint is authorized with OAuth 2.1 (authorization code
   with PKCE S256, dynamic client registration for loopback or https redirect URIs, tokens bound to
   the MCP endpoint, access tokens for 1 hour, refresh tokens rotated on every use; reusing an old one
@@ -242,26 +264,23 @@ project's release page):
 | Go | 1.27.4 (`GOTOOLCHAIN=local`) |
 | Node.js | 26.14.0 (website only) |
 | pnpm | 12.26.0 |
-| Docker images | `node:26.14.0-alpine3.25`, `golang:1.27.4-trixie`, `gcr.io/distroless/static-debian13:nonroot`, all by digest in the `Dockerfile`; `caddy:2.11.9-alpine` in `compose.yaml` |
+| Docker images | `node:26.14.0-alpine3.25`, `golang:1.27.4-trixie`, `gcr.io/distroless/static-debian13:nonroot` and `caddy:2.11.9-alpine`, all by digest in the kit's templates (`webmcp-kit/docker/`); every pin with its hash in `MANIFEST.md` |
 
-After reviewing the pinned lists, fetch dependencies once:
+After reviewing the pinned lists, fetch dependencies once (hash-checked against `go.sum` and `pnpm-lock.yaml`):
 
 ```powershell
+git submodule update --init   # webmcp-kit, pinned to a tag
 go mod download
-pnpm --dir web install --frozen-lockfile
-New-Item -ItemType Directory -Force .cache/docker/pnpm
-npm pack @pnpm/exe.linux-x64-musl@12.26.0 --pack-destination .cache/docker/pnpm   # for the image build
+pnpm install --frozen-lockfile
 ```
 
-Then the image builds offline (this is what the setup script runs):
+Then the image builds offline with the kit's task runner, which is what the setup script runs. It renders the
+Dockerfile from `webmcp-kit/docker/Dockerfile.tmpl` with `tasks.config.sh` into `.cache/docker/` and builds
+`slipway:local`; the pnpm executable for the image is taken from `.cache/docker/pnpm/` and checked against
+`pnpm-lock.yaml` (fetched once from registry.npmjs.org when missing):
 
 ```powershell
-$env:GOFLAGS = '-mod=mod'; go mod vendor -o .cache/docker/vendor
-docker buildx build --platform linux/amd64 --load `
-  --build-context vendor=.cache/docker/vendor `
-  --build-context pnpmexe=.cache/docker/pnpm `
-  --build-context "pnpmstore=$(pnpm store path)" `
-  -t slipway:dev .
+sh webmcp-kit/tooling/tasks.sh docker
 ```
 
 Without Docker: `pnpm --dir web build` builds the website into `web/dist`, then
@@ -273,4 +292,4 @@ Layout: `cmd/` (server, clipboard helper), `internal/domain` (pure rules), `inte
 `web/` (Svelte 5 website).
 
 Vulnerability scans query online databases, so they are run by hand before a release:
-`govulncheck ./...` and `pnpm --dir web audit`.
+`govulncheck ./...` and `pnpm audit`.

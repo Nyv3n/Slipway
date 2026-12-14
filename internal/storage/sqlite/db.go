@@ -8,12 +8,8 @@ import (
 	"strconv"
 	"sync/atomic"
 
-	_ "modernc.org/sqlite" // registers the "sqlite" driver (CGO-free SQLite 3.54.1)
+	"github.com/Nyv3n/webmcp-kit/sqlitex"
 )
-
-// Per-connection settings. They live in the DSN so every pooled connection gets them.
-const basePragmas = "_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)" +
-	"&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
 
 const readerPoolSize = 4
 
@@ -32,6 +28,8 @@ type querier interface {
 // DB holds one writer connection (all writes are serialized through it, which is how SQLite works
 // best) and a small read-only pool for concurrent reads under WAL.
 type DB struct {
+	kit    *sqlitex.DB
+	path   string
 	writer *sql.DB
 	reader *sql.DB
 	knobs  atomic.Pointer[TestingKnobs]
@@ -63,44 +61,33 @@ func (d *DB) SetMaxPageCount(ctx context.Context, pages int64) (current int64, e
 	return current, err
 }
 
-// Open opens (creating if needed) the database file at path.
+// Open opens the database at path, creating it from the baseline when it does not exist and applying
+// pending migrations. A database of another application or of Slipway 2.x is refused unchanged with
+// ErrNeedsFreshVolume.
 func Open(ctx context.Context, path string) (*DB, error) {
-	writer, err := sql.Open("sqlite", path+"?"+basePragmas)
+	// Check reads the identity without the connection pragmas sqlitex.Open sets (WAL mode would rewrite
+	// the header of a foreign file), so a refused file stays byte-identical.
+	switch st, err := Check(ctx, path); {
+	case err != nil:
+		return nil, fmt.Errorf("check %s: %w", path, err)
+	case st == sqlitex.StateForeign:
+		return nil, openErr(path, sqlitex.ErrForeign)
+	}
+	k, err := sqlitex.Open(ctx, path, options())
 	if err != nil {
-		return nil, fmt.Errorf("open writer: %w", err)
+		return nil, openErr(path, err)
 	}
-	writer.SetMaxOpenConns(1)
-	writer.SetMaxIdleConns(1)
-	writer.SetConnMaxLifetime(0)
-	if err := writer.PingContext(ctx); err != nil {
-		_ = writer.Close()
-		return nil, fmt.Errorf("ping writer: %w", err)
-	}
-
-	reader, err := sql.Open("sqlite", path+"?"+basePragmas+"&_pragma=query_only(1)")
-	if err != nil {
-		_ = writer.Close()
-		return nil, fmt.Errorf("open reader: %w", err)
-	}
-	reader.SetMaxOpenConns(readerPoolSize)
-	reader.SetMaxIdleConns(readerPoolSize)
-	if err := reader.PingContext(ctx); err != nil {
-		_ = writer.Close()
-		_ = reader.Close()
-		return nil, fmt.Errorf("ping reader: %w", err)
-	}
-	return &DB{writer: writer, reader: reader}, nil
+	return &DB{kit: k, writer: k.W, reader: k.R, path: path}, nil
 }
+
+// Kit returns the kit handle of the same database, for the kit stores.
+func (d *DB) Kit() *sqlitex.DB { return d.kit }
 
 // Close closes both pools.
-func (d *DB) Close() error {
-	return errors.Join(d.reader.Close(), d.writer.Close())
-}
+func (d *DB) Close() error { return d.kit.Close() }
 
 // Ping checks that both pools can serve queries (readiness).
-func (d *DB) Ping(ctx context.Context) error {
-	return errors.Join(d.writer.PingContext(ctx), d.reader.PingContext(ctx))
-}
+func (d *DB) Ping(ctx context.Context) error { return d.kit.Ping(ctx) }
 
 // WithTx runs fn inside a BEGIN IMMEDIATE transaction on the writer connection. The write lock is
 // taken up front, so a transaction never fails half-way with SQLITE_BUSY on upgrade. fn's error

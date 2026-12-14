@@ -13,28 +13,40 @@ import (
 // CreateDeployToken stores a deploy token (by hash) with its audit entry.
 func (d *DB) CreateDeployToken(ctx context.Context, t domain.DeployToken, hash [32]byte, audit domain.AuditEntry) (domain.DeployToken, error) {
 	err := d.WithTx(ctx, func(tx Tx) error {
-		var creator any
-		if t.CreatedBy != 0 {
-			creator = t.CreatedBy
-		}
-		err := tx.QueryRowContext(ctx, `INSERT INTO deploy_token (project_id, name, hash, hint, scope, created_by, created_at, expires_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, t.ProjectID, t.Name, hash[:], t.Hint, t.Scope, creator,
-			ms(t.CreatedAt), ms(t.ExpiresAt)).Scan(&t.ID)
-		if err != nil {
-			return err
-		}
-		audit.ProjectID = t.ProjectID
-		audit.Target = "deploy-token:" + strconv.FormatInt(t.ID, 10)
-		audit.Details = map[string]any{"name": t.Name, "scope": t.Scope, "expires_at": t.ExpiresAt}
-		return AppendAudit(ctx, tx, audit)
+		var err error
+		t, err = insertDeployToken(ctx, tx, t, hash, audit)
+		return err
 	})
 	return t, err
 }
 
+// CreateDeployTokenIn creates a deploy token inside tx, a transaction of the same database (the kit's
+// device grant issues the token in the transaction that marks the request as used).
+func (d *DB) CreateDeployTokenIn(ctx context.Context, tx *sql.Tx, t domain.DeployToken, hash [32]byte, audit domain.AuditEntry) (domain.DeployToken, error) {
+	return insertDeployToken(ctx, tx, t, hash, audit)
+}
+
+func insertDeployToken(ctx context.Context, tx Tx, t domain.DeployToken, hash [32]byte, audit domain.AuditEntry) (domain.DeployToken, error) {
+	err := tx.QueryRowContext(ctx, `INSERT INTO deploy_token (project_id, name, hash, hint, scope, created_by, created_at, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, t.ProjectID, t.Name, hash[:], t.Hint, t.Scope, t.CreatedBy,
+		ms(t.CreatedAt), ms(t.ExpiresAt)).Scan(&t.ID)
+	if err != nil {
+		return t, err
+	}
+	details := map[string]any{"kind": "deploy", "name": t.Name, "scope": t.Scope, "expires_at": t.ExpiresAt}
+	for k, v := range audit.Details {
+		details[k] = v
+	}
+	audit.ProjectID = t.ProjectID
+	audit.Target = "deploy-token:" + strconv.FormatInt(t.ID, 10)
+	audit.Details = details
+	return t, AppendAudit(ctx, tx, audit)
+}
+
 //nolint:gosec // G101 false positive: a column list, no credential (tokens are stored as hashes)
-const deployTokenSelect = `SELECT t.id, t.project_id, p.name, t.name, t.hint, t.scope, coalesce(t.created_by, 0), coalesce(a.email, ''),
+const deployTokenSelect = `SELECT t.id, t.project_id, p.name, t.name, t.hint, t.scope, t.created_by, a.email,
 		t.created_at, t.expires_at, t.last_used_at, t.revoked_at
-	FROM deploy_token t JOIN project p ON p.id = t.project_id LEFT JOIN account a ON a.id = t.created_by`
+	FROM deploy_token t JOIN project p ON p.id = t.project_id JOIN account a ON a.id = t.created_by`
 
 func scanDeployToken(r rowScanner) (domain.DeployToken, error) {
 	var (
@@ -74,6 +86,7 @@ func (d *DB) RevokeDeployToken(ctx context.Context, projectID, id int64, now tim
 		found = true
 		audit.ProjectID = projectID
 		audit.Target = "deploy-token:" + strconv.FormatInt(id, 10)
+		audit.Details = map[string]any{"kind": "deploy"}
 		return AppendAudit(ctx, tx, audit)
 	})
 	return found, err

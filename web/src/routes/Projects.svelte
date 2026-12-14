@@ -1,17 +1,10 @@
 <script lang="ts">
+  import { Badge, Empty, Field, PageHead, Skeleton, Status, Tag, Time } from '@webmcp-kit/ui';
   import { roleIn } from '../lib/account';
   import { coverAngle, highlightParts, prereleases, projectInitials, type Project } from '../lib/browse';
   import type { Page } from '../lib/guide';
-  import { href } from '../lib/router';
+  import { href } from '@webmcp-kit/ui/lib/router';
   import { api, session } from '../lib/session.svelte';
-  import Badge from '../ui/Badge.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import Field from '../ui/Field.svelte';
-  import PageHead from '../ui/PageHead.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Tag from '../ui/Tag.svelte';
-  import Time from '../ui/Time.svelte';
 
   let projects = $state<Project[] | null>(null);
   let error = $state('');
@@ -33,7 +26,9 @@
   void load();
 </script>
 
-{#snippet marked(text: string)}{#each highlightParts(text, query) as part, i (i)}{#if part.match}<mark>{part.text}</mark>{:else}{part.text}{/if}{/each}{/snippet}
+{#snippet marked(text: string)}{#each highlightParts(text, query) as part, i (i)}{#if part.match}<mark>
+        {part.text}
+      </mark>{:else}{part.text}{/if}{/each}{/snippet}
 
 <PageHead title="Projects">
   {#snippet lead()}Pick a project, or go <strong>straight to its newest build</strong> through the version badge.{/snippet}
@@ -73,24 +68,39 @@
             {#if p.description}<p class="clamp-2">{@render marked(p.description)}</p>{/if}
             <div class="row latest">
               {#if p.latest_release}
-                <Badge tone="release" icon="tag" href={href('projects', p.name, 'versions', p.latest_release.version)} title="Latest release"
-                  ><span class="mono">{p.latest_release.version}</span></Badge
+                <Badge
+                  tone="release"
+                  icon="tag"
+                  href={href('projects', p.name, 'versions', p.latest_release.version)}
+                  title="Latest release"
                 >
+                  <span class="mono">{p.latest_release.version}</span>
+                </Badge>
                 <span class="muted"><Time iso={p.latest_release.published_at} /></span>
               {:else}
                 <span class="muted">No release yet</span>
               {/if}
               {#each prereleases(p) as pre (pre.channel)}
-                <Badge tone={pre.channel} icon="tag" href={href('projects', p.name, 'versions', pre.ref.version)} title="Latest {pre.channel}"
-                  ><span class="mono">{pre.ref.version}</span></Badge
+                <Badge
+                  tone={pre.channel}
+                  icon="tag"
+                  href={href('projects', p.name, 'versions', pre.ref.version)}
+                  title="Latest {pre.channel}"
                 >
+                  <span class="mono">{pre.ref.version}</span>
+                </Badge>
               {/each}
             </div>
           </div>
           {#if p.visibility || role}
             <div class="card-footer">
               {#if p.visibility === 'private'}<Tag icon="lock" title="Only members see this project.">Private</Tag>
-              {:else if p.visibility === 'internal'}<Tag icon="building-2" title="Everyone who can sign in sees this project.">Internal</Tag>{/if}
+              {:else if p.visibility === 'internal'}<Tag
+                  icon="building-2"
+                  title="Everyone who can sign in sees this project."
+                >
+                  Internal
+                </Tag>{/if}
               {#if role}<Tag icon="users" title="Your role in this project">{role}</Tag>{/if}
             </div>
           {/if}

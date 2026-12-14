@@ -151,24 +151,6 @@ export function helperLink(l: DownloadLink): string {
   return `slipway://copy?${q.toString()}`;
 }
 
-/** relativeTime renders an ISO date relative to now ("3 days ago"), rounding down. */
-export function relativeTime(iso: string, now: number = Date.now()): string {
-  const seconds = (now - new Date(iso).getTime()) / 1000;
-  if (Number.isNaN(seconds)) return '';
-  const units: [Intl.RelativeTimeFormatUnit, number][] = [
-    ['year', 86400 * 365],
-    ['month', 86400 * 30],
-    ['day', 86400],
-    ['hour', 3600],
-    ['minute', 60],
-  ];
-  const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
-  for (const [unit, size] of units) {
-    if (Math.abs(seconds) >= size) return rtf.format(-Math.trunc(seconds / size), unit);
-  }
-  return rtf.format(-Math.trunc(seconds), 'second');
-}
-
 export const roleOrder: Record<FileInfo['role'], number> = { primary: 0, sources: 1, javadoc: 2, other: 3 };
 
 /** sortFiles puts the primary file first, then sources, javadoc and others, each by name. */

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Field, Icon, Skeleton, Status } from '@webmcp-kit/ui';
   // Discord message format editor with a live preview rendered by the server's formatter.
   import { formatBytes } from '../lib/browse';
   import {
@@ -12,10 +13,6 @@
     type PreviewView,
   } from '../lib/listeners';
   import { api } from '../lib/session.svelte';
-  import Field from '../ui/Field.svelte';
-  import Icon from '../ui/Icon.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
 
   let { form, format = $bindable() }: { form: ListenerForm; format: FormatForm } = $props();
 
@@ -56,50 +53,102 @@
   <summary><Icon name="chevron-down" /> Message format</summary>
   <div class="collapse-body stack">
     <p class="field-help">
-      <strong>Empty fields keep the built-in message.</strong> Placeholders for releases: <code>{releaseHelp}</code>. Write
+      <strong>Empty fields keep the built-in message.</strong> Placeholders for releases: <code>{releaseHelp}</code>.
+      Write
       <code>{'{{'}</code> and <code>{'}}'}</code> for literal braces.
     </p>
     <div class="cols-2">
       <div class="stack">
         <Field label="Text before the changelog">
           {#snippet children({ id })}
-            <textarea {id} class="input" bind:value={format.content} rows="2" maxlength="2000" placeholder="e.g. New {'{channel}'} build of **{'{project}'}**!"
-            ></textarea>
+            <textarea
+              {id}
+              class="input"
+              bind:value={format.content}
+              rows="2"
+              maxlength="2000"
+              placeholder="e.g. New {'{channel}'} build of **{'{project}'}**!"></textarea>
           {/snippet}
         </Field>
         <label class="check"><input type="checkbox" bind:checked={format.hideEmbed} /> Leave out the embed</label>
         {#if !format.hideEmbed}
           <Field label="Embed title">
-            {#snippet children({ id })}<input {id} class="input" bind:value={format.title} maxlength="256" placeholder={'{project} {version}'} />{/snippet}
+            {#snippet children({ id })}<input
+                {id}
+                class="input"
+                bind:value={format.title}
+                maxlength="256"
+                placeholder={'{project} {version}'}
+              />{/snippet}
           </Field>
           <Field label="Embed description">
             {#snippet children({ id })}
-              <textarea {id} class="input" bind:value={format.description} rows="2" maxlength="4096" placeholder={'{summary}'}></textarea>
+              <textarea
+                {id}
+                class="input"
+                bind:value={format.description}
+                rows="2"
+                maxlength="4096"
+                placeholder={'{summary}'}></textarea>
             {/snippet}
           </Field>
           <Field label="Embed footer">
             {#snippet children({ id })}
-              <input {id} class="input" bind:value={format.footer} maxlength="2048" placeholder="e.g. Built from {'{commit_short}'} on {'{date}'}" />
+              <input
+                {id}
+                class="input"
+                bind:value={format.footer}
+                maxlength="2048"
+                placeholder="e.g. Built from {'{commit_short}'} on {'{date}'}"
+              />
             {/snippet}
           </Field>
           <div class="row">
             <label class="check">
-              <input type="checkbox" checked={format.color !== ''} onchange={(e) => setCustomColor(e.currentTarget.checked)} />
+              <input
+                type="checkbox"
+                checked={format.color !== ''}
+                onchange={(e) => setCustomColor(e.currentTarget.checked)}
+              />
               Custom color (otherwise the channel's)
             </label>
-            {#if format.color !== ''}<input class="input" type="color" bind:value={format.color} aria-label="Embed color" />{/if}
+            {#if format.color !== ''}<input
+                class="input"
+                type="color"
+                bind:value={format.color}
+                aria-label="Embed color"
+              />{/if}
           </div>
         {/if}
-        <label class="check"><input type="checkbox" bind:checked={format.hideChangelog} /> Leave out the changelog</label>
+        <label class="check">
+          <input type="checkbox" bind:checked={format.hideChangelog} /> Leave out the changelog
+        </label>
         <label class="check"><input type="checkbox" bind:checked={format.hideFile} /> Leave out the file</label>
         <Field label="Bot name (optional)">
-          {#snippet children({ id })}<input {id} class="input" bind:value={format.username} maxlength="80" placeholder="The webhook's own name" />{/snippet}
+          {#snippet children({ id })}<input
+              {id}
+              class="input"
+              bind:value={format.username}
+              maxlength="80"
+              placeholder="The webhook's own name"
+            />{/snippet}
         </Field>
         <Field label="Bot avatar URL (optional)">
-          {#snippet children({ id })}<input {id} class="input" bind:value={format.avatarURL} type="url" placeholder="https://example.com/bot.png" />{/snippet}
+          {#snippet children({ id })}<input
+              {id}
+              class="input"
+              bind:value={format.avatarURL}
+              type="url"
+              placeholder="https://example.com/bot.png"
+            />{/snippet}
         </Field>
         <Field label="Mention on releases (optional)" help="Role id, here or everyone; empty: no one.">
-          {#snippet children({ id, describedby })}<input {id} class="input" aria-describedby={describedby} bind:value={format.mention} />{/snippet}
+          {#snippet children({ id, describedby })}<input
+              {id}
+              class="input"
+              aria-describedby={describedby}
+              bind:value={format.mention}
+            />{/snippet}
         </Field>
         <details class="collapse">
           <summary><Icon name="chevron-down" /> Notice texts</summary>
@@ -107,7 +156,13 @@
             <p class="field-help">Placeholders: <code>{noticeHelp}</code></p>
             {#each NOTICE_TYPES as t (t)}
               <Field label={t}>
-                {#snippet children({ id })}<input {id} class="input" bind:value={format.notices[t]} maxlength="2000" placeholder="Built-in text" />{/snippet}
+                {#snippet children({ id })}<input
+                    {id}
+                    class="input"
+                    bind:value={format.notices[t]}
+                    maxlength="2000"
+                    placeholder="Built-in text"
+                  />{/snippet}
               </Field>
             {/each}
           </div>
@@ -144,7 +199,7 @@
             </article>
           {/each}
         {:else}
-          <Skeleton kind="block" count={1} label="Rendering the preview…" />
+          <Skeleton kind="rows" count={3} label="Rendering the preview…" />
         {/if}
       </section>
     </div>

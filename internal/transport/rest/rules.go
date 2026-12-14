@@ -19,10 +19,10 @@ type VersionCheckView struct {
 }
 
 // VersionCheckViewOf converts a version check.
-func VersionCheckViewOf(c service.VersionCheck) VersionCheckView {
+func VersionCheckViewOf(base string, c service.VersionCheck) VersionCheckView {
 	v := VersionCheckView{Valid: c.Valid, Normalized: c.Normalized, Exists: c.Exists, Suggestion: c.Suggestion}
 	if c.Problem != nil {
-		p := ProblemFor(c.Problem)
+		p := ProblemFor(base, c.Problem)
 		v.Problem = &p
 	}
 	return v
@@ -59,7 +59,7 @@ func (a *API) registerPreview() {
 		if err != nil {
 			return err
 		}
-		WriteJSON(w, http.StatusOK, VersionCheckViewOf(c))
+		WriteJSON(w, http.StatusOK, VersionCheckViewOf(a.deps.PublicBaseURL, c))
 		return nil
 	})
 

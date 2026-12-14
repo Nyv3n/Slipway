@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Nyv3n/webmcp-kit/auth/token"
+
 	"slipway/internal/auth"
 	"slipway/internal/domain"
 )
@@ -101,7 +103,7 @@ func (s *Publish) Prepare(ctx context.Context, p Principal, project string, file
 	if err != nil {
 		return PrepareResult{}, err
 	}
-	token, hash, err := auth.NewToken(auth.KindUpload)
+	token, hash, err := auth.Tokens.New(auth.KindUpload)
 	if err != nil {
 		return PrepareResult{}, err
 	}
@@ -145,7 +147,7 @@ func (s *Publish) Upload(ctx context.Context, sessionID, name, uploadToken strin
 	if err != nil {
 		return UploadResult{}, err
 	}
-	given := auth.HashToken(uploadToken)
+	given := token.Hash(uploadToken)
 	if !ok || subtle.ConstantTimeCompare(given[:], hash[:]) != 1 {
 		// Same answer for unknown sessions and wrong tokens: session ids are not secrets, tokens are.
 		return UploadResult{}, domain.Unauthorized("The upload link is invalid. Use the exact URL returned by publish_prepare.")

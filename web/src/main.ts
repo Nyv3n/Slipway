@@ -1,7 +1,8 @@
-import './styles/tokens.css';
-import './styles/base.css';
-import './styles/components.css';
-import './lib/theme.svelte';
+import '@webmcp-kit/ui/styles/tokens.css';
+import '@webmcp-kit/ui/styles/base.css';
+import '@webmcp-kit/ui/styles/components.css';
+import './styles/channels.css';
+import './styles/app.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
 

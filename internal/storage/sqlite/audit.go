@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/Nyv3n/webmcp-kit/logx"
 
 	"slipway/internal/domain"
 )
@@ -23,18 +26,24 @@ func AppendAudit(ctx context.Context, tx Tx, e domain.AuditEntry) error {
 	if at.IsZero() {
 		at = time.Now()
 	}
-	// Without an explicit project the entry is linked to the project its action and target name,
-	// looked up in the same transaction (one indexed lookup by the unique name).
+	// The request id and client address come from the kit's request context, as in the kit's own
+	// entries. Without an explicit project the entry is linked to the project its action and target
+	// name, looked up in the same transaction (one indexed lookup by the unique name).
+	requestID, remoteAddr := logx.RequestFrom(ctx)
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO audit_entry (at, actor, action, target, details, project_id)
-		 VALUES (?, ?, ?, ?, ?, COALESCE(?, (SELECT id FROM project WHERE name = ?)))`,
-		at.UnixMilli(), e.Actor, e.Action, e.Target, string(details), nullID(e.ProjectID), domain.AuditProject(e.Action, e.Target))
+		`INSERT INTO audit_entry (at, actor, action, target_type, target, outcome, remote_addr, request_id, detail, project_id)
+		 VALUES (?, ?, ?, ?, ?, 'ok', ?, ?, ?, COALESCE(?, (SELECT id FROM project WHERE name = ?)))`,
+		at.UnixMilli(), e.Actor, e.Action, targetType(e.Target), e.Target, remoteAddr, requestID, string(details),
+		nullID(e.ProjectID), domain.AuditProject(e.Action, e.Target))
 	return err
 }
 
-// ListAudit returns up to limit entries older than beforeID (0 = newest), newest first.
-func (d *DB) ListAudit(ctx context.Context, beforeID int64, limit int) ([]domain.AuditEntry, error) {
-	return d.listAudit(ctx, 0, beforeID, limit)
+// targetType is the kind prefix of a target such as "account:7" ("" without one).
+func targetType(target string) string {
+	if kind, _, ok := strings.Cut(target, ":"); ok {
+		return kind
+	}
+	return ""
 }
 
 // ListProjectAudit returns up to limit entries about one project older than beforeID (0 = newest),
@@ -44,7 +53,7 @@ func (d *DB) ListProjectAudit(ctx context.Context, projectID, beforeID int64, li
 }
 
 func (d *DB) listAudit(ctx context.Context, projectID, beforeID int64, limit int) ([]domain.AuditEntry, error) {
-	q := "SELECT id, at, actor, action, target, details FROM audit_entry WHERE 1 = 1"
+	q := "SELECT id, at, actor, action, target, outcome, detail FROM audit_entry WHERE 1 = 1"
 	args := []any{}
 	if projectID > 0 {
 		q += " AND project_id = ?" // audit_entry_project index (project_id, id)
@@ -69,7 +78,7 @@ func (d *DB) listAudit(ctx context.Context, projectID, beforeID int64, limit int
 			at      int64
 			details string
 		)
-		if err := rows.Scan(&e.ID, &at, &e.Actor, &e.Action, &e.Target, &details); err != nil {
+		if err := rows.Scan(&e.ID, &at, &e.Actor, &e.Action, &e.Target, &e.Outcome, &details); err != nil {
 			return nil, err
 		}
 		e.At = time.UnixMilli(at).UTC()

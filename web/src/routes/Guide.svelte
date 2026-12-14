@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { ApiError } from '../lib/api/client';
+  import { Button, Empty, Field, PageHead, Pager, Skeleton, Status, Tabs, Tag, Time } from '@webmcp-kit/ui';
+  import { ApiError } from '@webmcp-kit/ui/lib/api';
   import { actorLabel } from '../lib/browse';
   import {
     guidePath,
@@ -15,16 +16,7 @@
   } from '../lib/guide';
   import { canMaintain } from '../lib/account';
   import { api, session } from '../lib/session.svelte';
-  import { toast } from '../lib/toast.svelte';
-  import Button from '../ui/Button.svelte';
-  import Empty from '../ui/Empty.svelte';
-  import Field from '../ui/Field.svelte';
-  import PageHead from '../ui/PageHead.svelte';
-  import Pager from '../ui/Pager.svelte';
-  import Skeleton from '../ui/Skeleton.svelte';
-  import Status from '../ui/Status.svelte';
-  import Tabs from '../ui/Tabs.svelte';
-  import Tag from '../ui/Tag.svelte';
+  import { toast } from '@webmcp-kit/ui/lib/toast.svelte';
 
   type ProjectItem = { name: string; display_name: string };
 
@@ -139,10 +131,6 @@
     saveError = '';
   }
 
-  function when(iso: string): string {
-    return new Date(iso).toLocaleString();
-  }
-
   void loadProjects();
   void loadGuide();
   void loadHistory();
@@ -150,15 +138,21 @@
 
 <PageHead title="Changelog guide">
   {#snippet lead()}
-    Agents follow this guide when they write changelogs: the built-in default, then your global rules, then the rules of the
-    project. <strong>Later layers win</strong> where rules conflict.
+    Agents follow this guide when they write changelogs: the built-in default, then your global rules, then the rules of
+    the project. <strong>Later layers win</strong> where rules conflict.
   {/snippet}
 </PageHead>
 
 <div class="picker">
   <Field label="Project" help="Choosing a project shows its rules and the guide its agents get.">
     {#snippet children({ id, describedby })}
-      <select {id} class="input" aria-describedby={describedby} value={project} onchange={(e) => chooseProject(e.currentTarget.value)}>
+      <select
+        {id}
+        class="input"
+        aria-describedby={describedby}
+        value={project}
+        onchange={(e) => chooseProject(e.currentTarget.value)}
+      >
         <option value="">— none (default and global rules) —</option>
         {#each projects as p (p.name)}
           <option value={p.name}>{p.display_name} ({p.name})</option>
@@ -191,23 +185,39 @@
       <form class="stack" onsubmit={save}>
         <Field label="Rules" help="Markdown. Replaces the current text; empty clears the rules.">
           {#snippet children({ id, describedby })}
-            <textarea {id} class="input mono" aria-describedby={describedby} bind:value={draft} rows="14" maxlength="32768" spellcheck="true"
-            ></textarea>
+            <textarea
+              {id}
+              class="input mono"
+              aria-describedby={describedby}
+              bind:value={draft}
+              rows="14"
+              maxlength="32768"
+              spellcheck="true"></textarea>
           {/snippet}
         </Field>
         <Field label="Note (optional)">
-          {#snippet children({ id })}<input {id} class="input" bind:value={note} maxlength="200" placeholder="What changed and why" />{/snippet}
+          {#snippet children({ id })}<input
+              {id}
+              class="input"
+              bind:value={note}
+              maxlength="200"
+              placeholder="What changed and why"
+            />{/snippet}
         </Field>
         {#if saveError}
           <Status>{saveError}</Status>
           {#if stale}
             <div class="row"><Button icon="refresh-cw" onclick={reloadHead}>Load the newer revision</Button></div>
-            <p class="field-help">Your draft stays in the editor, so you can merge it with the newer text and save again.</p>
+            <p class="field-help">
+              Your draft stays in the editor, so you can merge it with the newer text and save again.
+            </p>
           {/if}
         {/if}
         <div class="form-actions">
           <Button icon="x" onclick={() => (editing = false)} disabled={saving}>Cancel</Button>
-          <Button icon="check" variant="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : `Save as revision ${headRev + 1}`}</Button>
+          <Button icon="check" variant="primary" type="submit" disabled={saving}>
+            {saving ? 'Saving…' : `Save as revision ${headRev + 1}`}
+          </Button>
         </div>
       </form>
     {:else}
@@ -228,10 +238,17 @@
       <ol class="list">
         {#each history as r (r.rev)}
           <li class="row">
-            <Button variant="link" icon="history" aria-current={selected?.rev === r.rev ? 'true' : undefined} onclick={() => selectRevision(r.rev)}
-              >Revision {r.rev}</Button
+            <Button
+              variant="link"
+              icon="history"
+              aria-current={selected?.rev === r.rev ? 'true' : undefined}
+              onclick={() => selectRevision(r.rev)}
             >
-            <span class="muted">{when(r.created_at)} · <span title={r.author}>{actorLabel(r.author)}</span></span>
+              Revision {r.rev}
+            </Button>
+            <span class="muted">
+              <Time iso={r.created_at} /> · <span title={r.author}>{actorLabel(r.author)}</span>
+            </span>
             {#if r.note}<span>{r.note}</span>{/if}
           </li>
         {/each}
@@ -242,7 +259,9 @@
     {#if selected}
       <h3>Revision {selected.rev} <span class="muted">changes since revision {selected.diff_from}</span></h3>
       {#if selected.diff}
-        <pre class="diff">{#each parseUnifiedDiff(selected.diff) as line, i (i)}<span class={line.kind}>{line.text}</span>{/each}</pre>
+        <pre class="diff">{#each parseUnifiedDiff(selected.diff) as line, i (i)}<span class={line.kind}
+              >{line.text}</span
+            >{/each}</pre>
       {:else}
         <Empty>No changes.</Empty>
       {/if}
@@ -251,7 +270,9 @@
 
   <section class="stack" aria-labelledby="merged-heading">
     <h2 id="merged-heading">Merged guide</h2>
-    <p class="muted">What agents receive{project ? ` for ${project}` : ''}: default, global and project rules together.</p>
+    <p class="muted">
+      What agents receive{project ? ` for ${project}` : ''}: default, global and project rules together.
+    </p>
     {#if guide}
       <pre class="markdown">{guide.text}</pre>
     {:else if !loadError}

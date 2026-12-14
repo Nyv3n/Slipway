@@ -37,9 +37,11 @@ type Principal struct {
 	Admin     bool
 	// Scope caps agents and deploy tokens ("read" or "publish").
 	Scope string
-	// TokenID and TokenName identify a deploy token.
+	// TokenID and TokenName identify a deploy token; CreatorID is the person who created it (it acts
+	// only with the token's scope on its project, never with the creator's roles).
 	TokenID   int64
 	TokenName string
+	CreatorID int64
 }
 
 // Subject maps the principal to the access rules (domain.Allowed).

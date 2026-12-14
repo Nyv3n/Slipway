@@ -33,33 +33,25 @@ export interface NewDeployToken extends DeployToken {
   token: string;
 }
 
-export interface Account {
-  id: number;
-  email: string;
-  name: string;
-  admin: boolean;
-  disabled: boolean;
-  created_at: string;
-  last_login_at?: string;
-}
-
-export interface AuditEntry {
-  id: number;
-  at: string;
-  actor: string;
-  action: string;
-  target: string;
-  details: Record<string, unknown>;
-}
-
 const enc = encodeURIComponent;
 
 export const membersPath = (project: string) => `/projects/${enc(project)}/members`;
 export const memberPath = (project: string, id: number) => `${membersPath(project)}/${id}`;
+
+/** memberCandidatesPath is one page of allow-listed people who can be added to the project (maintainers). */
+export function memberCandidatesPath(project: string, query: string, limit: number, cursor: string | null): string {
+  const q = new URLSearchParams({ q: query, limit: String(limit) });
+  if (cursor) q.set('cursor', cursor);
+  return `/projects/${enc(project)}/member-candidates?${q.toString()}`;
+}
+
+/** MemberCandidate is a person on the allow-list who is not a member yet; name is empty before the first sign-in. */
+export interface MemberCandidate {
+  email: string;
+  name: string;
+}
 export const deployTokensPath = (project: string) => `/projects/${enc(project)}/deploy-tokens`;
 export const deployTokenPath = (project: string, id: number) => `${deployTokensPath(project)}/${id}`;
-export const projectAuditPath = (project: string, cursor: string | null = null, limit = 20) =>
-  `/projects/${enc(project)}/audit?limit=${limit}` + (cursor ? `&cursor=${enc(cursor)}` : '');
 
 /** activeMaintainers counts maintainers who can act (not pending, not disabled). */
 export function activeMaintainers(members: readonly Member[]): number {

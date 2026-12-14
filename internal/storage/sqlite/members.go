@@ -33,6 +33,26 @@ func (d *DB) Members(ctx context.Context, projectID int64, now time.Time) ([]dom
 	return out, err
 }
 
+// MemberCandidates lists people on the sign-in allow-list after the email after (exclusive), by email:
+// not members of the project, without an open invitation there, not disabled, and with query (lowercase,
+// may be empty) in their email or name. It returns at most limit people.
+func (d *DB) MemberCandidates(ctx context.Context, projectID int64, query, after string, limit int, now time.Time) ([]domain.MemberCandidate, error) {
+	var out []domain.MemberCandidate
+	err := scanRows(ctx, d.reader, func(r rowScanner) error {
+		var c domain.MemberCandidate
+		err := r.Scan(&c.Email, &c.Name)
+		out = append(out, c)
+		return err
+	}, `SELECT e.email, coalesce(a.name, '')
+	FROM allowlist_entry e LEFT JOIN account a ON a.email = e.email
+	WHERE e.email > ? AND a.disabled_at IS NULL
+	  AND (? = '' OR instr(lower(e.email), ?) > 0 OR instr(lower(coalesce(a.name, '')), ?) > 0)
+	  AND NOT EXISTS (SELECT 1 FROM project_member m WHERE m.project_id = ?
+	        AND (m.account_id = a.id OR m.email = e.email AND m.expires_at > ?))
+	ORDER BY e.email LIMIT ?`, after, query, query, query, projectID, ms(now), limit)
+	return out, err
+}
+
 const memberSelect = `SELECT m.id, m.project_id, coalesce(m.account_id, 0), coalesce(a.email, m.email), coalesce(a.name, ''),
 		m.role, a.disabled_at IS NOT NULL, m.added_by, m.added_at, m.expires_at
 	FROM project_member m LEFT JOIN account a ON a.id = m.account_id`
@@ -52,9 +72,12 @@ func scanMember(r rowScanner) (domain.Member, error) {
 
 // AddMember adds the account with that email to the project, or a pending invitation that binds on
 // the person's first sign-in.
-func (d *DB) AddMember(ctx context.Context, projectID int64, email string, role domain.Role, now time.Time, audit domain.AuditEntry) (domain.Member, error) {
+func (d *DB) AddMember(ctx context.Context, projectID int64, email string, role domain.Role, allowSignIn bool, now time.Time, audit domain.AuditEntry) (domain.Member, error) {
 	var m domain.Member
 	err := d.WithTx(ctx, func(tx Tx) error {
+		if err := ensureAllowListed(ctx, tx, email, allowSignIn, now, audit); err != nil {
+			return err
+		}
 		var accountID int64
 		err := tx.QueryRowContext(ctx, "SELECT id FROM account WHERE email = ? ORDER BY last_login_at DESC LIMIT 1", email).Scan(&accountID)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -187,46 +210,22 @@ func (d *DB) AccountRoles(ctx context.Context, accountID int64) (map[string]doma
 	return out, err
 }
 
-// AdoptSingleUserData finishes the switch from the single-user version while migration 0008
-// left its marker: every project without members gets email as maintainer (pending until that
-// person first signs in, or bound at once to an existing account), one audit entry records the
-// counts, and the marker is removed. adopted is -1 when there was nothing to do.
-func (d *DB) AdoptSingleUserData(ctx context.Context, email string, now time.Time) (adopted int, err error) {
-	adopted = -1
-	err = d.WithTx(ctx, func(tx Tx) error {
-		res, err := tx.ExecContext(ctx, "DELETE FROM setting WHERE scope = 'system' AND key = 'accounts_migration'")
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return nil
-		}
-		var accountID sql.NullInt64
-		if err := tx.QueryRowContext(ctx, "SELECT id FROM account WHERE email = ? ORDER BY last_login_at DESC LIMIT 1", email).
-			Scan(&accountID); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		var pending, expires any = email, ms(now.Add(domain.PendingMemberTTL))
-		if accountID.Valid {
-			pending, expires = nil, nil
-		}
-		res, err = tx.ExecContext(ctx, `INSERT INTO project_member (project_id, account_id, email, role, added_by, added_at, expires_at)
-			SELECT p.id, ?, ?, 'maintainer', ?, ?, ? FROM project p
-			WHERE NOT EXISTS (SELECT 1 FROM project_member m WHERE m.project_id = p.id)`,
-			accountID, pending, domain.ActorSystem, ms(now), expires)
-		if err != nil {
-			return err
-		}
-		n, _ := res.RowsAffected()
-		adopted = int(n)
-		var tokens, grants int
-		if err := tx.QueryRowContext(ctx, `SELECT
-			(SELECT count(*) FROM deploy_token WHERE created_by IS NULL),
-			(SELECT count(*) FROM oauth_grant WHERE account_id IS NULL)`).Scan(&tokens, &grants); err != nil {
-			return err
-		}
-		return AppendAudit(ctx, tx, domain.AuditEntry{At: now, Actor: domain.ActorSystem, Action: "accounts.migrate", Target: "service",
-			Details: map[string]any{"projects": adopted, "maintainer": email, "deploy_migrated": tokens, "grants_revoked": grants}})
-	})
-	return adopted, err
+// ensureAllowListed checks that a new member may sign in; with allow (an admin's request) it adds the
+// allow-list entry, source member, and audits it like the kit (allowlist.add).
+func ensureAllowListed(ctx context.Context, tx Tx, email string, allow bool, now time.Time, audit domain.AuditEntry) error {
+	var n int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM allowlist_entry WHERE email = ?", email).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	if !allow {
+		return &domain.Error{Code: domain.ProblemForbidden, Rule: "not-allow-listed", Field: "email", Value: email,
+			Detail:     email + " is not on the sign-in allow-list, so they could never use this membership.",
+			Suggestion: "ask an admin to add this email to the allow-list (People screen), then add the member"}
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO allowlist_entry (email, source, added_by, note, added_at) VALUES (?, 'member', ?, '', ?)`,
+		email, audit.Actor, ms(now)); err != nil {
+		return err
+	}
+	return AppendAudit(ctx, tx, domain.AuditEntry{At: now, Actor: audit.Actor, Action: "allowlist.add", Target: "allowlist:" + email,
+		Details: map[string]any{"source": "member"}})
 }

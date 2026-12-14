@@ -65,7 +65,7 @@ func (s *DownloadLinks) Issue(ctx context.Context, p Principal, project, version
 	if !found {
 		return DownloadLink{}, domain.NotFound("File " + file + " does not exist in " + project + " " + version + ".")
 	}
-	plain, hash, err := auth.NewToken(auth.KindDownload)
+	plain, hash, err := auth.Tokens.New(auth.KindDownload)
 	if err != nil {
 		return DownloadLink{}, err
 	}
@@ -100,7 +100,7 @@ func (s *DownloadLinks) makeRoom(now time.Time) error {
 // Redeem uses up a link and opens its file with the rights of the person it was issued to, checked
 // again now. Unknown, used and expired links are all "not found".
 func (s *DownloadLinks) Redeem(ctx context.Context, token string) (Download, error) {
-	hash, err := auth.RequireKind(token, auth.KindDownload)
+	hash, err := auth.Tokens.Require(token, auth.KindDownload)
 	if err != nil {
 		return Download{}, errLinkGone
 	}

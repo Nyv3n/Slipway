@@ -45,14 +45,15 @@ func TrashViewOf(t domain.Trash) TrashView {
 	return v
 }
 
-// AuditView is an audit log entry.
+// AuditView is an audit log entry, shaped like the kit's audit entries (the kit AuditTable reads it).
 type AuditView struct {
 	ID      int64          `json:"id"`
 	At      time.Time      `json:"at"`
 	Actor   string         `json:"actor"`
 	Action  string         `json:"action"`
 	Target  string         `json:"target"`
-	Details map[string]any `json:"details"`
+	Outcome string         `json:"outcome"`
+	Detail  map[string]any `json:"detail"`
 }
 
 func (a *API) registerLifecycle() {
@@ -153,9 +154,6 @@ func (a *API) registerLifecycle() {
 			return nil
 		}
 	}
-	a.HandleFunc("GET /api/v1/audit", audit(func(r *http.Request, before int64, limit int) (service.AuditPage, error) {
-		return svc.Audit(r.Context(), service.PrincipalFrom(r.Context()), before, limit)
-	}))
 	a.HandleFunc("GET /api/v1/projects/{project}/audit", audit(func(r *http.Request, before int64, limit int) (service.AuditPage, error) {
 		return svc.ProjectAudit(r.Context(), service.PrincipalFrom(r.Context()), r.PathValue("project"), before, limit)
 	}))
@@ -165,9 +163,9 @@ func (a *API) registerLifecycle() {
 func writeAuditPage(w http.ResponseWriter, page service.AuditPage) {
 	out := ListView[AuditView]{Items: make([]AuditView, len(page.Items))}
 	for i, e := range page.Items {
-		out.Items[i] = AuditView{ID: e.ID, At: e.At, Actor: e.Actor, Action: e.Action, Target: e.Target, Details: e.Details}
-		if out.Items[i].Details == nil {
-			out.Items[i].Details = map[string]any{}
+		out.Items[i] = AuditView{ID: e.ID, At: e.At, Actor: e.Actor, Action: e.Action, Target: e.Target, Outcome: e.Outcome, Detail: e.Details}
+		if out.Items[i].Detail == nil {
+			out.Items[i].Detail = map[string]any{}
 		}
 	}
 	if page.NextBefore > 0 {
