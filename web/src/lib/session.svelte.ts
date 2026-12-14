@@ -3,11 +3,7 @@
 // (its signOut() in the account menu needs both); Slipway reads its project roles from the same GET /me
 // answer. A 401 from any request means the session ended.
 import { ApiError, createClient, errorText, type ApiClient } from '@webmcp-kit/ui/lib/api';
-import {
-  clearSession,
-  loadSession as loadKitSession,
-  session as kitSession,
-} from '@webmcp-kit/ui/lib/session.svelte';
+import { clearSession, loadSession as loadKitSession, session as kitSession } from '@webmcp-kit/ui/lib/session.svelte';
 import { type Me, type MeResponse, meFrom } from './account';
 
 const state = $state<{ me: Me | null; loading: boolean; reason: string }>({
