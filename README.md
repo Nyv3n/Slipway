@@ -51,7 +51,7 @@ Authentik, ...).
 
 Only Caddy is reachable from outside; it adds HSTS and forwards the client address, which
 Slipway trusts from the Docker network only. Health: `GET /api/v1/healthz` (process up) and
-`GET /api/v1/readyz` (database reachable); the image's `HEALTHCHECK` runs `/slipway healthcheck`.
+`GET /api/v1/readyz` (database reachable); `slipway healthcheck` checks liveness and `slipway healthcheck -ready` readiness on this machine.
 
 **Backups.** `slipway backup <dir>` writes a consistent copy of the database, every blob (hash-checked)
 and the secret key while Slipway runs; `slipway restore <dir>` puts it into an empty data directory.

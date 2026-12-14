@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/debug"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -36,28 +38,37 @@ const (
 )
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
-		os.Exit(healthcheck(os.Getenv))
-	}
-	if len(os.Args) > 1 && os.Args[1] == "check-config" {
-		os.Exit(checkConfig(config.OSEnv(), os.Stdout))
-	}
-	if len(os.Args) > 1 && (os.Args[1] == "backup" || os.Args[1] == "restore") {
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-		code := opsCommand(ctx, os.Args[1], os.Args[2:], config.OSEnv(), os.Stdout)
-		stop()
-		os.Exit(code)
-	}
-	if len(os.Args) > 1 && os.Args[1] == "version" {
-		fmt.Println(version)
-		return
+	cmd, args := "serve", []string(nil)
+	if len(os.Args) > 1 {
+		cmd, args = os.Args[1], os.Args[2:]
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	if err := run(ctx, config.OSEnv(), os.Stderr, nil); err != nil {
-		fmt.Fprintln(os.Stderr, "slipway:", err)
-		os.Exit(1)
+	code := 0
+	switch cmd {
+	case "serve":
+		if err := run(ctx, config.OSEnv(), os.Stderr, nil); err != nil {
+			fmt.Fprintln(os.Stderr, "slipway:", err)
+			code = 1
+		}
+	case "check-config":
+		code = checkConfig(config.OSEnv(), os.Stdout)
+	case "healthcheck":
+		code = healthcheck(args, os.Getenv)
+	case "backup", "restore":
+		code = opsCommand(ctx, cmd, args, config.OSEnv(), os.Stdout)
+	case "version":
+		fmt.Println(version)
+	default:
+		code = usage(cmd, os.Stderr)
 	}
+	stop()
+	os.Exit(code)
+}
+
+// usage answers an unknown command with the list of commands (exit 2).
+func usage(cmd string, w io.Writer) int {
+	_, _ = fmt.Fprintf(w, "slipway: unknown command %q; use serve, check-config, healthcheck [-ready], backup <dir>, restore <dir> or version\n", cmd)
+	return 2
 }
 
 // opsCommand runs `slipway backup <dir>` or `slipway restore <dir>` with the instance's settings
@@ -191,24 +202,38 @@ func checkData(ctx context.Context, cfg config.Config) error {
 }
 
 // healthcheck is the container HEALTHCHECK (distroless has no shell or curl).
-func healthcheck(getenv func(string) string) int {
+// healthcheck asks the server on this machine for liveness (GET /api/v1/healthz) or, with -ready, for
+// readiness (GET /api/v1/readyz: the database answers). Exit 0 healthy, 1 not, 2 wrong usage.
+func healthcheck(args []string, getenv func(string) string) int {
+	fs := flag.NewFlagSet("healthcheck", flag.ContinueOnError)
+	ready := fs.Bool("ready", false, "check readiness (database reachable) instead of liveness")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
 	addr := getenv(config.Prefix + "_LISTEN_ADDR")
 	if addr == "" {
 		addr = config.DefaultListenAddr
 	}
-	_, port, err := net.SplitHostPort(addr)
+	_, p, err := net.SplitHostPort(addr)
+	port, perr := strconv.ParseUint(p, 10, 16)
+	if err != nil || perr != nil {
+		fmt.Fprintf(os.Stderr, "healthcheck: %s_LISTEN_ADDR=%q is not <host>:<port>\n", config.Prefix, addr)
+		return 1
+	}
+	path := "/api/v1/healthz"
+	if *ready {
+		path = "/api/v1/readyz"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	// Loopback only; the port is an integer parsed from this process's own LISTEN_ADDR.
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:"+strconv.FormatUint(port, 10)+path, nil)
 	if err != nil {
 		return 1
 	}
-	client := &http.Client{Timeout: 3 * time.Second}
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet,
-		"http://127.0.0.1:"+port+"/api/v1/readyz", nil)
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return 1
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, "healthcheck:", err)
 		return 1
 	}
 	_ = resp.Body.Close()
